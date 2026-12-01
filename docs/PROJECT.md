@@ -678,6 +678,29 @@ and error states, `AdminActionForm`).
 KYC document upload, view open booking requests, submit and manage bids, assigned trips,
 on-duty toggle (Phase 3), trip chat (Phase 4).
 
+**Driver requests and invitations (Jorge, 2026-12-01, migration 0063).** A public recruiting page,
+"Conduzca con nosotros" (`/es/conduzca-con-nosotros`, `/drive-with-us`; footer → Partners, the
+Contact and Our drivers pages link to it), lists what drivers get (up to 80% of every trip, with
+costs like ferry tickets paid in full on top; choose trips and send offers; booked ahead; own
+calendar; ratings and home base give priority), what they need (licence, hoja de delincuencia ≤ 30
+days, vehicle with INS, Dekra and marchamo; ICT optional, a badge) and a short form: name,
+WhatsApp, email, where they live (the pricing hubs + southern Nicoya + other), vehicle type (the app's
+categories with "or similar" examples, or none yet), passenger seats, ICT permit (yes / in progress
+/ no), languages, iPhone or Android, and consent to be contacted. No documents (those go in the app).
+The request is saved in `driver_leads` (one row per email; sending again updates it, a dismissed one
+stays dismissed) and the team gets a **Solicitud de conductor** alert (§4.8). In the admin,
+**Conductores → Solicitudes de conductores** (`/admin/drivers/requests`, counted in the side menu's
+drivers badge) lists New, Invited and Signed up (a driver account with the same email; nothing
+stored), plus Dismissed. **Invitar / Reenviar** emails the invitation from hello@ (Spanish, or English
+if they used the English form): the four steps (download, sign in with this email and the 6-digit code,
+profile and documents, our review), the app link for their phone (both when unknown), install help
+while the apps are test builds, and the company WhatsApp. **WhatsApp** opens the same message on the
+admin's phone to send by hand. **Descartar** hides a request (asks first, sends nothing). A box at the
+bottom invites a driver who never filled the form. The app links live in `DRIVER_APP_LINKS`
+(`src/lib/driverLeads.ts`): today the TestFlight link and the Android test build; at launch replace
+both with the App Store and Google Play links and set `testing: false`. Tests: `npm run
+test:driver-leads`.
+
 ### 4.4 Client account (`/account`, client role) — not built yet
 Today travellers don't need an account: each trip request gets a private trip page
 (`/trip/<code>`, linked in the confirmation email) with bookings, status, driver and chat.
@@ -857,6 +880,7 @@ notification, a tap opens the admin page it points to). No new dependency: the e
   | Conductor retirado (`driver_removed`) | the team removes or replaces a driver (§4.2); not pushed to the admin who did it | removal |
   | Calificación baja (`low_rating`) | 1–3 stars (§4.7) | rating (`team_alerted_at`) |
   | Solicitud nueva (`new_request`) | any other website/app request | request |
+  | Solicitud de conductor (`driver_lead`) | a new request on the "Conduzca con nosotros" form (§4.3); the driver's initial, area and vehicle; opens `/admin/drivers/requests` | request (not when the same email sends again) |
   Requests the team enters by hand send no alert. Without VAPID keys only the email goes.
 - **Per admin** (`/admin/alerts`, link "Alertas en este teléfono" at the bottom of the side menu):
   switch on / off for this phone, "Enviar una prueba" (only to the phones of the admin who pressed
@@ -1673,6 +1697,8 @@ and `season_for_date(date)` returns the season for a travel date.
 - **trip_chats:** per booking; readable only by the booking's client, its currently assigned
   driver and admins. **Nobody writes directly** (travellers, drivers and admins alike, migration
   0034): the server posts every message through `post_chat_message()` after hiding contact details.
+  **driver_leads** (migration 0063): admins read, add and update; nobody else. The public form
+  writes through the server (service role).
   **contact_flags:** admins read and mark reviewed; only the server writes. **Drivers never get the
   traveller's phone or email** (§4.5). `chat_reads`,
   `request_log` and the rate-limit functions are server-only. Approved drivers see **open** requests (`pending_bids`) only through the

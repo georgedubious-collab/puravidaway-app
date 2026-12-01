@@ -137,7 +137,7 @@ eq("500 → failed (kept)", wp.pushOutcome(500), "failed");
 // --- Rules ----------------------------------------------------------------------------------------
 {
   const { wantsAlert, inQuietHours, isTonight, pickupsWithoutDriver, alertText, parsePrefsForm, ALERT_KINDS } = rules;
-  eq("six kinds of alert plus new requests", ALERT_KINDS.length, 7);
+  eq("six kinds of alert plus new requests and driver requests", ALERT_KINDS.length, 8);
   const prefs = { muted_kinds: ["new_request"], quiet_start: null, quiet_end: null };
   ok("default (no prefs row): everything on", wantsAlert(null, "late_driver", new Date()));
   ok("muted kind is skipped", !wantsAlert(prefs, "new_request", new Date()));

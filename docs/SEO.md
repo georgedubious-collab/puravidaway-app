@@ -46,7 +46,7 @@ searches are worth money.
 EN/ES (config in `src/lib/siteNav.ts`).
 
 **Footer:** Company (About, How it works, Our drivers & safety, Reviews) · Partners (Drive with
-us, Hotels & agents) · Popular routes · Destinations · Support (Help & FAQ, Contact,
+us → `/drive-with-us` · `/es/conduzca-con-nosotros`, Hotels & agents) · Popular routes · Destinations · Support (Help & FAQ, Contact,
 Cancellation) · Legal · Social icons (shown once each account exists) · App badges (once the
 apps are in the stores).
 

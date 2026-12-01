@@ -80,7 +80,7 @@ export function ContactPage({ lang }: { lang: PublicLang }) {
               </p>
               <p className="mt-3">
                 <span className="font-bold text-slate-900">{t(lang, "Want to drive with us?", "¿Quiere conducir con nosotros?")}</span>{" "}
-                <Link href="/driver" className="font-semibold text-emerald-700 underline">
+                <Link href={localizedHref("/drive-with-us", lang)} className="font-semibold text-emerald-700 underline">
                   {t(lang, "Apply as a driver", "Aplique como conductor")}
                 </Link>
               </p>
