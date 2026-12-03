@@ -2,8 +2,9 @@
 
 import { CheckCircle2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { sendContactMessage } from "@/app/contact/actions";
+import { TURNSTILE_SITE_KEY, Turnstile, type TurnstileHandle } from "@/components/Turnstile";
 import { CONTACT_LIMITS, CONTACT_TOPICS, isContactTopic, type ContactState } from "@/lib/contactForm";
 import { t, type PublicLang } from "@/lib/publicLang";
 
@@ -14,6 +15,15 @@ const field =
 export function ContactForm({ lang, presetTopic }: { lang: PublicLang; presetTopic?: string | null }) {
   const [state, action, pending] = useActionState<ContactState, FormData>(sendContactMessage, {});
   const preset = isContactTopic(presetTopic) ? presetTopic : "trip";
+  // Cloudflare's "are you a person" check (same keys as /login); invisible for most visitors.
+  const needsCheck = Boolean(TURNSTILE_SITE_KEY);
+  const turnstile = useRef<TurnstileHandle>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [checkFailed, setCheckFailed] = useState(false);
+  // A token works once: after a failed send, get a fresh one for the next try.
+  useEffect(() => {
+    if (state.error) turnstile.current?.reset();
+  }, [state]);
 
   if (state.ok) {
     return (
@@ -34,6 +44,7 @@ export function ContactForm({ lang, presetTopic }: { lang: PublicLang; presetTop
   return (
     <form action={action} className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
       <input type="hidden" name="lang" value={lang} />
+      <input type="hidden" name="turnstileToken" value={token ?? ""} />
       {/* Honeypot for bots: hidden from people and screen readers. */}
       <div aria-hidden className="absolute -left-[9999px] w-px h-px overflow-hidden">
         <label>
@@ -77,13 +88,34 @@ export function ContactForm({ lang, presetTopic }: { lang: PublicLang; presetTop
           )}
         />
       </label>
+      <Turnstile
+        ref={turnstile}
+        lang={lang}
+        onToken={(t, failed) => {
+          setToken(t);
+          setCheckFailed(Boolean(failed));
+        }}
+      />
+      {checkFailed && (
+        <p role="alert" className="text-sm font-semibold text-red-700">
+          {t(
+            lang,
+            "We couldn't check that you're a person. Please reload the page and try again.",
+            "No pudimos comprobar que es una persona. Recargue la página e intente de nuevo.",
+          )}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
-          disabled={pending}
+          disabled={pending || (needsCheck && !token)}
           className="min-h-12 px-6 rounded-xl bg-emerald-950 hover:bg-emerald-900 text-white font-bold disabled:opacity-50"
         >
-          {pending ? t(lang, "Sending…", "Enviando…") : t(lang, "Send message", "Enviar mensaje")}
+          {pending
+            ? t(lang, "Sending…", "Enviando…")
+            : needsCheck && !token && !checkFailed
+              ? t(lang, "Just a moment…", "Un momento…")
+              : t(lang, "Send message", "Enviar mensaje")}
         </button>
         <p aria-live="polite" className="text-sm font-semibold text-red-700">
           {state.error}

@@ -14,6 +14,7 @@
     "e2e:full": "node scripts/e2e-full.mjs",
     "test:db": "node supabase/tests/rls.test.mjs",
     "test:filter": "node --no-warnings scripts/test-contact-filter.mjs",
+    "test:contact-spam": "node --no-warnings scripts/test-contact-spam.mjs",
     "test:eligibility": "node --no-warnings scripts/test-vehicle-eligibility.mjs",
     "test:sign": "node --no-warnings scripts/test-sign.mjs",
     "test:night": "node --no-warnings scripts/test-night-premium.mjs",
