@@ -4,10 +4,11 @@ import Script from "next/script";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 
 /**
- * Cloudflare Turnstile: a quiet "are you a person" check for website forms that email a code
- * (/login). Most visitors never see anything; a few get one click. The script is loaded only on
- * the pages that render this component, and only when NEXT_PUBLIC_TURNSTILE_SITE_KEY is set.
- * The token it produces is checked by our server (src/lib/authCode.ts) with the secret key.
+ * Cloudflare Turnstile: a quiet "are you a person" check for website forms that send email
+ * (/login, the contact form). Most visitors never see anything; a few get one click. The script
+ * is loaded only on the pages that render this component, and only when
+ * NEXT_PUBLIC_TURNSTILE_SITE_KEY is set. The token it produces is checked by our server
+ * (verifyTurnstileToken in src/lib/authCode.ts) with the secret key.
  */
 export const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 

@@ -1,6 +1,9 @@
 "use server";
 
+import { headers } from "next/headers";
+import { verifyTurnstileToken } from "@/lib/authCode";
 import { CONTACT_LIMITS, CONTACT_TOPICS, isContactTopic, type ContactState } from "@/lib/contactForm";
+import { looksLikeContactSpam } from "@/lib/contactSpam";
 import { ADMIN_EMAIL, sendEmail } from "@/lib/email";
 import { t, type PublicLang } from "@/lib/publicLang";
 import { CONTACT_EMAIL } from "@/lib/site";
@@ -9,6 +12,11 @@ import { CONTACT_EMAIL } from "@/lib/site";
  * Contact form (/contact and /es/contacto): emails the team through Resend
  * (src/lib/email.ts) at ADMIN_NOTIFY_EMAIL, with the traveller's address as
  * reply-to. Nothing is stored, and the message is never logged.
+ *
+ * Spam defences, in order: a hidden honeypot field, Cloudflare Turnstile (checked here
+ * when TURNSTILE_SECRET_KEY is set, the same keys as /login), and a narrow filter for
+ * SEO pitches and look-alike sender domains (src/lib/contactSpam.ts). Spam caught by the
+ * honeypot or the filter is told "sent" and dropped.
  */
 export async function sendContactMessage(_prev: ContactState, fd: FormData): Promise<ContactState> {
   const lang: PublicLang = fd.get("lang") === "es" ? "es" : "en";
@@ -47,6 +55,25 @@ export async function sendContactMessage(_prev: ContactState, fd: FormData): Pro
     `Lo sentimos, el formulario no está funcionando en este momento. Escríbanos por WhatsApp o a ${CONTACT_EMAIL}.`,
   );
   if (!process.env.RESEND_API_KEY || !ADMIN_EMAIL) return { error: unavailable };
+
+  const secret = process.env.TURNSTILE_SECRET_KEY ?? "";
+  if (secret) {
+    const token = str("turnstileToken");
+    const h = await headers();
+    const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
+    if (!token || !(await verifyTurnstileToken(secret, token, ip))) {
+      return {
+        error: t(
+          lang,
+          `We couldn't check that you're a person. Please reload the page and try again, or email ${CONTACT_EMAIL}.`,
+          `No pudimos comprobar que es una persona. Recargue la página e intente de nuevo, o escriba a ${CONTACT_EMAIL}.`,
+        ),
+      };
+    }
+  }
+
+  // SEO pitches and look-alike senders: pretend it worked, send nothing.
+  if (looksLikeContactSpam({ email, message })) return { ok: true };
 
   const topicLabel = CONTACT_TOPICS.find((x) => x.id === topic)!.label.en;
   const sent = await sendEmail({

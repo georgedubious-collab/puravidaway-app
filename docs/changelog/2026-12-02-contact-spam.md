@@ -1,0 +1,1 @@
+- 2026-12-02 — Claude — Contact form spam: added the Cloudflare Turnstile check (same keys as /login, checked on the server) and a narrow filter (`src/lib/contactSpam.ts`, `npm run test:contact-spam`) that quietly drops SEO / "Google Search Index" pitches and senders using a look-alike of our domain.

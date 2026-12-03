@@ -351,7 +351,9 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   `/es/nuestros-conductores`, `/faq` · `/es/preguntas-frecuentes` (FAQ content in `src/lib/faq.ts`,
   FAQPage structured data), `/contact` · `/es/contacto` (WhatsApp, hello@costaricaprivatetransfers.com
   and a form that emails `ADMIN_NOTIFY_EMAIL` through Resend with the sender as reply-to; nothing
-  stored, honeypot against bots; without Resend it asks people to use WhatsApp or email). Each has
+  stored; spam defences: honeypot, Cloudflare Turnstile with the /login keys, and a narrow filter that
+  quietly drops SEO / "search index" pitches and look-alike sender domains, `src/lib/contactSpam.ts`,
+  cases in `npm run test:contact-spam`; without Resend it asks people to use WhatsApp or email). Each has
   breadcrumbs (visible + BreadcrumbList data); route pages too. `<html lang>` stays "en" in the
   server HTML (one root layout shared with /admin and /driver); the `/es` layout marks its content
   `lang="es"` and switches `<html lang>` once loaded. Social icons appear only when their
