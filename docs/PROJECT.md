@@ -79,7 +79,8 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   `/privacy`, `/cancellation`, sharing `src/components/legal/LegalPage.tsx`. The operator named on
   Terms and Privacy is **Costa Rica Private Transfers LLC** (Wyoming, with its registered address;
   `LEGAL_ENTITY` / `LEGAL_ENTITY_ES`, 2026-12-08), never the owner. Governing law in the Terms is
-  still Costa Rica: confirm with the lawyer now that the operator is a US company. The site footer links to all three; the trip request form says sending it accepts them.
+  Wyoming, United States (Jorge, 2026-12-08: "american law"), keeping mandatory consumer rights of
+  the traveller's country and of Costa Rica; part of the pending lawyer review. The site footer links to all three; the trip request form says sending it accepts them.
   The Privacy Policy has its own "last updated" date (the `updated` prop) since its cookie and
   measurement paragraphs were added on 2026-11-11; those are part of the same pending review.
 - `legacy/index.html` — the original static prototype, kept as the **design reference**.
