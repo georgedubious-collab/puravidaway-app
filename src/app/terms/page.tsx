@@ -227,9 +227,10 @@ export default function TermsPage() {
 
       <LegalSection id="law" title="12. Governing law">
         <p>
-          These terms are governed by the laws of the Republic of Costa Rica. Disputes go to the
-          competent courts of Costa Rica, without affecting any mandatory consumer rights you have in
-          your country of residence. If you have a complaint, please contact us first; we will try to
+          These terms are governed by the laws of the State of Wyoming, United States, where our
+          company is registered. Disputes go to the competent courts of Wyoming, without affecting any
+          mandatory consumer rights you have in your country of residence or under the law of Costa
+          Rica, where the trips take place. If you have a complaint, please contact us first; we will try to
           solve it quickly and in good faith.
         </p>
         <p>

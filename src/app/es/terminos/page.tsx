@@ -262,9 +262,10 @@ export default function TerminosPage() {
 
       <LegalSection id="law" title="12. Ley aplicable">
         <p>
-          Estos términos se rigen por las leyes de la República de Costa Rica. Las controversias se
-          someten a los tribunales competentes de Costa Rica, sin afectar los derechos de consumidor de
-          carácter obligatorio que usted tenga en su país de residencia. Si tiene una queja, por favor
+          Estos términos se rigen por las leyes del Estado de Wyoming, Estados Unidos, donde está
+          registrada nuestra empresa. Las controversias se someten a los tribunales competentes de
+          Wyoming, sin afectar los derechos de consumidor de carácter obligatorio que usted tenga en su
+          país de residencia o conforme a la ley de Costa Rica, donde se realizan los viajes. Si tiene una queja, por favor
           contáctenos primero; intentaremos resolverla rápidamente y de buena fe.
         </p>
         <p>

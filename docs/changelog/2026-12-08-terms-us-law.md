@@ -1,0 +1,1 @@
+- 2026-12-08 — Claude — Terms (English and Spanish), section 12: governing law is now Wyoming, United States, where the company is registered, instead of Costa Rica; mandatory consumer rights are kept.
