@@ -1,0 +1,1 @@
+- 2026-12-08 — Claude — Terms and Privacy (English and Spanish) now name the operator, Costa Rica Private Transfers LLC (Wyoming) with its registered address, in place of the placeholder; EIN received noted in PROJECT.md §9.

@@ -76,9 +76,10 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
 - `src/components/` — storefront UI: `site/SiteHeader`, `site/SiteFooter`, `TransfersView`, `DayToursView`,
   `CartDrawer`, `Toast`, `Storefront` (state + localStorage cart).
 - Legal pages (2026-11-08, **draft pending review by a Costa Rican lawyer**): `/terms`,
-  `/privacy`, `/cancellation`, sharing `src/components/legal/LegalPage.tsx`. The operator's legal
-  name, cédula jurídica and address are a placeholder (`LEGAL_ENTITY_PLACEHOLDER`) until filled
-  in. The site footer links to all three; the trip request form says sending it accepts them.
+  `/privacy`, `/cancellation`, sharing `src/components/legal/LegalPage.tsx`. The operator named on
+  Terms and Privacy is **Costa Rica Private Transfers LLC** (Wyoming, with its registered address;
+  `LEGAL_ENTITY` / `LEGAL_ENTITY_ES`, 2026-12-08), never the owner. Governing law in the Terms is
+  still Costa Rica: confirm with the lawyer now that the operator is a US company. The site footer links to all three; the trip request form says sending it accepts them.
   The Privacy Policy has its own "last updated" date (the `updated` prop) since its cookie and
   measurement paragraphs were added on 2026-11-11; those are part of the same pending review.
 - `legacy/index.html` — the original static prototype, kept as the **design reference**.
@@ -1807,7 +1808,7 @@ multi-day trips were retired (§1, §5.5) and are not on the roadmap.
     travellers and "Costa Rica Private Transfers Partner" for drivers, built from one codebase (§11.1).
 14. **Store publisher:** plan (Jorge, 2026-10-14): a **new Costa Rican S.A.** for Costa Rica Private Transfers
     (legal name to confirm, ideally "Costa Rica Private Transfers S.A."). The same company should hold the D-U-N-S
-    number, Apple and Google accounts, Stripe account, bank account and domain. **Update (Jorge, 2026-11-19/20):** a **US LLC formed through Doola** instead of the S.A.: **Costa Rica Private Transfers LLC**, **Wyoming**, filed 2026-11-20 (registered-agent address in Sheridan, WY). EIN pending; it is needed to activate Stripe and open the bank account. D-U-N-S next (name + address only). It must
+    number, Apple and Google accounts, Stripe account, bank account and domain. **Update (Jorge, 2026-11-19/20):** a **US LLC formed through Doola** instead of the S.A.: **Costa Rica Private Transfers LLC**, **Wyoming**, filed 2026-11-20 (registered-agent address in Sheridan, WY). EIN received 2026-12-08 (IRS letter dated 2026-12-03); next are activating Stripe and the bank account. D-U-N-S next (name + address only). It must
     not be Jorge personally or Costa Rica Travel Planner, or the store would show that name as the
     seller (brand separation, §10). Check ICT / tax registration needs with the notary.
 15. **Account deletion and data retention.** Both stores require users to be able to delete their
