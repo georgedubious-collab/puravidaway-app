@@ -6,9 +6,14 @@ import { SiteHeader } from "../site/SiteHeader";
 /** Date shown on every legal page; change it whenever the wording changes. */
 export const LEGAL_LAST_UPDATED = "2026-11-08";
 
-/** Where the law expects the operator's legal identity. Fill in after the lawyer's review. */
-export const LEGAL_ENTITY_PLACEHOLDER = "[Legal company name, cédula jurídica and address — to be added]";
-export const LEGAL_ENTITY_PLACEHOLDER_ES = "[Razón social, cédula jurídica y dirección — por agregar]";
+/**
+ * The operator's legal identity (the company's formation papers and IRS letter; Jorge, 2026-12-08).
+ * Customer-facing: the company only, never the owner or any other brand (docs/PROJECT.md §10).
+ */
+export const LEGAL_ENTITY =
+  "Costa Rica Private Transfers LLC, a limited liability company registered in Wyoming, United States (30 N Gould St, Ste R, Sheridan, WY 82801, USA)";
+export const LEGAL_ENTITY_ES =
+  "Costa Rica Private Transfers LLC, una sociedad de responsabilidad limitada registrada en Wyoming, Estados Unidos (30 N Gould St, Ste R, Sheridan, WY 82801, EE. UU.)";
 
 /**
  * Shared layout for /terms, /privacy and /cancellation and their Spanish versions

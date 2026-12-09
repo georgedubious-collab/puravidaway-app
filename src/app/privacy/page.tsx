@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LEGAL_ENTITY_PLACEHOLDER, LegalPage, LegalSection } from "@/components/legal/LegalPage";
+import { LEGAL_ENTITY, LegalPage, LegalSection } from "@/components/legal/LegalPage";
 import { CookieSentence, MeasurementCollected, MeasurementPurpose, MeasurementRecipients, MeasurementRetention } from "@/components/legal/MeasurementText";
 import { whatsAppLink } from "@/lib/cart";
 import { bilingualAlternates } from "@/lib/publicLang";
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <LegalPage
-      updated="2026-11-12"
+      updated="2026-12-08"
       title="Privacy Policy"
       intro={
         <p>
@@ -35,7 +35,7 @@ export default function PrivacyPage() {
       <LegalSection id="controller" title="1. Who is responsible for your data">
         <p>
           The party responsible for your data (“responsable” under Costa Rica’s Ley 8968, “controller”
-          under the EU GDPR) is <strong>{LEGAL_ENTITY_PLACEHOLDER}</strong>, operating as Costa Rica Private Transfers.
+          under the EU GDPR) is <strong>{LEGAL_ENTITY}</strong>, operating as Costa Rica Private Transfers.
           You can reach our team as described in section 10.
         </p>
       </LegalSection>
@@ -265,7 +265,7 @@ export default function PrivacyPage() {
           <a href={whatsAppLink("Hi! I have a privacy request.")} target="_blank" rel="noopener noreferrer">
             WhatsApp
           </a>{" "}
-          or in your trip chat. Operator: {LEGAL_ENTITY_PLACEHOLDER}.
+          or in your trip chat. Operator: {LEGAL_ENTITY}.
         </p>
         <p>
           We’ll update this page when what we collect changes and show the new date at the top. See also

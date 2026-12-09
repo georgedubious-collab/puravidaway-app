@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LEGAL_ENTITY_PLACEHOLDER_ES, LegalPage, LegalSection } from "@/components/legal/LegalPage";
+import { LEGAL_ENTITY_ES, LegalPage, LegalSection } from "@/components/legal/LegalPage";
 import { CookieSentence, MeasurementCollected, MeasurementPurpose, MeasurementRecipients, MeasurementRetention } from "@/components/legal/MeasurementText";
 import { whatsAppLink } from "@/lib/cart";
 import { bilingualAlternates } from "@/lib/publicLang";
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default function PrivacidadPage() {
   return (
     <LegalPage
-      updated="2026-11-12"
+      updated="2026-12-08"
       lang="es"
       title="Política de privacidad"
       intro={
@@ -44,7 +44,7 @@ export default function PrivacidadPage() {
         <p>
           El responsable de sus datos (“responsable” según la Ley N.º 8968 de Costa Rica, “responsable
           del tratamiento” según el RGPD de la Unión Europea) es{" "}
-          <strong>{LEGAL_ENTITY_PLACEHOLDER_ES}</strong>, que opera como Costa Rica Private Transfers. Puede
+          <strong>{LEGAL_ENTITY_ES}</strong>, que opera como Costa Rica Private Transfers. Puede
           contactar a nuestro equipo como se indica en la sección 10.
         </p>
       </LegalSection>
@@ -299,7 +299,7 @@ export default function PrivacidadPage() {
           >
             WhatsApp
           </a>{" "}
-          o en el chat de su viaje. Operador: {LEGAL_ENTITY_PLACEHOLDER_ES}.
+          o en el chat de su viaje. Operador: {LEGAL_ENTITY_ES}.
         </p>
         <p>
           Actualizaremos esta página cuando cambie lo que recopilamos y mostraremos la nueva fecha en la

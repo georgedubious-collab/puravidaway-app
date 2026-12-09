@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LEGAL_ENTITY_PLACEHOLDER, LegalPage, LegalSection } from "@/components/legal/LegalPage";
+import { LEGAL_ENTITY, LegalPage, LegalSection } from "@/components/legal/LegalPage";
 import { whatsAppLink } from "@/lib/cart";
 import { bilingualAlternates } from "@/lib/publicLang";
 import { CARRIER_NOTE } from "@/lib/trust";
@@ -18,6 +18,7 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <LegalPage
+      updated="2026-12-08"
       title="Terms of Service"
       intro={
         <p>
@@ -31,7 +32,7 @@ export default function TermsPage() {
         <p>
           Costa Rica Private Transfers is an online booking platform for private transfers with sightseeing stops
           and 1-day private tours in Costa Rica. The platform is operated by{" "}
-          <strong>{LEGAL_ENTITY_PLACEHOLDER}</strong> (“Costa Rica Private Transfers”, “we”, “our team”).
+          <strong>{LEGAL_ENTITY}</strong> (“Costa Rica Private Transfers”, “we”, “our team”).
         </p>
         <p>
           {CARRIER_NOTE} We select and check our partner drivers (interview, criminal and driving
@@ -243,7 +244,7 @@ export default function TermsPage() {
           <a href={whatsAppLink("Hi! I have a question about your terms.")} target="_blank" rel="noopener noreferrer">
             WhatsApp
           </a>
-          , in your trip chat, or through this website. Operator: {LEGAL_ENTITY_PLACEHOLDER}.
+          , in your trip chat, or through this website. Operator: {LEGAL_ENTITY}.
         </p>
       </LegalSection>
     </LegalPage>

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LEGAL_ENTITY_PLACEHOLDER_ES, LegalPage, LegalSection } from "@/components/legal/LegalPage";
+import { LEGAL_ENTITY_ES, LegalPage, LegalSection } from "@/components/legal/LegalPage";
 import { whatsAppLink } from "@/lib/cart";
 import { bilingualAlternates } from "@/lib/publicLang";
 import { CARRIER_NOTE_ES } from "@/lib/trust";
@@ -22,6 +22,7 @@ export const metadata: Metadata = {
 export default function TerminosPage() {
   return (
     <LegalPage
+      updated="2026-12-08"
       lang="es"
       title="Términos del servicio"
       intro={
@@ -47,7 +48,7 @@ export default function TerminosPage() {
         <p>
           Costa Rica Private Transfers es una plataforma de reservas en línea de traslados privados con paradas
           turísticas y tours privados de un día en Costa Rica. La plataforma es operada
-          por <strong>{LEGAL_ENTITY_PLACEHOLDER_ES}</strong> (“Costa Rica Private Transfers”, “nosotros”, “nuestro
+          por <strong>{LEGAL_ENTITY_ES}</strong> (“Costa Rica Private Transfers”, “nosotros”, “nuestro
           equipo”).
         </p>
         <p>
@@ -282,7 +283,7 @@ export default function TerminosPage() {
           >
             WhatsApp
           </a>
-          , en el chat de su viaje o a través de este sitio web. Operador: {LEGAL_ENTITY_PLACEHOLDER_ES}.
+          , en el chat de su viaje o a través de este sitio web. Operador: {LEGAL_ENTITY_ES}.
         </p>
       </LegalSection>
     </LegalPage>
