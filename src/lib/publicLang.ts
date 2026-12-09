@@ -35,6 +35,7 @@ export const ES_PATHS: Record<string, string> = {
   "/our-drivers": "/es/nuestros-conductores",
   "/faq": "/es/preguntas-frecuentes",
   "/contact": "/es/contacto",
+  "/drive-with-us": "/es/conduzca-con-nosotros",
   "/terms": "/es/terminos",
   "/privacy": "/es/privacidad",
   "/cancellation": "/es/cancelacion",
@@ -70,7 +71,7 @@ const PREFIX_PAIRS: [string, string][] = [
 ];
 
 /** English info pages with a Spanish version (the sitemap lists home, legal and route pages separately). */
-export const BILINGUAL_PATHS = ["/about", "/how-it-works", "/our-drivers", "/faq", "/contact"];
+export const BILINGUAL_PATHS = ["/about", "/how-it-works", "/our-drivers", "/faq", "/contact", "/drive-with-us"];
 
 function splitPath(href: string): { path: string; rest: string } {
   const i = href.search(/[?#]/);

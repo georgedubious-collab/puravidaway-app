@@ -5,7 +5,7 @@
  */
 
 /** Every alert the team can get on their phones. The settings page shows them in this order. */
-export const ALERT_KINDS = ["late_driver", "no_location", "no_driver", "tonight", "driver_removed", "low_rating", "new_request"] as const;
+export const ALERT_KINDS = ["late_driver", "no_location", "no_driver", "tonight", "driver_removed", "low_rating", "new_request", "driver_lead"] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 /** "test" is the button on the settings page: only the admin who pressed it, always. */
 export type SendKind = AlertKind | "test";
@@ -57,6 +57,12 @@ export const ALERT_KIND_LABELS: Record<AlertKind, { es: string; en: string; hint
     en: "New requests",
     hintEs: "Cualquier otra solicitud nueva desde la web o la app (recogida en más de 12 horas).",
     hintEn: "Any other new request from the website or app (pickup more than 12 hours away).",
+  },
+  driver_lead: {
+    es: "Solicitudes de conductores",
+    en: "Driver requests",
+    hintEs: "Un conductor llenó el formulario «Conduzca con nosotros».",
+    hintEn: "A driver filled in the \"Drive with us\" form.",
   },
 };
 
@@ -179,6 +185,11 @@ export function alertText(kind: SendKind, f: AlertFacts): { title: string; body:
     case "new_request":
       title = `Solicitud nueva · ${f.ref}`;
       body = `${f.count && f.count > 1 ? `${f.count} servicios. ` : ""}${trip}`;
+      break;
+    case "driver_lead":
+      // route = where they live · vehicle; the driver by initial only, like travellers.
+      title = `Solicitud de conductor${who ? ` · ${who}` : ""}`;
+      body = clip(`${f.route}. Ábrala en Conductores → Solicitudes para invitarle a la app.`, 240);
       break;
     case "test":
       title = "Prueba de alertas";

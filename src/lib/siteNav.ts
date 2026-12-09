@@ -60,7 +60,7 @@ export function footerColumns(lang: PublicLang): FooterColumn[] {
     {
       title: es ? "Socios" : "Partners",
       links: [
-        L("Drive with us", "Conduzca con nosotros", "/driver"),
+        L("Drive with us", "Conduzca con nosotros", "/drive-with-us"),
         { label: es ? "Hoteles y agencias" : "Hotels & agents", href: `${localizedHref("/contact", lang)}?topic=agents` },
       ],
     },

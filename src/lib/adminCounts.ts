@@ -6,7 +6,7 @@ export interface AdminCounts {
   bookingsToAct: number;
   /** On the road, or confirmed with a pickup in the next 3 hours (the live-trips window). */
   live: number;
-  /** New driver applications, and approved drivers with changes or vehicles to check. */
+  /** New driver applications, approved drivers with changes or vehicles to check, and new driver requests (driver_leads). */
   driversToReview: number;
   /** Flagged chat messages / notes not marked reviewed. */
   flagged: number;
@@ -22,7 +22,7 @@ export async function adminCounts(): Promise<AdminCounts> {
   const db = await createSupabaseServerClient();
   if (!db) return { bookingsToAct: 0, live: 0, driversToReview: 0, flagged: 0 };
   const now = Date.now();
-  const [act, road, soon, drivers, flags] = await Promise.all([
+  const [act, road, soon, drivers, flags, leads] = await Promise.all([
     db.from("bookings").select("id", { count: "exact", head: true }).in("status", ["pending_payment", "pending_bids"]),
     db.from("bookings").select("id", { count: "exact", head: true }).eq("status", "in_progress"),
     db
@@ -38,13 +38,14 @@ export async function adminCounts(): Promise<AdminCounts> {
       .in("kyc_status", ["pending", "approved"])
       .returns<{ kyc_status: string; needs_review: boolean; driver_vehicles: { status: string; needs_review: boolean }[] }[]>(),
     db.from("contact_flags").select("id", { count: "exact", head: true }).is("reviewed_at", null),
+    db.from("driver_leads").select("id", { count: "exact", head: true }).eq("status", "new"),
   ]);
   const driversToReview = (drivers.data ?? []).filter(
     (d) =>
       d.kyc_status === "pending" ||
       d.needs_review ||
       (d.kyc_status === "approved" && d.driver_vehicles.some((v) => v.status === "pending" || v.needs_review)),
-  ).length;
+  ).length + (leads.error ? 0 : (leads.count ?? 0));
   return {
     bookingsToAct: act.count ?? 0,
     live: (road.count ?? 0) + (soon.count ?? 0),

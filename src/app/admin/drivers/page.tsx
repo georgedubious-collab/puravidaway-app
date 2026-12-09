@@ -54,6 +54,7 @@ export default async function DriversPage() {
   const scoreOf = (driverId: string) =>
     scorecard((doneTrips ?? []).filter((x) => x.assigned_driver_id === driverId), [], [], 0);
   const soon = addDays(today, 30);
+  const { count: newLeads } = await supabase.from("driver_leads").select("id", { count: "exact", head: true }).eq("status", "new");
 
   const groups: [string, Row[]][] = [
     [t("Esperando revisión", "Waiting for review"), rows.filter((r) => r.kyc_status === "pending")],
@@ -89,6 +90,25 @@ export default async function DriversPage() {
           )
         }
       />
+      <Link
+        href="/admin/drivers/requests"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE3DF] bg-white px-4 py-3.5 hover:bg-[#FAFBFA] sm:px-5"
+      >
+        <span className="min-w-0">
+          <span className="font-bold text-[#14231C]">{t("Solicitudes de conductores", "Driver requests")}</span>
+          <span className="block text-sm text-[#5F6F67]">
+            {t(
+              "Del formulario «Conduzca con nosotros». Invíteles a la app desde ahí.",
+              "From the \"Drive with us\" form. Invite them to the app from there.",
+            )}
+          </span>
+        </span>
+        {(newLeads ?? 0) > 0 ? (
+          <Chip tone="amber">{lang === "en" ? `${newLeads} new` : `${newLeads} ${newLeads === 1 ? "nueva" : "nuevas"}`}</Chip>
+        ) : (
+          <span className="text-sm font-bold text-[#047857]">{t("Abrir →", "Open →")}</span>
+        )}
+      </Link>
       {groups.map(([title, list], gi) => (
         <Card
           key={title}

@@ -148,7 +148,7 @@ export function OurDriversPage({ lang }: { lang: PublicLang }) {
         }
       >
         <Link
-          href="/driver"
+          href={localizedHref("/drive-with-us", lang)}
           className="min-h-12 px-5 rounded-xl bg-amber-400 hover:bg-amber-300 font-extrabold text-slate-950 inline-flex items-center gap-2"
         >
           {t(lang, "Apply as a driver", "Aplicar como conductor")} <ArrowRight className="w-4 h-4" aria-hidden />
