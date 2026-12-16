@@ -1,4 +1,5 @@
 import { QuoteError, rideQuote } from "@/lib/appQuote";
+import { localizeServerMessage } from "@/lib/serverMessagesEs";
 import { json } from "../../shared";
 
 /**
@@ -11,6 +12,8 @@ import { json } from "../../shared";
  */
 export async function POST(req: Request) {
   const b = ((await req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
+  // Errors in the app's language, like its prices and names.
+  const lang = b.lang === "es" ? "es" : "en";
   try {
     const quote = await rideQuote({
       from: String(b.from ?? ""),
@@ -21,12 +24,12 @@ export async function POST(req: Request) {
       stopIds: Array.isArray(b.stopIds) ? b.stopIds.slice(0, 10).map(String) : [],
       // The traveller's own stops ("Add your own stop"); app builds from before 2026-11-12 send none.
       customStops: Array.isArray(b.customStops) ? b.customStops : undefined,
-      lang: b.lang === "es" ? "es" : "en",
+      lang,
     });
     return json({ ok: true, quote });
   } catch (e) {
-    if (e instanceof QuoteError) return json({ ok: false, error: e.message }, 400);
+    if (e instanceof QuoteError) return json({ ok: false, error: localizeServerMessage(e.message, lang) }, 400);
     console.error("[app quote]", e);
-    return json({ ok: false, error: "We couldn't price that ride. Please try again." }, 500);
+    return json({ ok: false, error: localizeServerMessage("We couldn't price that ride. Please try again.", lang) }, 500);
   }
 }
