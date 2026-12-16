@@ -98,6 +98,8 @@ export interface DriverRecord {
   id: string;
   cedula_number: string | null;
   ict_permit_number: string | null;
+  /** The team checked the ICT permit (migration 0065): only then do travellers see the badge. */
+  ict_verified?: boolean | null;
   license_number: string | null;
   license_expiry: string | null;
   criminal_record_date: string | null;

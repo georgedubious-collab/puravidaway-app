@@ -2298,6 +2298,37 @@ await expectOk("server removes the test booking", "server", "delete from public.
   await db.exec(`reset role; update public.driver_vehicles set passenger_capacity = 4, needs_review = false, review_hold = false where id = ${V1}`);
 }
 
+// --- 0065: no contact details in what travellers see; the ICT badge only after the team's check --
+{
+  const V1 = "'30000000-0000-0000-0000-000000000001'";
+  await db.exec(`reset role;
+    update public.drivers set kyc_status = 'approved', needs_review = false, ict_permit_number = null, ict_verified = false where id = '${U.driver}';
+    update public.driver_vehicles set make_model = 'Toyota Hiace', color = 'White', needs_review = false, review_hold = false where id = ${V1};`);
+
+  // Contact details
+  await expectBlocked("0065: a phone number in the car's make and model is refused", "driver", `update public.driver_vehicles set make_model = 'Hiace WhatsApp 8888-7777' where id = ${V1}`);
+  await expectBlocked("0065: a link in the car's colour is refused", "driver", `update public.driver_vehicles set color = 'White wa.me/50688887777' where id = ${V1}`);
+  await expectBlocked("0065: an email in the plate is refused", "driver", `update public.driver_vehicles set plate = 'me@gmail.com' where id = ${V1}`);
+  await expectOk("0065: an ordinary car edit still works", "driver", `update public.driver_vehicles set color = 'Silver', make_model = 'Toyota Hiace 2019' where id = ${V1}`);
+  await expectBlocked("0065: a phone number in the driver's name is refused", "driver", `update public.profiles set full_name = '88887777 Juan' where id = '${U.driver}'`);
+  await expectOk("0065: an ordinary name still works", "driver", `update public.profiles set full_name = 'Juan Mora' where id = '${U.driver}'`);
+  await expectOk("0065: the server is not limited", "server", `update public.driver_vehicles set color = 'White' where id = ${V1}`);
+
+  // ICT badge
+  await expectOk("0065: driver types a permit number", "driver", `update public.drivers set ict_permit_number = 'ICT-12345' where id = '${U.driver}'`);
+  await expectRows("0065: a typed permit is not verified", "admin", `select 1 from public.drivers where id = '${U.driver}' and not ict_verified and needs_review`, 1);
+  await expectOk("0065: driver tries to verify it themselves", "driver", `update public.drivers set ict_verified = true where id = '${U.driver}'`);
+  await expectRows("0065: a driver cannot verify their own permit", "admin", `select 1 from public.drivers where id = '${U.driver}' and not ict_verified`, 1);
+  await expectOk("0065: the team marks the driver's changes as checked", "admin", `update public.drivers set needs_review = false where id = '${U.driver}'`);
+  await expectRows("0065: the team's check verifies the permit", "admin", `select 1 from public.drivers where id = '${U.driver}' and ict_verified`, 1);
+  await expectOk("0065: driver edits only their bio", "driver", `update public.drivers set bio = 'Driving visitors since 2015.' where id = '${U.driver}'`);
+  await expectRows("0065: an unrelated edit keeps the badge", "admin", `select 1 from public.drivers where id = '${U.driver}' and ict_verified`, 1);
+  await expectOk("0065: driver changes the permit number", "driver", `update public.drivers set ict_permit_number = 'ICT-99999' where id = '${U.driver}'`);
+  await expectRows("0065: a changed number loses the badge until the next check", "admin", `select 1 from public.drivers where id = '${U.driver}' and not ict_verified`, 1);
+  await db.exec(`reset role; update public.drivers set ict_permit_number = null, ict_verified = false, needs_review = false, bio = null where id = '${U.driver}';
+    update public.driver_vehicles set make_model = 'Toyota Hiace', color = 'White', needs_review = false, review_hold = false where id = ${V1};`);
+}
+
 // --- Report -----------------------------------------------------------------------------------
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);

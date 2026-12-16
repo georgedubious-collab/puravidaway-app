@@ -1,0 +1,1 @@
+- 2026-12-15 — Claude — Drivers can no longer put phone numbers, emails or links in their name or their car's make and model, colour or plate (travellers see these); the ICT badge shows only after the team checks the permit (drivers.ict_verified, migration 0065).

@@ -82,8 +82,26 @@ const vehicleBasics = (t: T, fd: FormData) =>
     marchamo_year: () => int(t, fd, "marchamo_year", t("Año del Marchamo", "Marchamo year"), 2020, 2100),
   });
 
+/**
+ * Travellers see the car's make and model, colour and plate on their trip page, so none of them
+ * may carry a phone number, email or link (2026-12-15; the database refuses it too, migration 0065).
+ */
+function noContactInVehicle(t: T, basics: Record<string, unknown>) {
+  for (const k of ["make_model", "color", "plate"]) {
+    const v = basics[k];
+    if (typeof v === "string" && hasContactDetails(v))
+      throw new InputError(
+        t(
+          "No incluya teléfonos, correos ni enlaces en los datos del vehículo. Los clientes reservan por medio de Costa Rica Private Transfers.",
+          "Please keep phone numbers, emails and links out of the vehicle details. Travellers book through Costa Rica Private Transfers.",
+        ),
+      );
+  }
+  return basics;
+}
+
 const vehicleFields = (t: T, fd: FormData): Record<string, string | number | boolean | null> => ({
-  ...vehicleBasics(t, fd),
+  ...noContactInVehicle(t, vehicleBasics(t, fd)),
   // Checkboxes send nothing when unticked, so a hidden "features" marker says the form had them.
   ...(fd.has("features")
     ? {
@@ -129,6 +147,10 @@ const unknownDoc = (t: T) => t("Tipo de documento desconocido.", "Unknown docume
 
 /* ------------------------------ the person ------------------------------ */
 
+/** Travellers see the first word of a driver's name (2026-12-15): it can't carry contact details. */
+const nameOnlyError = (t: T) =>
+  t("Escriba solo su nombre, sin teléfonos, correos ni enlaces.", "Please write only your name, without phone numbers, emails or links.");
+
 /** First step: name + WhatsApp on the profile, then the KYC record (always "pending"). */
 export async function applyAsDriver(_prev: FormState, fd: FormData): Promise<FormState> {
   const t = await lang();
@@ -140,11 +162,12 @@ export async function applyAsDriver(_prev: FormState, fd: FormData): Promise<For
       throw new InputError(t("Agregue su nombre completo y su número de WhatsApp.", "Please add your full name and WhatsApp number."));
     if (fd.get("agree") !== "on")
       throw new InputError(t("Confirme la declaración al final del formulario.", "Please confirm the statement at the bottom."));
+    if (hasContactDetails(full_name)) throw new InputError(nameOnlyError(t));
     const details = driverFields(t, fd);
 
     const supabase = await db(t);
     const p = await supabase.from("profiles").update({ full_name, phone }).eq("id", me.id);
-    if (p.error) throw p.error;
+    if (p.error) friendly(p.error);
     const d = await supabase.from("drivers").insert({ id: me.id, ...details });
     if (d.error && d.error.code !== "23505") friendly(d.error); // 23505: already applied
     revalidatePath("/driver");
@@ -159,11 +182,12 @@ export async function saveDriverDetails(_prev: FormState, fd: FormData): Promise
     const phone = text(t, fd, "phone", 30);
     if (!full_name || !phone)
       throw new InputError(t("Mantenga llenos su nombre completo y su número de WhatsApp.", "Please keep your full name and WhatsApp number filled in."));
+    if (hasContactDetails(full_name)) throw new InputError(nameOnlyError(t));
     const details = driverFields(t, fd);
 
     const supabase = await db(t);
     const p = await supabase.from("profiles").update({ full_name, phone }).eq("id", me.id);
-    if (p.error) throw p.error;
+    if (p.error) friendly(p.error);
     const d = await supabase.from("drivers").update(details).eq("id", me.id).select("id");
     if (d.error) friendly(d.error);
     if (!d.data?.length) throw new InputError(notFound(t));
