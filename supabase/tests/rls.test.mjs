@@ -2368,6 +2368,8 @@ await expectOk("server removes the test booking", "server", "delete from public.
     `select 1 from public.bids where booking_id = ${JC} and driver_id = '${U.driver}' and status = 'declined'`, 1);
 
   await db.exec(`reset role; delete from public.bids where booking_id in (${JW}, ${JA}, ${JC}); delete from public.bookings where id in (${JW}, ${JA}, ${JC});`);
+}
+
 // --- 0067: websites on any domain are refused like .com ones (bios, names, car details) ------
 {
   await expectRows("0067: a .net website is contact details", "anon", "select 1 where not public.no_contact_details('Book me at puravidavans.net')", 1);
