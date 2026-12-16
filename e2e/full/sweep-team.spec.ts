@@ -962,7 +962,10 @@ test.describe("T4 drivers", () => {
     const form = driverForm(page, p.id);
     await form.locator('textarea[name="note"]').fill("");
     await form.getByRole("radio", { name: /^(Rechazar|Reject)$/ }).check();
-    await actIn(form, SAVE, YES);
+    // Without a message the page may refuse straight away, before any "are you sure?".
+    await form.getByRole("button", { name: SAVE }).filter({ visible: true }).first().click();
+    const yes = form.getByRole("button", { name: YES }).filter({ visible: true }).first();
+    if (await yes.isVisible({ timeout: 2000 }).catch(() => false)) await yes.click();
     await expect(form.getByRole("alert")).toContainText(/Agregue un mensaje|Add a short message/);
     expect((await driverRow(p.id)).kyc_status).toBe("pending");
     await form.locator('textarea[name="note"]').fill("Your licence photo is unreadable.");
@@ -1012,7 +1015,10 @@ test.describe("T4 drivers", () => {
     const page = await team(browser, `/admin/drivers/${ana.id}`);
     const form = page.locator("form").filter({ has: page.locator(`input[name="vehicle_id"][value="${v!.id}"]`) }).filter({ has: page.locator('input[name="decision"]') });
     await form.getByRole("radio", { name: /^(Rechazar|Reject)$/ }).check();
-    await actIn(form, SAVE, YES);
+    // Without a message the page may refuse straight away, before any "are you sure?".
+    await form.getByRole("button", { name: SAVE }).filter({ visible: true }).first().click();
+    const yes = form.getByRole("button", { name: YES }).filter({ visible: true }).first();
+    if (await yes.isVisible({ timeout: 2000 }).catch(() => false)) await yes.click();
     await expect(form.getByRole("alert")).toContainText(/Agregue un mensaje|Add a short message/);
     expect((await db.from("driver_vehicles").select("status").eq("id", v!.id).single()).data!.status).toBe("pending");
     await form.getByRole("radio", { name: /Aprobar vehículo|Approve vehicle/ }).check();
