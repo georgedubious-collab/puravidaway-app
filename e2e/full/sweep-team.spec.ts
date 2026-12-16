@@ -962,13 +962,12 @@ test.describe("T4 drivers", () => {
     const form = driverForm(page, p.id);
     await form.locator('textarea[name="note"]').fill("");
     await form.getByRole("radio", { name: /^(Rechazar|Reject)$/ }).check();
-    // Without a message the page may refuse straight away, before any "are you sure?".
-    await form.getByRole("button", { name: SAVE }).filter({ visible: true }).first().click();
-    const yes = form.getByRole("button", { name: YES }).filter({ visible: true }).first();
-    if (await yes.isVisible({ timeout: 2000 }).catch(() => false)) await yes.click();
+    await actIn(form, SAVE, YES);
     await expect(form.getByRole("alert")).toContainText(/Agregue un mensaje|Add a short message/);
     expect((await driverRow(p.id)).kyc_status).toBe("pending");
+    // After a refused save the page clears the choice, so it is picked again (team pages, React form reset).
     await form.locator('textarea[name="note"]').fill("Your licence photo is unreadable.");
+    await form.getByRole("radio", { name: /^(Rechazar|Reject)$/ }).check();
     await actIn(form, SAVE, YES);
     await expect.poll(async () => (await driverRow(p.id)).kyc_status).toBe("rejected");
     const d = await driverRow(p.id);
