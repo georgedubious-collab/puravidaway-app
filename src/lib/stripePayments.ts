@@ -1,8 +1,11 @@
 import "server-only";
 import Stripe from "stripe";
 import { decideHold, holdMetadata, onlineDueCents, parseHoldMetadata, type HeldLine } from "./cardHold";
+import { ADMIN_EMAIL, SITE_URL } from "./email";
 import { sendHeldNotices } from "./requestNotices";
 import { createSupabaseAdminClient } from "./supabase/admin";
+import { adminBookingPath, sendTeamAlert } from "./teamAlerts";
+import { alertText } from "./teamAlertRules";
 
 /**
  * Card payments with Stripe (Jorge, 2026-11-22; PROJECT.md §6.4). Server only: the secret key
@@ -123,6 +126,40 @@ export async function recordCheckout(sessionId: string, tripId?: string): Promis
 
   const lines = parseHoldMetadata(session.metadata);
   const held = pi.status === "requires_capture";
+
+  // A second payment page for the same trip (2026-12-15): a traveller who opened Stripe, came
+  // back and paid again from another page could hold the card twice for the same ride. Before
+  // saving a NEW hold, check that it still fits what each booking owes today; if not (already
+  // held or paid, or the price went down), release this hold at once instead of saving it.
+  if (held) {
+    const { data: seen } = await db.from("payments").select("id").eq("provider_ref", pi.id).limit(1);
+    if (!seen?.length) {
+      const { data: rows } = await db
+        .from("bookings")
+        .select("id, trip_id, status, payment_mode, total_price, amount_paid, amount_held")
+        .in("id", lines.map((l) => l.bookingId));
+      const byId = new Map((rows ?? []).map((b) => [b.id as string, b]));
+      const fits = lines.length > 0 && lines.every((l) => {
+        const b = byId.get(l.bookingId);
+        return Boolean(b) && b!.trip_id === forTrip && l.cents <= onlineDueCents(b!);
+      });
+      if (!fits) {
+        try {
+          await s.paymentIntents.cancel(pi.id);
+        } catch (e) {
+          console.error("[stripe] could not release a duplicate hold", pi.id, e instanceof Error ? e.message : e);
+        }
+        // Nothing left to pay: the trip is covered by the other payment. Otherwise "none": the
+        // trip page offers to pay what is really due.
+        const covered = lines.every((l) => {
+          const b = byId.get(l.bookingId);
+          return !b || onlineDueCents(b) === 0;
+        });
+        return { state: covered ? "held" : "none", tripId: forTrip };
+      }
+    }
+  }
+
   for (const l of lines) {
     const ins = await db
       .from("payments")
@@ -158,18 +195,69 @@ async function addToBooking(db: Db, bookingId: string, d: { held?: number; paid?
   await db.from("bookings").update({ amount_held: held / 100, amount_paid: paid / 100 }).eq("id", bookingId);
 }
 
-/** Mark one held payment row charged or released; the booking's amounts follow. Once only. */
-async function closeRow(db: Db, paymentId: string, to: "succeeded" | "released") {
+/**
+ * Mark one held payment row charged or released; the booking's amounts follow. Once only.
+ * `chargedCents`: when less than the hold was charged (the price went down after the card was
+ * held), the row keeps the amount actually charged and the hold it came from in raw_payload.
+ */
+async function closeRow(db: Db, paymentId: string, to: "succeeded" | "released", chargedCents?: number) {
+  const { data: before } = await db.from("payments").select("amount, raw_payload").eq("id", paymentId).eq("status", "authorized").maybeSingle();
+  if (!before) return; // someone else closed it already
+  const heldCents = Math.round(Number(before.amount) * 100);
+  const charged = to === "succeeded" ? Math.min(heldCents, chargedCents ?? heldCents) : 0;
+  const lower = to === "succeeded" && charged < heldCents;
   const { data } = await db
     .from("payments")
-    .update({ status: to })
+    .update({
+      status: to,
+      ...(lower
+        ? { amount: charged / 100, raw_payload: { ...((before.raw_payload as Record<string, unknown> | null) ?? {}), held_cents: heldCents } }
+        : {}),
+    })
     .eq("id", paymentId)
     .eq("status", "authorized")
-    .select("booking_id, amount");
+    .select("booking_id");
   const row = data?.[0];
-  if (!row) return; // someone else closed it already
-  const cents = Math.round(Number(row.amount) * 100);
-  await addToBooking(db, row.booking_id as string, to === "succeeded" ? { held: -cents, paid: cents } : { held: -cents });
+  if (!row) return; // closed in between by another run
+  await addToBooking(db, row.booking_id as string, to === "succeeded" ? { held: -heldCents, paid: charged } : { held: -heldCents });
+}
+
+/**
+ * A card hold expired before it was charged: the team gets one alert per Stripe payment (push +
+ * email). The bookings already show "to pay" again; someone has to ask the traveller to pay.
+ */
+async function alertHoldExpired(db: Db, intentId: string, bookingIds: string[]) {
+  try {
+    const { data } = await db
+      .from("bookings")
+      .select("id, booking_ref, origin, destination, scheduled_at")
+      .in("id", [...new Set(bookingIds)])
+      .order("scheduled_at", { ascending: true });
+    const first = data?.[0];
+    if (!first) return;
+    const refs = (data ?? []).map((b) => b.booking_ref as string).join(", ");
+    const route = first.origin && first.destination ? `${first.origin} → ${first.destination}` : "";
+    const text = alertText("payment_problem", { ref: refs, route, when: "" });
+    const url = adminBookingPath(first.id as string);
+    await sendTeamAlert("payment_problem", {
+      dedupeKey: `hold-expired-${intentId}`,
+      push: { ...text, url },
+      email: ADMIN_EMAIL
+        ? {
+            to: ADMIN_EMAIL,
+            subject: `Card hold expired before it was charged: ${refs}`.slice(0, 150),
+            lines: [
+              `The card hold for ${refs} expired before it could be charged, so nothing was collected.`,
+              "The booking shows \"to pay\" again. Ask the traveller to pay from their trip page, or collect another way, before the ride.",
+              `Stripe payment: ${intentId}`,
+            ],
+            button: { label: "Open the booking", url: `${SITE_URL}${url}` },
+          }
+        : null,
+    });
+  } catch (e) {
+    console.error("[stripe] hold-expired alert failed", e instanceof Error ? e.message : e);
+  }
 }
 
 /**
@@ -184,7 +272,7 @@ export async function settleTripHolds(tripId?: string, now = new Date()): Promis
   if (!s || !db) return out;
   let q = db
     .from("payments")
-    .select("id, booking_id, amount, provider_ref, created_at, bookings!inner(trip_id, status, assigned_driver_id)")
+    .select("id, booking_id, amount, provider_ref, created_at, bookings!inner(trip_id, status, assigned_driver_id, total_price, amount_paid)")
     .eq("status", "authorized")
     .like("provider_ref", "pi\\_%");
   if (tripId) q = q.eq("bookings.trip_id", tripId);
@@ -195,7 +283,12 @@ export async function settleTripHolds(tripId?: string, now = new Date()): Promis
   }
   const byIntent = new Map<string, { lines: HeldLine[]; heldAt: Date }>();
   for (const r of data ?? []) {
-    const b = (Array.isArray(r.bookings) ? r.bookings[0] : r.bookings) as { status: string; assigned_driver_id: string | null } | null;
+    const b = (Array.isArray(r.bookings) ? r.bookings[0] : r.bookings) as {
+      status: string;
+      assigned_driver_id: string | null;
+      total_price: number | string | null;
+      amount_paid: number | string | null;
+    } | null;
     const key = r.provider_ref as string;
     const g = byIntent.get(key) ?? { lines: [], heldAt: new Date(r.created_at as string) };
     const at = new Date(r.created_at as string);
@@ -206,6 +299,9 @@ export async function settleTripHolds(tripId?: string, now = new Date()): Promis
       amountCents: Math.round(Number(r.amount) * 100),
       bookingStatus: b?.status ?? "cancelled",
       hasDriver: Boolean(b?.assigned_driver_id),
+      // The booking's price today minus what was already received: a price lowered after the
+      // card was held is what gets charged, never the old one.
+      owedCents: b ? Math.round(Number(b.total_price ?? 0) * 100) - Math.round(Number(b.amount_paid ?? 0) * 100) : 0,
     });
     byIntent.set(key, g);
   }
@@ -225,13 +321,15 @@ export async function settleTripHolds(tripId?: string, now = new Date()): Promis
         const pi = await s.paymentIntents.retrieve(intentId);
         if (pi.status === "requires_capture") await s.paymentIntents.capture(intentId, { amount_to_capture: d.chargeCents });
         else if (pi.status === "canceled") {
-          // The hold ran out before it could be charged: the trip shows "to pay" again.
+          // The hold ran out before it could be charged: the trip shows "to pay" again, and the
+          // team is told (the traveller has to pay again, or the ride runs unpaid).
           console.error("[stripe] hold expired before charge", intentId);
           for (const l of g.lines) await closeRow(db, l.paymentId, "released");
+          await alertHoldExpired(db, intentId, g.lines.map((l) => l.bookingId));
           out.errors++;
           continue;
         }
-        for (const id of d.charge) await closeRow(db, id, "succeeded");
+        for (const id of d.charge) await closeRow(db, id, "succeeded", d.chargedCents[id]);
         for (const id of d.release) await closeRow(db, id, "released");
         out.charged++;
       }
@@ -261,10 +359,15 @@ export async function handleStripeWebhook(body: string, signature: string): Prom
     await recordCheckout(event.data.object.id);
   } else if (event.type === "payment_intent.canceled") {
     // A hold released in Stripe's dashboard or expired: the rows follow.
+    const pi = event.data.object;
     const db = createSupabaseAdminClient();
     if (db) {
-      const { data } = await db.from("payments").select("id").eq("provider_ref", event.data.object.id).eq("status", "authorized");
+      const { data } = await db.from("payments").select("id, booking_id").eq("provider_ref", pi.id).eq("status", "authorized");
       for (const r of data ?? []) await closeRow(db, r.id as string, "released");
+      // Stripe cancels a hold "automatic"-ally when it runs out: tell the team (our own releases
+      // and the dashboard's carry no reason or another one, and need no alert).
+      if (data?.length && pi.cancellation_reason === "automatic")
+        await alertHoldExpired(db, pi.id, data.map((r) => r.booking_id as string));
     }
   }
   return true;

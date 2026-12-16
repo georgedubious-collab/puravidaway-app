@@ -23,12 +23,26 @@ export interface HeldLine {
   amountCents: number;
   bookingStatus: string;
   hasDriver: boolean;
+  /**
+   * What the booking still owes today, in cents: its current price minus what was already
+   * received (not counting holds). A hold is never charged above it, so a price the team lowered
+   * after the card was held is what gets charged (2026-12-15). Left out: no cap.
+   */
+  owedCents?: number;
 }
 
 export type HoldDecision =
   | { action: "wait" }
   | { action: "release" }
-  | { action: "charge"; chargeCents: number; charge: string[]; release: string[]; why: "drivers" | "deadline" };
+  | {
+      action: "charge";
+      chargeCents: number;
+      /** Payment rows charged, each with the cents actually charged (at most its held amount). */
+      charge: string[];
+      chargedCents: Record<string, number>;
+      release: string[];
+      why: "drivers" | "deadline";
+    };
 
 export function decideHold(lines: HeldLine[], heldAt: Date, now: Date): HoldDecision {
   if (lines.length === 0) return { action: "wait" };
@@ -37,11 +51,25 @@ export function decideHold(lines: HeldLine[], heldAt: Date, now: Date): HoldDeci
   const allDrivers = active.every((l) => l.hasDriver);
   const deadline = new Date(heldAt.getTime() + HOLD_CHARGE_AFTER_DAYS * 24 * 3600 * 1000);
   if (!allDrivers && now < deadline) return { action: "wait" };
+  // Never more than each booking still owes (several rows of one booking share what it owes).
+  const left = new Map<string, number>();
+  const chargedCents: Record<string, number> = {};
+  for (const l of active) {
+    const owed = left.has(l.bookingId) ? left.get(l.bookingId)! : l.owedCents === undefined ? Infinity : Math.max(0, l.owedCents);
+    const c = Math.max(0, Math.min(l.amountCents, owed));
+    chargedCents[l.paymentId] = c;
+    left.set(l.bookingId, owed - c);
+  }
+  const charge = active.filter((l) => chargedCents[l.paymentId] > 0).map((l) => l.paymentId);
+  const chargeCents = charge.reduce((s, id) => s + chargedCents[id], 0);
+  // Nothing left to charge (everything already received another way): release the hold.
+  if (chargeCents === 0) return { action: "release" };
   return {
     action: "charge",
-    chargeCents: active.reduce((s, l) => s + l.amountCents, 0),
-    charge: active.map((l) => l.paymentId),
-    release: lines.filter((l) => l.bookingStatus === "cancelled").map((l) => l.paymentId),
+    chargeCents,
+    charge,
+    chargedCents: Object.fromEntries(charge.map((id) => [id, chargedCents[id]])),
+    release: lines.filter((l) => !charge.includes(l.paymentId)).map((l) => l.paymentId),
     why: allDrivers ? "drivers" : "deadline",
   };
 }

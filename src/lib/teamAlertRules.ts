@@ -5,7 +5,7 @@
  */
 
 /** Every alert the team can get on their phones. The settings page shows them in this order. */
-export const ALERT_KINDS = ["late_driver", "no_location", "no_driver", "tonight", "driver_removed", "low_rating", "new_request", "driver_lead"] as const;
+export const ALERT_KINDS = ["late_driver", "no_location", "no_driver", "tonight", "driver_removed", "low_rating", "new_request", "driver_lead", "payment_problem"] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 /** "test" is the button on the settings page: only the admin who pressed it, always. */
 export type SendKind = AlertKind | "test";
@@ -63,6 +63,12 @@ export const ALERT_KIND_LABELS: Record<AlertKind, { es: string; en: string; hint
     en: "Driver requests",
     hintEs: "Un conductor llenó el formulario «Conduzca con nosotros».",
     hintEn: "A driver filled in the \"Drive with us\" form.",
+  },
+  payment_problem: {
+    es: "Problema con un pago con tarjeta",
+    en: "Card payment problem",
+    hintEs: "La retención de una tarjeta venció antes de cobrarse: hay que pedir el pago otra vez.",
+    hintEn: "A card hold expired before it was charged: the payment has to be asked for again.",
   },
 };
 
@@ -190,6 +196,11 @@ export function alertText(kind: SendKind, f: AlertFacts): { title: string; body:
       // route = where they live · vehicle; the driver by initial only, like travellers.
       title = `Solicitud de conductor${who ? ` · ${who}` : ""}`;
       body = clip(`${f.route}. Ábrala en Conductores → Solicitudes para invitarle a la app.`, 240);
+      break;
+    case "payment_problem":
+      // ref = the booking refs on that card payment.
+      title = `Pago con tarjeta vencido · ${f.ref}`;
+      body = clip(`La retención de la tarjeta venció antes de cobrarse: no se cobró nada. Pida el pago al viajero antes del viaje.${f.route ? ` ${f.route}` : ""}`, 240);
       break;
     case "test":
       title = "Prueba de alertas";

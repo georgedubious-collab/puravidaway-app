@@ -165,10 +165,12 @@ export interface EditableBooking {
   claimed_at: string | null;
   assigned_driver_id: string | null;
   amount_paid: number | string | null;
+  /** On a card still held (Stripe): charged later, at most the booking's price then. */
+  amount_held: number | string | null;
 }
 
 export const EDITABLE_BOOKING_COLS =
-  "id, booking_ref, status, service_type, catalog_item_id, origin, destination, origin_coords, destination_coords, sightseeing_stops, vehicle_class, scheduled_at, passenger_count, flight_or_hotel_notes, driver_notes, pickup_place, preferences, sign_text, sign_hide_name, drive_minutes, total_price, night_premium, driver_payout, platform_fee, company_costs, pass_through, cash_fee, payment_mode, promo_code, promo_discount, claimed_at, assigned_driver_id, amount_paid";
+  "id, booking_ref, status, service_type, catalog_item_id, origin, destination, origin_coords, destination_coords, sightseeing_stops, vehicle_class, scheduled_at, passenger_count, flight_or_hotel_notes, driver_notes, pickup_place, preferences, sign_text, sign_hide_name, drive_minutes, total_price, night_premium, driver_payout, platform_fee, company_costs, pass_through, cash_fee, payment_mode, promo_code, promo_discount, claimed_at, assigned_driver_id, amount_paid, amount_held";
 
 export type ChangeField = "origin" | "destination" | "scheduled_at" | "pickup_place" | "flight_or_hotel_notes" | "driver_notes";
 

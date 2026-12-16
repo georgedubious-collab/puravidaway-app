@@ -923,6 +923,8 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               <label className={field.label}>
                 {t("Monto recibido (USD)", "Amount received (USD)")}
                 <input name="amount_paid" inputMode="decimal" defaultValue={b.amount_paid} className={field.input} />
+                {/* What the box showed when the page opened: saving changes the amount only if the team edited it (a card charged meanwhile is kept). */}
+                <input type="hidden" name="amount_paid_was" value={String(b.amount_paid ?? "")} />
                 <span className={field.hint}>{t(`A cobrar en total: ${usd(due)}`, `Total due: ${usd(due)}`)}</span>
               </label>
             </div>

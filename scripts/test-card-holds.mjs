@@ -56,6 +56,25 @@ check("all cancelled → release", h.decideHold([line(1, "cancelled", false), li
 }
 check("cancelled + other waiting → wait", h.decideHold([line(1, "cancelled", false), line(2, "pending_bids", false)], heldAt, heldAt).action === "wait");
 
+// Never more than the booking still owes (price lowered after the hold, 2026-12-15).
+{
+  const owed = (l, cents) => ({ ...l, owedCents: cents });
+  const d = h.decideHold([owed(line(1, "confirmed", true, 20000), 15000)], heldAt, heldAt);
+  check("price lowered $200 → $150 while held → charge $150", d.action === "charge" && d.chargeCents === 15000 && d.chargedCents.p1 === 15000);
+  const up = h.decideHold([owed(line(1, "confirmed", true, 20000), 25000)], heldAt, heldAt);
+  check("price raised → charge only the hold ($200), the rest is still to pay", up.action === "charge" && up.chargeCents === 20000);
+  const two = h.decideHold([owed(line(1, "confirmed", true, 12000), 5000), owed(line(2, "confirmed", true, 8000), 8000)], heldAt, heldAt);
+  check("two rides, one lowered → each capped on its own", two.action === "charge" && two.chargeCents === 13000 && two.chargedCents.p1 === 5000 && two.chargedCents.p2 === 8000);
+  const paid = h.decideHold([owed(line(1, "confirmed", true, 10000), 0)], heldAt, heldAt);
+  check("already fully received another way → release, charge nothing", paid.action === "release");
+  const mixed = h.decideHold([owed(line(1, "confirmed", true, 10000), 0), owed(line(2, "confirmed", true, 7000), 7000)], heldAt, heldAt);
+  check("one ride already paid → charge the other, release the paid one", mixed.action === "charge" && mixed.chargeCents === 7000 && mixed.charge.length === 1 && mixed.release[0] === "p1");
+  const sameBooking = h.decideHold([{ ...owed(line(1, "confirmed", true, 10000), 10000), paymentId: "pa" }, { ...owed(line(1, "confirmed", true, 10000), 10000), paymentId: "pb" }], heldAt, heldAt);
+  check("two holds on one booking → charged once in total", sameBooking.action === "charge" && sameBooking.chargeCents === 10000);
+  const noCap = h.decideHold([line(1, "confirmed", true, 9000)], heldAt, heldAt);
+  check("owed unknown → the full hold, as before", noCap.action === "charge" && noCap.chargeCents === 9000);
+}
+
 // Deadline helper.
 check("deadline = held + 6 days", h.holdDeadline(heldAt).getTime() === heldAt.getTime() + 6 * day);
 

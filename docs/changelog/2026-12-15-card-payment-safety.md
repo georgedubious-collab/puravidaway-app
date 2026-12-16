@@ -1,0 +1,1 @@
+- 2026-12-15 — Claude — Card payments: a second hold for an already-held or paid trip is released at once; a hold is never charged above what the booking owes (lowered prices); saving the admin booking form keeps card payments recorded meanwhile; an expired hold alerts the team ("Problema con un pago con tarjeta", migration 0064); the price edit warns about held cards.
