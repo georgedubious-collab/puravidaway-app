@@ -1,0 +1,1 @@
+- 2026-12-15 — Claude — Offers (migration 0066): a driver who withdrew an offer can offer again on the same open job (before, "We couldn't send your offer" forever; also after unblocking a day). When the team assigns a driver by hand or cancels a booking, the other drivers' open offers are declined instead of left waiting. `test:db` +11 checks. Found by the launch sweep.
