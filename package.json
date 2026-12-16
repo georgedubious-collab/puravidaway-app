@@ -35,6 +35,7 @@
     "test:pinned": "node --no-warnings scripts/test-pinned-prices.mjs",
     "test:card-holds": "node --no-warnings scripts/test-card-holds.mjs",
     "test:driver-leads": "node --no-warnings scripts/test-driver-leads.mjs",
+    "test:dates": "node --no-warnings scripts/test-dates.mjs",
     "db:seed": "node scripts/generate-catalog-seed.mjs"
   },
   "dependencies": {
