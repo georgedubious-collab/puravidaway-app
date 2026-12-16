@@ -2368,6 +2368,14 @@ await expectOk("server removes the test booking", "server", "delete from public.
     `select 1 from public.bids where booking_id = ${JC} and driver_id = '${U.driver}' and status = 'declined'`, 1);
 
   await db.exec(`reset role; delete from public.bids where booking_id in (${JW}, ${JA}, ${JC}); delete from public.bookings where id in (${JW}, ${JA}, ${JC});`);
+// --- 0067: websites on any domain are refused like .com ones (bios, names, car details) ------
+{
+  await expectRows("0067: a .net website is contact details", "anon", "select 1 where not public.no_contact_details('Book me at puravidavans.net')", 1);
+  await expectRows("0067: a .travel website is contact details", "anon", "select 1 where not public.no_contact_details('mytours.travel')", 1);
+  await expectRows("0067: a .tours link is contact details", "anon", "select 1 where not public.no_contact_details('costaricashuttles.tours/book')", 1);
+  await expectRows("0067: ordinary car text still passes", "anon", "select 1 where public.no_contact_details('Toyota Hiace 2.7, white')", 1);
+  await expectRows("0067: an ordinary bio still passes", "anon", "select 1 where public.no_contact_details('Driving since 2015. Tours to La Fortuna, Tamarindo etc.')", 1);
+  await expectBlocked("0067: a .net website in a bio is refused", "driver", `update public.drivers set bio = 'Book direct: puravidavans.net' where id = '${U.driver}'`);
 }
 
 // --- Report -----------------------------------------------------------------------------------
