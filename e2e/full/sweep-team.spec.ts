@@ -97,6 +97,9 @@ async function team(browser: Browser, path: string): Promise<Page> {
   const { admin } = await cast();
   teamPage ??= await signInFrom(browser, admin.email, "/admin", TEAM_IP);
   await teamPage.goto(path);
+  // Let the page finish starting up before clicking: a click before that skips the page's own
+  // "are you sure?" box and posts the form straight to the server (seen once on CI).
+  await teamPage.waitForLoadState("networkidle");
   return teamPage;
 }
 
