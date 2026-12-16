@@ -122,7 +122,7 @@ export async function tripsForEmail(email: string): Promise<{ trips: AppTrip[]; 
       ? db.from("driver_locations").select("driver_id, booking_id, lat, lng, recorded_at, eta_at, late_min").in("driver_id", driverIds)
       : Promise.resolve({ data: [] }),
     driverIds.length
-      ? db.from("drivers").select("id, bio, english_level, ict_permit_number, documents, rating_avg, rating_count, profiles!drivers_id_fkey(full_name)").in("id", driverIds)
+      ? db.from("drivers").select("id, bio, english_level, ict_verified, documents, rating_avg, rating_count, profiles!drivers_id_fkey(full_name)").in("id", driverIds)
       : Promise.resolve({ data: [] }),
     loadVehicles(),
     rows.length ? db.from("driver_reviews").select("booking_id, stars").in("booking_id", rows.map((b) => b.id)) : Promise.resolve({ data: [] }),
@@ -141,7 +141,7 @@ export async function tripsForEmail(email: string): Promise<{ trips: AppTrip[]; 
     id: string;
     bio: string | null;
     english_level: string | null;
-    ict_permit_number: string | null;
+    ict_verified: boolean | null;
     documents: Record<string, string> | null;
     rating_avg: number | string | null;
     rating_count: number | null;
@@ -194,7 +194,8 @@ export async function tripsForEmail(email: string): Promise<{ trips: AppTrip[]; 
             firstName: (d.profiles?.full_name ?? "Your driver").split(" ")[0],
             bio: d.bio,
             english: d.english_level,
-            ict: Boolean(d.ict_permit_number),
+            // Only once the team checked the permit (migration 0065), never just because a number was typed.
+            ict: d.ict_verified === true,
             photo: photo ? (urls[photo] ?? null) : null,
             rating: d.rating_count ? Number(d.rating_avg).toFixed(1) : null,
           }

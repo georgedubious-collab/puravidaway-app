@@ -718,6 +718,10 @@ Bookings, payment status and balance due, trip chat (Phase 4).
   to them in the trip chat, or call our team. Admins keep full access. Booking fields the assigned driver can read through
   `my_trips()` (`flight_or_hotel_notes`, `driver_notes`; plus `client_notes`, which drivers don't
   see) have contact details hidden on every write (trigger `bookings_guard_notes`, migration 0034), the original kept for admins.
+  What travellers see of the driver — the first word of their name and the car's make and model,
+  colour and plate — is refused when it carries a phone number, email or link, like the bio
+  (website and app check first; database triggers `profiles_guard_name_contact` and
+  `driver_vehicles_guard_contact`, migration 0065).
 - **One chat per booking** between the traveller and the currently assigned driver; our team reads
   every thread and can write. Before a driver is assigned the traveller can already write (our team
   answers). Open until **48 hours after the trip ends** (`completed_at`, or the pickup + 12 h, or, on a
@@ -1468,7 +1472,7 @@ check-constraints (or Postgres enums) for status fields. **RLS is enabled on eve
 `email` · `created_at`
 
 ### 7.2 `drivers` (the person) and `driver_vehicles` (KYC & fleet vault)
-**`drivers`:** `id` uuid PK → `profiles.id` · `home_hub` (town / area the driver is based in, migration 0018) · `rating_avg` numeric(3,2) / `rating_count` (weighted, kept by trigger from `driver_reviews`, migration 0019) · `cedula_number` · `ict_permit_number` ·
+**`drivers`:** `id` uuid PK → `profiles.id` · `home_hub` (town / area the driver is based in, migration 0018) · `rating_avg` numeric(3,2) / `rating_count` (weighted, kept by trigger from `driver_reviews`, migration 0019) · `cedula_number` · `ict_permit_number` · `ict_verified` (the team checked the permit; set by the review, cleared when the driver changes the number; travellers see the ICT badge only when true, migration 0065) ·
 `license_number` · `license_expiry` date · `criminal_record_date` date · `kyc_status` (`pending` |
 `approved` | `rejected` | `suspended`) · `kyc_note` · `needs_review` · `submitted_at` ·
 `reviewed_at` · `reviewed_by` · `documents` jsonb (`driver_photo`, `id_front`, `id_back`,
@@ -2005,6 +2009,8 @@ Rules for every AI:
 - **Driver wording:** describe partner drivers as hand-picked, independent local partners who are
   interviewed, background-checked (criminal and driving records) and submit vehicle information
   and proof of insurance. Show the ICT permit as a per-driver badge, never as a blanket claim.
+  The badge shows only after the team checked the permit (`drivers.ict_verified`, 2026-12-15),
+  never just because a driver typed a number.
 - Reflect real Costa Rican operations: ICT permits, SINAC park permits and timed entries, Sierpe
   boat logistics, Marchamo / Dekra / INS compliance, realistic drive times, WhatsApp-first sales.
 - Never commit secrets. Supabase service-role keys, the Google Maps key and the Stripe keys

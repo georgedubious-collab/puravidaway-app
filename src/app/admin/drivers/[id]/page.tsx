@@ -166,7 +166,14 @@ export default async function DriverDetail({ params }: { params: Promise<{ id: s
         {d.kyc_status === "approved" && !canTakeTrips(d, vehicles, today) && (
           <Chip tone="red">{t("No puede tomar viajes: documentos vencidos o ningún vehículo aprobado", "Can't take trips: expired documents or no approved vehicle")}</Chip>
         )}
-        {d.ict_permit_number && <Chip tone="green">{t("Permiso ICT", "ICT permit")}</Chip>}
+        {d.ict_permit_number &&
+          (d.ict_verified ? (
+            <Chip tone="green">{t("Permiso ICT verificado", "ICT permit checked")}</Chip>
+          ) : (
+            <Chip tone="amber" title={t("Los viajeros verán el distintivo ICT cuando marque la revisión del conductor.", "Travellers see the ICT badge once you mark the driver's review.")}>
+              {t("Permiso ICT sin verificar", "ICT permit not checked yet")}
+            </Chip>
+          ))}
       </div>
 
       <Card title={t("Ficha del conductor", "Driver scorecard")}>

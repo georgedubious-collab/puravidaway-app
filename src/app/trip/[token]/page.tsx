@@ -153,7 +153,7 @@ export default async function TripPage({ params, searchParams }: Props) {
   };
   const [drivers, vehicles] = await Promise.all([
     driverIds.length
-      ? db.from("drivers").select("id, bio, english_level, ict_permit_number, documents, profiles!drivers_id_fkey(full_name)").in("id", driverIds)
+      ? db.from("drivers").select("id, bio, english_level, ict_verified, documents, profiles!drivers_id_fkey(full_name)").in("id", driverIds)
       : Promise.resolve({ data: [] as never[] }),
     loadVehicles(),
   ]);
@@ -162,7 +162,7 @@ export default async function TripPage({ params, searchParams }: Props) {
     id: string;
     bio: string | null;
     english_level: "fluent" | "basic" | null;
-    ict_permit_number: string | null;
+    ict_verified: boolean | null;
     documents: Record<string, string>;
     profiles: { full_name: string | null } | null;
   };
@@ -198,7 +198,8 @@ export default async function TripPage({ params, searchParams }: Props) {
       firstName: (d.profiles?.full_name ?? "").split(" ")[0] || t("Your driver", "Su conductor"),
       bio: d.bio,
       english: d.english_level,
-      ict: Boolean(d.ict_permit_number),
+      // Only once the team checked the permit (migration 0065), never just because a number was typed.
+      ict: d.ict_verified === true,
       photo: photo ? (urls[photo] ?? null) : null,
     };
   };
