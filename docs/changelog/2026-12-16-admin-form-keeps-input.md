@@ -1,0 +1,1 @@
+- 2026-12-16 — Claude — Team pages: when a save is refused ("add a message first", "say why"), what you picked and typed stays in the form instead of being cleared (React empties a form after its action runs). One change in `src/components/admin/AdminActionForm.tsx`, so every admin form gets it. The sweep's T4.7 now checks the choice is kept.
