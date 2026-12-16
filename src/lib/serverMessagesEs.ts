@@ -39,6 +39,14 @@ const EXACT: Record<string, string> = {
     "No pudimos guardar su solicitud. Por favor, inténtelo de nuevo o envíela por WhatsApp.",
   "A travel date is missing.": "Falta una fecha de viaje.",
   "Pick a pickup time.": "Elija una hora de recogida.",
+  // App quotes and day tours (src/lib/appQuote.ts, /api/v1/client/quote and /tours)
+  "Pick a travel date from today onwards.": "Elija una fecha de viaje a partir de hoy.",
+  "Pick a date from today onwards.": "Elija una fecha a partir de hoy.",
+  "Choose 1 to 10 travellers.": "Elija de 1 a 10 viajeros.",
+  "Pick a different drop-off.": "Elija un destino diferente.",
+  "One of your stops isn't valid. Please add it again.": "Una de sus paradas no es válida. Por favor, agréguela de nuevo.",
+  "We couldn't price that ride. Please try again.": "No pudimos calcular el precio de ese traslado. Por favor, inténtelo de nuevo.",
+  "We couldn't load the tours. Please try again.": "No pudimos cargar los tours. Por favor, inténtelo de nuevo.",
   "We couldn't check the road distance for this ride. Please try again.":
     "No pudimos verificar la distancia por carretera de este traslado. Por favor, inténtelo de nuevo.",
   "Pickup and drop-off are the same place.": "La recogida y el destino son el mismo lugar.",

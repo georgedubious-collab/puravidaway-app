@@ -61,6 +61,18 @@ check("refusal message, English", trip.TRAVELLER_OFFER_ERROR, "Please book at th
 check("refusal message, Spanish (usted)", localizeServerMessage(trip.TRAVELLER_OFFER_ERROR, "es"), "Por favor, reserve al precio fijo indicado; las ofertas ya no están disponibles.");
 check("refusal message stays English for English", localizeServerMessage(trip.TRAVELLER_OFFER_ERROR, "en"), trip.TRAVELLER_OFFER_ERROR);
 
+// Every error the app's quote and tours routes can send has Spanish (they pass lang through
+// localizeServerMessage): a Spanish app user never sees an English refusal (launch sweep, 2026-12-15).
+{
+  const { readFileSync } = await import("node:fs");
+  const src = ["src/lib/appQuote.ts", "src/app/api/v1/client/quote/route.ts", "src/app/api/v1/client/tours/route.ts"]
+    .map((f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8"))
+    .join("\n");
+  const msgs = [...src.matchAll(/(?:QuoteError\(|error: |localizeServerMessage\()"([^"]+)"/g)].map((m) => m[1]);
+  check("quote and tours routes have error messages to check", msgs.length >= 8, true);
+  for (const m of new Set(msgs)) check(`Spanish for "${m}"`, localizeServerMessage(m, "es") !== m, true);
+}
+
 // The trip request action runs that check first (it needs a database past that point, so the
 // wiring is checked in its source).
 const action = readFileSync(new URL("../src/app/trip/actions.ts", import.meta.url), "utf8");
