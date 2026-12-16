@@ -7,6 +7,7 @@
  * secrets left in the text. KEEP: normal trip talk must come out unchanged.
  */
 import { HIDDEN, displayHidden, hideContactDetails } from "../src/lib/contactFilter.ts";
+import { hasContactDetails } from "../src/lib/preferences.ts";
 
 /** [message, a piece that must disappear] */
 const HIDE = [
@@ -79,6 +80,18 @@ for (const msg of KEEP) {
 const twice = hideContactDetails("8888 8888, juan@gmail.com");
 if (twice.text.split(HIDDEN).length - 1 === 1 && displayHidden(twice.text, "es").includes("[oculto]")) passed++;
 else failures.push(`collapse / Spanish: ${JSON.stringify(twice.text)}`);
+
+// Refused (not hidden) in bios, names and car details: hasContactDetails (mirrors the database's
+// no_contact_details). Websites on any domain chat already hides, not only .com and .cr
+// (launch sweep, 2026-12-15).
+for (const t of ["Book me at puravidavans.net", "See mytours.travel", "costaricashuttles.tours/book", "Hiace juan-transfers.co", "Find me on ticos.online", "info.cr-drivers.com"]) {
+  if (hasContactDetails(t)) passed++;
+  else failures.push(`a website should be refused: ${t}`);
+}
+for (const t of ["Toyota Hiace 2.7", "Driving since 2015. I love Arenal and Monteverde.", "Mercedes-Benz Sprinter", "Hablo inglés y español.", "Plate ABC-123", "St. Thomas, Jr. Mora", "Tours to La Fortuna, Tamarindo etc."]) {
+  if (!hasContactDetails(t)) passed++;
+  else failures.push(`ordinary text should pass: ${t}`);
+}
 
 console.log(`${passed} filter checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);

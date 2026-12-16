@@ -2329,6 +2329,16 @@ await expectOk("server removes the test booking", "server", "delete from public.
     update public.driver_vehicles set make_model = 'Toyota Hiace', color = 'White', needs_review = false, review_hold = false where id = ${V1};`);
 }
 
+// --- 0067: websites on any domain are refused like .com ones (bios, names, car details) ------
+{
+  await expectRows("0067: a .net website is contact details", "anon", "select 1 where not public.no_contact_details('Book me at puravidavans.net')", 1);
+  await expectRows("0067: a .travel website is contact details", "anon", "select 1 where not public.no_contact_details('mytours.travel')", 1);
+  await expectRows("0067: a .tours link is contact details", "anon", "select 1 where not public.no_contact_details('costaricashuttles.tours/book')", 1);
+  await expectRows("0067: ordinary car text still passes", "anon", "select 1 where public.no_contact_details('Toyota Hiace 2.7, white')", 1);
+  await expectRows("0067: an ordinary bio still passes", "anon", "select 1 where public.no_contact_details('Driving since 2015. Tours to La Fortuna, Tamarindo etc.')", 1);
+  await expectBlocked("0067: a .net website in a bio is refused", "driver", `update public.drivers set bio = 'Book direct: puravidavans.net' where id = '${U.driver}'`);
+}
+
 // --- Report -----------------------------------------------------------------------------------
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);
