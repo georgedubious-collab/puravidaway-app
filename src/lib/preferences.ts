@@ -110,6 +110,11 @@ export function prefMismatches(
   return out;
 }
 
+// "puravidavans.net", "mytours.travel/book": the domain endings the chat filter hides
+// (src/lib/contactFilter.ts TLDS). Mirrors migration 0067.
+const WEBSITE =
+  /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|cr|io|me|co|info|biz|app|us|ca|uk|es|de|fr|nl|ly|gl|link|site|online|travel|tours|store|shop|xyz|ws|tv|club)\b/i;
+
 /**
  * Phone numbers, emails or links in text meant for travellers or drivers.
  * Mirrors public.no_contact_details() in the database.
@@ -117,6 +122,7 @@ export function prefMismatches(
 export function hasContactDetails(t: string): boolean {
   if (/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(t)) return true; // email
   if (/(https?:\/\/|www\.|\.com\b|\.cr\b|wa\.me|\bdot\s+com\b)/i.test(t)) return true; // links
+  if (WEBSITE.test(t)) return true; // a website on any common domain (same list chat hides)
   if (/\b(gmail|hotmail|yahoo|outlook|icloud|proton)\b/i.test(t)) return true; // email providers
   if (/(^|\s)@[a-z0-9_.]{3,}/i.test(t)) return true; // social handles
   const cleaned = t

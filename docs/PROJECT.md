@@ -765,7 +765,8 @@ The traveller chooses what it says.
 - **The text:** optional, at most 40 characters, one line, trimmed. Phone numbers, emails and
   links are **refused** (not hidden as in notes: "[hidden]" on a sign helps nobody), with the same
   check as the message for the driver (`hasContactDetails()` on the server and in the app,
-  `no_contact_details()` in the database as a backstop). Stored explicitly as two columns:
+  `no_contact_details()` in the database as a backstop; a website on any common domain such as
+  .net, .travel or .tours counts as a link, migration 0067). Stored explicitly as two columns:
   `sign_text` NULL = nothing written, and the boolean for "no name"; the two are never set together.
 - **Where the traveller sets it:** the ride builder on the website (summary step, under the flight
   number) and the app's "Your ride" screen: "Name on the sign" / "Nombre en el rótulo" with the hint
