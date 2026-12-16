@@ -2329,6 +2329,47 @@ await expectOk("server removes the test booking", "server", "delete from public.
     update public.driver_vehicles set make_model = 'Toyota Hiace', color = 'White', needs_review = false, review_hold = false where id = ${V1};`);
 }
 
+// --- 0066: offers after withdrawing, and offers closed when the team assigns or cancels ---------
+{
+  const V1 = "'30000000-0000-0000-0000-000000000001'";
+  const JW = "'10000000-0000-0000-0000-000000000661'"; // withdraw, then offer again
+  const JA = "'10000000-0000-0000-0000-000000000662'"; // team assigns a driver by hand
+  const JC = "'10000000-0000-0000-0000-000000000663'"; // team cancels
+  await expectOk("0066: server posts three rides", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, driver_payout, platform_fee, status, passenger_count, scheduled_at) values
+      (${JW}, '${U.client}', 'transfer', 100, 80, 20, 'pending_bids', 1, now() + interval '11 days'),
+      (${JA}, '${U.client}', 'transfer', 100, 80, 20, 'pending_bids', 1, now() + interval '11 days'),
+      (${JC}, '${U.client}', 'transfer', 100, 80, 20, 'pending_bids', 1, now() + interval '11 days')`);
+
+  // Withdraw, then change one's mind
+  await expectRows("0066: driver offers", "driver", `select public.offer_job(${JW}, ${V1}, 80) as ref`, 1);
+  await expectOk("0066: driver withdraws the offer", "driver", `update public.bids set status = 'withdrawn' where booking_id = ${JW} and driver_id = '${U.driver}'`);
+  await expectBlocked("0066: a withdrawn offer can't be switched back on directly", "driver",
+    `update public.bids set status = 'submitted' where booking_id = ${JW} and driver_id = '${U.driver}'`, { affected: 0 });
+  await expectRows("0066: the driver can offer again through the job board", "driver", `select public.offer_job(${JW}, ${V1}, 84) as ref`, 1);
+  await expectRows("0066: the offer is open again, at the new amount", "admin",
+    `select 1 from public.bids where booking_id = ${JW} and driver_id = '${U.driver}' and status = 'submitted' and bid_amount = 84`, 1);
+  await expectBlocked("0066: offering again still checks the range", "driver", `select public.offer_job(${JW}, ${V1}, 500)`);
+
+  // Team assigns by hand: the other drivers' offers close
+  await expectOk("0066: another driver's offer is on the job", "server",
+    `insert into public.bids (booking_id, driver_id, bid_amount, status) values (${JA}, '${U.pending}', 78, 'submitted')`);
+  await expectOk("0066: the team assigns a driver by hand", "admin",
+    `update public.bookings set status = 'confirmed', assigned_driver_id = '${U.driver}', assigned_vehicle_id = ${V1} where id = ${JA}`);
+  await expectRows("0066: the other driver's offer is declined, not left waiting", "admin",
+    `select 1 from public.bids where booking_id = ${JA} and driver_id = '${U.pending}' and status = 'declined'`, 1);
+
+  // Team cancels: every open offer closes
+  await expectRows("0066: driver offers on the ride that will be cancelled", "driver", `select public.offer_job(${JC}, ${V1}, 80) as ref`, 1);
+  await expectOk("0066: the team cancels the booking", "admin", `update public.bookings set status = 'cancelled' where id = ${JC}`);
+  await expectRows("0066: no offer is left waiting on a cancelled booking", "admin",
+    `select 1 from public.bids where booking_id = ${JC} and status = 'submitted'`, 0);
+  await expectRows("0066: the driver's offer shows as declined", "admin",
+    `select 1 from public.bids where booking_id = ${JC} and driver_id = '${U.driver}' and status = 'declined'`, 1);
+
+  await db.exec(`reset role; delete from public.bids where booking_id in (${JW}, ${JA}, ${JC}); delete from public.bookings where id in (${JW}, ${JA}, ${JC});`);
+}
+
 // --- Report -----------------------------------------------------------------------------------
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);

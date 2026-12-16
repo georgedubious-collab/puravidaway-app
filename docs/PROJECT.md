@@ -1284,7 +1284,9 @@ Multipliers live in the database and are edited from the admin pricing manager.
    70% to 130% of it (`offer_job()`).
 4. The team picks the driver on the booking page with the ranking (return trip / home base,
    rating, lower offer, electric when asked; `src/lib/matching.ts`) and accepts that offer; the
-   others are declined automatically.
+   others are declined automatically. The same happens when the team assigns a driver by hand
+   (other drivers' open offers are declined) or cancels the booking (all its open offers are
+   declined), migration 0066. A driver who withdrew may offer again while the job is open.
 5. Costa Rica Private Transfers keeps its **platform commission** (§9 #2) from the fixed price.
 
 **Posting window (Jorge, 2026-11-12, migration 0054, `src/lib/postingWindow.ts`).**
@@ -1721,7 +1723,8 @@ and `season_for_date(date)` returns the season for a travel date.
   (`driver_jobs()`) and `offer_job()` only take postings inside their 1-hour window (§6.3);
   `repost_job()` is admins only and `auto_repost_jobs()` runs only for the service role.
 - **bids:** drivers create and manage their own; the amount can change only while the request is
-  open and the driver is still approved (withdrawing is always allowed); the booking's client
+  open and the driver is still approved (withdrawing is always allowed; offering again after a
+  withdrawal goes through `offer_job()` with all its checks, migration 0066); the booking's client
   reads bids on their booking; admins see all.
 - **catalog tables:** public read for active items; admin write. **pricing_settings** (cash fee, ride formula), **hub_pricing** (area factors) and **pinned_route_prices** (fixed price per route and class, migration 0058): public read, admin write.
 - **payments:** written only by the server (service role); clients read their own; admins read all.
