@@ -2380,6 +2380,26 @@ await expectOk("server removes the test booking", "server", "delete from public.
   await expectBlocked("0067: a .net website in a bio is refused", "driver", `update public.drivers set bio = 'Book direct: puravidavans.net' where id = '${U.driver}'`);
 }
 
+// --- 0068: a job reopened after removing its driver goes back to the payout it was listed at -----
+{
+  const V1 = "'30000000-0000-0000-0000-000000000001'";
+  const JR = "'10000000-0000-0000-0000-000000000681'";
+  await expectOk("0068: server posts a ride listed at $80", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, driver_payout, platform_fee, status, passenger_count, scheduled_at)
+    values (${JR}, '${U.client}', 'transfer', 100, 80, 20, 'pending_bids', 1, now() + interval '12 days')`);
+  await expectRows("0068: driver offers $90", "driver", `select public.offer_job(${JR}, ${V1}, 90) as ref`, 1);
+  await expectRows("0068: the team accepts it", "admin", `select public.accept_offer((select id from public.bids where booking_id = ${JR})) as ref`, 1);
+  await expectRows("0068: the booking pays the offer and remembers the listed payout", "admin",
+    `select 1 from public.bookings where id = ${JR} and driver_payout = 90 and platform_fee = 10 and listed_payout = 80 and claimed_at is not null`, 1);
+  await expectOk("0068: the team removes the driver and the job reopens", "admin",
+    `update public.bookings set assigned_driver_id = null, assigned_vehicle_id = null, status = 'pending_bids' where id = ${JR}`);
+  await expectRows("0068: the reopened job is back at $80 with no accepted offer", "admin",
+    `select 1 from public.bookings where id = ${JR} and driver_payout = 80 and platform_fee = 20 and claimed_at is null and status = 'pending_bids'`, 1);
+  await expectRows("0068: drivers see the listed payout again", "driver", `select 1 from public.driver_jobs() where id = ${JR} and driver_payout = 80`, 1);
+  await expectRows("0068: the removed driver can offer again", "driver", `select public.offer_job(${JR}, ${V1}, 82) as ref`, 1);
+  await db.exec(`reset role; delete from public.bids where booking_id = ${JR}; delete from public.bookings where id = ${JR};`);
+}
+
 // --- Report -----------------------------------------------------------------------------------
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);

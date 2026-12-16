@@ -1545,7 +1545,7 @@ name; never together with a text); §4.6, migration 0040 ·
 `pricing_mode` (`fixed` | `bid`; always `fixed` for new bookings since 2026-11-11, `bid` only on
 earlier bookings made as a traveller's offer, §6.3) · `total_price` numeric · `night_premium` numeric(10,2) (the part
 of `total_price` that is the night-pickup premium, 0 by day; §6.6, migration 0041) · `driver_payout` / `platform_fee` numeric
-(migration 0017; null on retired multi-day bookings) · `company_costs` (entrances / lunch / activities the company pays, deducted before the driver's share; part of `platform_fee`; 0023) · `claimed_at` (set when the team accepted an offer from the job board) · `posted_at` / `posting_closes_at`
+(migration 0017; null on retired multi-day bookings) · `company_costs` (entrances / lunch / activities the company pays, deducted before the driver's share; part of `platform_fee`; 0023) · `claimed_at` (set when the team accepted an offer from the job board) · `listed_payout` (the payout the job was listed at before an offer was accepted; when the team removes that driver and the job reopens, `driver_payout` goes back to it and `claimed_at` is cleared, migration 0068) · `posted_at` / `posting_closes_at`
 (the job board posting's 1-hour window; drivers see and offer only before `posting_closes_at`) and
 `auto_reposted_at` (the automatic repost 48 h before pickup, once); §6.3, migration 0054 · `currency` (`USD` | `CRC`) ·
 `amount_paid` numeric · `payment_mode` (`full_100` | `cash_driver`; `deposit_20` on old rows
