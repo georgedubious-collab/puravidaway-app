@@ -137,7 +137,11 @@ eq("500 → failed (kept)", wp.pushOutcome(500), "failed");
 // --- Rules ----------------------------------------------------------------------------------------
 {
   const { wantsAlert, inQuietHours, isTonight, pickupsWithoutDriver, alertText, parsePrefsForm, ALERT_KINDS } = rules;
-  eq("six kinds of alert plus new requests and driver requests", ALERT_KINDS.length, 8);
+  eq("six kinds of alert plus new requests, driver requests and card payment problems", ALERT_KINDS.length, 9);
+  {
+    const p = alertText("payment_problem", { ref: "CRPT-1, CRPT-2", route: "SJO → Tamarindo", when: "" });
+    ok("card payment problem: refs in the title, no traveller details", p.title.includes("CRPT-1, CRPT-2") && p.body.includes("venció") && !/@|\+506/.test(p.body));
+  }
   const prefs = { muted_kinds: ["new_request"], quiet_start: null, quiet_end: null };
   ok("default (no prefs row): everything on", wantsAlert(null, "late_driver", new Date()));
   ok("muted kind is skipped", !wantsAlert(prefs, "new_request", new Date()));

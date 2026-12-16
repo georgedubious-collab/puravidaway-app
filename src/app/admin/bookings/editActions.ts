@@ -112,6 +112,14 @@ export async function previewBookingEdit(bookingId: string, raw: unknown): Promi
           `$${Number(b.amount_paid).toFixed(2)} was already received. If you use the new price, settle the difference with the traveller (charge or refund by hand).`,
         ),
       );
+    // A card still held (2026-12-15): a lower price is what gets charged; a higher one isn't covered.
+    if (plan.price.state === "new" && Number(b.amount_held ?? 0) > 0)
+      warnings.push(
+        t(
+          `Hay $${Number(b.amount_held).toFixed(2)} retenidos en la tarjeta. Si el precio nuevo es menor, se cobrará solo el precio nuevo; si es mayor, la retención no cubre la diferencia y el viajero verá el resto por pagar en su página del viaje.`,
+          `$${Number(b.amount_held).toFixed(2)} is held on the card. A lower new price is what will be charged; a higher one isn't covered by the hold, and the traveller will see the rest to pay on their trip page.`,
+        ),
+      );
     if (b.status === "pending_bids")
       warnings.push(
         t(

@@ -883,6 +883,7 @@ notification, a tap opens the admin page it points to). No new dependency: the e
   | Calificación baja (`low_rating`) | 1–3 stars (§4.7) | rating (`team_alerted_at`) |
   | Solicitud nueva (`new_request`) | any other website/app request | request |
   | Solicitud de conductor (`driver_lead`) | a new request on the "Conduzca con nosotros" form (§4.3); the driver's initial, area and vehicle; opens `/admin/drivers/requests` | request (not when the same email sends again) |
+  | Problema con un pago con tarjeta (`payment_problem`) | a card hold expired before it was charged (§6.4): nothing was collected, the booking shows "to pay" again; booking refs, opens the booking (migration 0064) | Stripe payment |
   Requests the team enters by hand send no alert. Without VAPID keys only the email goes.
 - **Per admin** (`/admin/alerts`, link "Alertas en este teléfono" at the bottom of the side menu):
   switch on / off for this phone, "Enviar una prueba" (only to the phones of the admin who pressed
@@ -1331,6 +1332,13 @@ Decided by Jorge 2026-11-08 (replaces the 100% / 20% deposit rule):
     hand in Stripe (Stripe keeps its ~2.9% + $0.30 fee, plus ~1.5% on foreign cards).
   - Known limit: cancelling while the card is still held releases the whole held amount, even if
     the cancellation policy would keep some.
+  - **Safety rules (2026-12-15):** a second payment for a trip already held or paid (a traveller
+    who paid from two pages) is released straight away, never saved; a hold is never charged above
+    what the booking owes at that moment (a price the team lowers after the hold is what gets
+    charged; a higher price leaves the rest "to pay" on the trip page, and the price edit warns);
+    saving the admin booking form changes "amount received" only if the team edited that box, so
+    a card charged while the page was open is kept; a hold that expires before it is charged sends
+    the team a "Problema con un pago con tarjeta" alert (§ team alerts).
   - **Messages wait for the card** (Jorge, 2026-11-22): the team's "new trip request" email + push
     and the traveller's "we got your request" email go out once the card is held. Not held within
     30 minutes: the team gets one "Solicitud sin pagar" alert (follow up on WhatsApp) and the

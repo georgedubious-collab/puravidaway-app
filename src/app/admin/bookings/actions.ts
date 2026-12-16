@@ -122,11 +122,14 @@ export async function updateBooking(_prev: FormState, fd: FormData): Promise<For
 
     // The dispatch calendar (/admin/dispatch) sends only status + assignment: a field that isn't
     // sent keeps its value (amount received, internal notes).
-    const hasPaid = fd.has("amount_paid");
     const hasNotes = fd.has("admin_notes");
     const paidRaw = String(fd.get("amount_paid") ?? "").trim() || "0";
-    if (hasPaid && !/^\d{1,7}(\.\d{1,2})?$/.test(paidRaw))
+    if (fd.has("amount_paid") && !/^\d{1,7}(\.\d{1,2})?$/.test(paidRaw))
       throw new InputError(t("El monto recibido debe escribirse como 45 o 45.50.", "Amount received must look like 45 or 45.50."));
+    // Only when the team changed the box (2026-12-15): a card charged while the page was open
+    // raised amount_paid in the meantime, and re-saving the old figure would wipe that payment out.
+    const paidWas = fd.get("amount_paid_was");
+    const hasPaid = fd.has("amount_paid") && (paidWas === null || Math.round(Number(paidRaw) * 100) !== Math.round(Number(String(paidWas).trim() || "0") * 100));
     const notes = String(fd.get("admin_notes") ?? "").trim().slice(0, 2000) || null;
 
     const supabase = (await createSupabaseServerClient())!;
