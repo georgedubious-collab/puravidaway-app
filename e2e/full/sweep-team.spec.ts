@@ -589,6 +589,8 @@ test.describe("T2 booking lifecycle", () => {
 
     // Now the team really changes it: asked first, then saved.
     await page.reload();
+    // As in team(): let the page finish starting up, or the click skips the "are you sure?" box.
+    await page.waitForLoadState("networkidle");
     await form.locator('input[name="amount_paid"]').fill("120");
     await form.getByRole("button", { name: SAVE }).click();
     await expect(form.getByRole("alertdialog")).toContainText(/50/);
@@ -772,6 +774,7 @@ test.describe("T2 booking lifecycle", () => {
 /** Fills the "New booking" form: traveller, a ride SJO → La Fortuna (the form's default towns), Standard Sedan. */
 async function fillManual(page: Page, o: { name?: string; email: string; phone?: string; date?: string; cash?: boolean }) {
   await page.goto("/admin/bookings/new");
+  await page.waitForLoadState("networkidle");
   const form = page.locator("form").filter({ has: page.locator('input[name="phone"]') });
   if (o.name !== "") await form.locator('input[name="name"]').fill(o.name ?? `Manny Manual ${RUN}`);
   await form.locator('input[name="email"]').fill(o.email);
