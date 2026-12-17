@@ -884,14 +884,14 @@ test("D3.9 an offer with a car not yet approved, or with expired insurance, is r
   accepted(await offer(request, me, job.id, second.data!.id as string, 100));
 });
 
-test("D3.10 offers must be a dollar amount between 70% and 130% of the suggested payout", async ({ request }) => {
+test("D3.10 offers must be a dollar amount between 70% and 120% of the suggested payout", async ({ request }) => {
   const job = await booking();
-  for (const amount of ["0", "69", "131", "99999"]) said(await offer(request, A, job.id, A.vehicleId, amount), "Offers must be between $70 and $130.");
+  for (const amount of ["0", "69", "121", "130", "99999"]) said(await offer(request, A, job.id, A.vehicleId, amount), "Offers must be between $70 and $120.");
   for (const amount of ["-5", "abc", "12.345", "", "1e3", "123456"]) said(await offer(request, A, job.id, A.vehicleId, amount), "Enter your offer in dollars, e.g. 130.");
-  said(await offer(request, A, job.id, A.vehicleId, "200", {}, ES), "Las ofertas deben estar entre $70 y $130.");
+  said(await offer(request, A, job.id, A.vehicleId, "200", {}, ES), "Las ofertas deben estar entre $70 y $120.");
   said(await offer(request, A, job.id, A.vehicleId, "abc", {}, ES), "Escriba su oferta en dólares, por ejemplo 130.");
   expect(await bidOf(job.id, A.id)).toBeNull();
-  accepted(await offer(request, A, job.id, A.vehicleId, "130"));
+  accepted(await offer(request, A, job.id, A.vehicleId, "120"));
   accepted(await offer(request, A, job.id, A.vehicleId, "$70"));
   expect(Number((await bidOf(job.id, A.id))!.bid_amount)).toBe(70);
 });

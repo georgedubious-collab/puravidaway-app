@@ -16,7 +16,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Send (or change) an offer on an open job. The database function `offer_job`
  * does the checks: approved driver, own approved vehicle with current documents,
- * enough seats, job still open, amount within 70–130% of the suggested payout.
+ * enough seats, job still open, amount within 70–120% of the suggested payout and not above the client's price.
  * The team compares the offers and accepts one (accept_offer).
  */
 export async function offerJob(_prev: FormState, fd: FormData): Promise<FormState> {

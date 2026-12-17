@@ -258,7 +258,7 @@ function JobCard({
         custom ? (
           <View style={{ gap: 10, marginTop: 4 }}>
             <Text style={S.label}>
-              {t("Su oferta en USD (", "Your offer in USD (") + usd(Math.round(payout * 0.7)) + t(" a ", " to ") + usd(Math.round(payout * 1.3)) + ")"}
+              {t("Su oferta en USD (", "Your offer in USD (") + usd(Math.round(payout * 0.7)) + t(" a ", " to ") + usd(Math.round(payout * 1.2)) + ")"}
             </Text>
             <TextInput
               accessibilityLabel={t("Mi oferta en dólares", "My offer in dollars")}

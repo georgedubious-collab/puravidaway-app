@@ -2400,6 +2400,23 @@ await expectOk("server removes the test booking", "server", "delete from public.
   await db.exec(`reset role; delete from public.bids where booking_id = ${JR}; delete from public.bookings where id = ${JR};`);
 }
 
+// --- 0069: offers top out at 120% of the payout, and never above the client's price ----------------
+{
+  const V1 = "'30000000-0000-0000-0000-000000000001'";
+  const JN = "'10000000-0000-0000-0000-000000000691'"; // ordinary ride: $100, payout $80
+  const JF = "'10000000-0000-0000-0000-000000000692'"; // ferry-style ride: $100, payout $90
+  await expectOk("0069: server posts two rides", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, driver_payout, platform_fee, status, passenger_count, scheduled_at) values
+      (${JN}, '${U.client}', 'transfer', 100, 80, 20, 'pending_bids', 1, now() + interval '13 days'),
+      (${JF}, '${U.client}', 'transfer', 100, 90, 10, 'pending_bids', 1, now() + interval '13 days')`);
+  await expectBlocked("0069: 125% of the payout is above the new top", "driver", `select public.offer_job(${JN}, ${V1}, 100)`);
+  await expectRows("0069: 120% of the payout is allowed", "driver", `select public.offer_job(${JN}, ${V1}, 96) as ref`, 1);
+  await expectBlocked("0069: never above the client's price, even under 120%", "driver", `select public.offer_job(${JF}, ${V1}, 105)`);
+  await expectRows("0069: up to the client's price is allowed", "driver", `select public.offer_job(${JF}, ${V1}, 100) as ref`, 1);
+  await expectRows("0069: an allowed offer can be accepted", "admin", `select public.accept_offer((select id from public.bids where booking_id = ${JF})) as ref`, 1);
+  await db.exec(`reset role; delete from public.bids where booking_id in (${JN}, ${JF}); delete from public.bookings where id in (${JN}, ${JF});`);
+}
+
 // --- Report -----------------------------------------------------------------------------------
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);
