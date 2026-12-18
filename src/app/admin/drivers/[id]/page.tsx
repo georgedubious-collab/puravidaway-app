@@ -272,7 +272,19 @@ export default async function DriverDetail({ params }: { params: Promise<{ id: s
       </div>
 
       <Card title={t("Decisión sobre el conductor", "Decision on the driver")}>
-        <AdminActionForm action={reviewDriver} lang={lang} className="space-y-4" confirm={driverConfirm}>
+        <p className="mb-3 text-sm text-[#33443C]">
+          {t("Estado actual", "Current status")}:{" "}
+          <Chip tone={d.kyc_status === "approved" ? "green" : d.kyc_status === "pending" ? "amber" : "red"}>
+            {kycStatusLabel(d.kyc_status, lang)}
+          </Chip>
+        </p>
+        <AdminActionForm
+          action={reviewDriver}
+          lang={lang}
+          className="space-y-4"
+          confirm={driverConfirm}
+          submitLabel={t("Guardar decisión", "Save decision")}
+        >
           <input type="hidden" name="id" value={d.id} />
           <fieldset className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
             <legend className="sr-only">{t("Decisión", "Decision")}</legend>
