@@ -708,6 +708,9 @@ await expectBlocked("a client cannot start it", "client", `select public.driver_
 await expectRows("driver starts the trip", "driver", `select public.driver_set_trip_status(${J3}, 'in_progress') as ref`, 1);
 await expectBlocked("driver cannot start it twice", "driver", `select public.driver_set_trip_status(${J3}, 'in_progress')`);
 await expectBlocked("driver cannot set other statuses", "driver", `select public.driver_set_trip_status(${J3}, 'cancelled')`);
+// Migration 0070: "Trip ended" needs the pickup time near and 10 minutes since "Client picked up".
+await expectOk("server moves the pickup and the start into the past", "server",
+  `update public.bookings set scheduled_at = now() - interval '20 minutes', started_at = now() - interval '15 minutes' where id = ${J3}`);
 await expectRows("driver completes the trip", "driver", `select public.driver_set_trip_status(${J3}, 'completed') as ref`, 1);
 // Migration 0032: drivers block days in their calendar.
 await expectOk("server posts a job six days ahead", "server", `
@@ -930,6 +933,8 @@ await expectOk("server stores an arrival estimate", "server", `update public.dri
 await expectOk("server moves the pickup within three hours", "server", "update public.bookings set scheduled_at = now() + interval '1 hour' where id = '10000000-0000-0000-0000-000000000005'");
 await expectRows("driver taps Client picked up", "driver", "select public.driver_set_trip_status('10000000-0000-0000-0000-000000000005', 'in_progress') as ref", 1);
 await expectRows("the arrival estimate is cleared after pickup", "admin", `select 1 from public.driver_locations where driver_id = '${U.driver}' and eta_at is null and late_min is null`, 1);
+await expectOk("server moves the pickup and the start into the past (0070)", "server",
+  "update public.bookings set scheduled_at = now() - interval '20 minutes', started_at = now() - interval '15 minutes' where id = '10000000-0000-0000-0000-000000000005'");
 await expectRows("driver taps Trip ended", "driver", "select public.driver_set_trip_status('10000000-0000-0000-0000-000000000005', 'completed') as ref", 1);
 await expectRows("ending the trip erases the position", "admin", "select * from public.driver_locations", 0);
 await expectRows("and closes the window", "driver", "select * from public.tracking_window()", 0);
@@ -2415,6 +2420,87 @@ await expectOk("server removes the test booking", "server", "delete from public.
   await expectRows("0069: up to the client's price is allowed", "driver", `select public.offer_job(${JF}, ${V1}, 100) as ref`, 1);
   await expectRows("0069: an allowed offer can be accepted", "admin", `select public.accept_offer((select id from public.bids where booking_id = ${JF})) as ref`, 1);
   await db.exec(`reset role; delete from public.bids where booking_id in (${JN}, ${JF}); delete from public.bookings where id in (${JN}, ${JF});`);
+}
+
+// --- 0070: driver safety rules -------------------------------------------------------------------
+{
+  // KYC files can't be overwritten (a swapped file would skip the team's re-check).
+  const KF = `${U.driver}/license-0700.pdf`;
+  await expectOk("0070: driver uploads a new KYC file", "driver",
+    `insert into storage.objects (bucket_id, name) values ('driver-kyc-docs', '${KF}')`);
+  await expectBlocked("0070: driver cannot overwrite an existing KYC file", "driver",
+    `update storage.objects set owner = '${U.driver}' where bucket_id = 'driver-kyc-docs' and name = '${KF}'`, { affected: 0 });
+  await expectBlocked("0070: driver cannot move a KYC file to another name", "driver",
+    `update storage.objects set name = '${U.driver}/license-0701.pdf' where bucket_id = 'driver-kyc-docs' and name = '${KF}'`, { affected: 0 });
+  await expectRows("0070: the file is unchanged", "admin",
+    `select 1 from storage.objects where name = '${KF}' and owner is null`, 1);
+  await expectOk("0070: a second new upload still works", "driver",
+    `insert into storage.objects (bucket_id, name) values ('driver-kyc-docs', '${U.driver}/license-0702.pdf')`);
+
+  // A vehicle on an active trip or open offer can't be deleted; accept_offer checks the vehicle.
+  const V7 = "'30000000-0000-0000-0000-000000000700'";
+  const JA = "'10000000-0000-0000-0000-000000000701'"; // open job with an offer
+  const JB = "'10000000-0000-0000-0000-000000000702'"; // confirmed trip with the vehicle
+  await expectOk("0070: server adds an approved vehicle", "server", `
+    insert into public.driver_vehicles (id, driver_id, status, passenger_capacity, ins_insurance_expiry, dekra_inspection_expiry, marchamo_year, photos)
+    values (${V7}, '${U.driver}', 'approved', 4, '2099-01-01', '2099-01-01', 2099, '["${U.driver}/vehicles/700/a.jpg", "${U.driver}/vehicles/700/b.jpg"]')`);
+  await expectOk("0070: server posts a job", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, driver_payout, platform_fee, status, passenger_count, scheduled_at)
+    values (${JA}, '${U.client}', 'transfer', 100, 80, 20, 'pending_bids', 1, now() + interval '14 days')`);
+  await expectOk("0070: …with an open offer on that vehicle", "server",
+    `insert into public.bids (booking_id, driver_id, bid_amount, vehicle_id, status) values (${JA}, '${U.driver}', 80, ${V7}, 'submitted')`);
+  await expectBlocked("0070: driver cannot remove a vehicle on an open offer", "driver",
+    `delete from public.driver_vehicles where id = ${V7}`);
+  await expectRows("0070: the vehicle is still there", "admin", `select 1 from public.driver_vehicles where id = ${V7}`, 1);
+  await expectOk("0070: the team puts the vehicle on hold", "server",
+    `update public.driver_vehicles set needs_review = true, review_hold = true where id = ${V7}`);
+  await expectBlocked("0070: an offer whose vehicle is on hold cannot be accepted", "admin",
+    `select public.accept_offer((select id from public.bids where booking_id = ${JA}))`);
+  await expectOk("0070: the team suspends the vehicle", "server",
+    `update public.driver_vehicles set status = 'suspended', needs_review = false, review_hold = false where id = ${V7}`);
+  await expectBlocked("0070: an offer whose vehicle is suspended cannot be accepted", "admin",
+    `select public.accept_offer((select id from public.bids where booking_id = ${JA}))`);
+  await expectOk("0070: an offer left without a vehicle", "server", `update public.bids set vehicle_id = null where booking_id = ${JA}`);
+  await expectBlocked("0070: an offer with no vehicle cannot be accepted", "admin",
+    `select public.accept_offer((select id from public.bids where booking_id = ${JA}))`);
+  await expectRows("0070: the job is still open", "admin", `select 1 from public.bookings where id = ${JA} and status = 'pending_bids' and assigned_driver_id is null`, 1);
+  await expectOk("0070: the team reapproves the vehicle", "server", `update public.driver_vehicles set status = 'approved' where id = ${V7}`);
+  await expectOk("0070: …and the offer points at it again", "server", `update public.bids set vehicle_id = ${V7} where booking_id = ${JA}`);
+  await expectRows("0070: an offer with an approved vehicle is accepted", "admin",
+    `select public.accept_offer((select id from public.bids where booking_id = ${JA})) as ref`, 1);
+  await expectBlocked("0070: driver cannot remove a vehicle on a confirmed trip", "driver",
+    `delete from public.driver_vehicles where id = ${V7}`);
+  await expectOk("0070: server puts the vehicle on a trip on the road", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, status, assigned_driver_id, assigned_vehicle_id, scheduled_at)
+    values (${JB}, '${U.client}', 'transfer', 100, 'in_progress', '${U.driver}', ${V7}, now())`);
+  await expectOk("0070: …and the confirmed one is completed", "server", `update public.bookings set status = 'completed' where id = ${JA}`);
+  await expectBlocked("0070: driver cannot remove a vehicle on a trip on the road", "driver",
+    `delete from public.driver_vehicles where id = ${V7}`);
+  await expectOk("0070: that trip is completed too", "server", `update public.bookings set status = 'completed' where id = ${JB}`);
+  // (Past offers are cleared first: removing a vehicle that has a closed offer hits guard_bid_status, a separate issue.)
+  await expectOk("0070: server clears the past offer", "server", `delete from public.bids where booking_id = ${JA}`);
+  await expectOk("0070: with no active trip or offer the driver can remove it", "driver",
+    `delete from public.driver_vehicles where id = ${V7}`);
+  await db.exec(`reset role; delete from public.bids where booking_id in (${JA}, ${JB}); delete from public.bookings where id in (${JA}, ${JB});`);
+
+  // "Trip ended" only near the pickup time and 10 minutes after the pickup.
+  const JT = "'10000000-0000-0000-0000-000000000703'";
+  await expectOk("0070: server assigns a trip one hour from now", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, status, assigned_driver_id, scheduled_at)
+    values (${JT}, '${U.client}', 'transfer', 100, 'confirmed', '${U.driver}', now() + interval '1 hour')`);
+  await expectRows("0070: driver taps Client picked up early", "driver", `select public.driver_set_trip_status(${JT}, 'in_progress') as ref`, 1);
+  await expectBlocked("0070: Trip ended refused more than 30 minutes before the pickup", "driver",
+    `select public.driver_set_trip_status(${JT}, 'completed')`);
+  await expectOk("0070: the pickup time comes", "server", `update public.bookings set scheduled_at = now() + interval '20 minutes' where id = ${JT}`);
+  await expectBlocked("0070: Trip ended refused 2 minutes after the pickup", "driver",
+    `select public.driver_set_trip_status(${JT}, 'completed')`);
+  await expectRows("0070: the trip is still on the road", "admin", `select 1 from public.bookings where id = ${JT} and status = 'in_progress'`, 1);
+  await expectOk("0070: 11 minutes pass since the pickup", "server", `update public.bookings set started_at = now() - interval '11 minutes' where id = ${JT}`);
+  await expectRows("0070: Trip ended is accepted", "driver", `select public.driver_set_trip_status(${JT}, 'completed') as ref`, 1);
+  await expectOk("0070: a trip the team put on the road (no start time)", "server",
+    `update public.bookings set status = 'in_progress', started_at = null, completed_at = null where id = ${JT}`);
+  await expectRows("0070: …can be ended once the pickup time is near", "driver", `select public.driver_set_trip_status(${JT}, 'completed') as ref`, 1);
+  await db.exec(`reset role; delete from public.bookings where id = ${JT};`);
 }
 
 // --- Report -----------------------------------------------------------------------------------

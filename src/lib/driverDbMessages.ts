@@ -21,6 +21,10 @@ const EXACT: Record<string, string> = {
   "This trip is not assigned to you.": "Este viaje no está asignado a usted.",
   "You can start heading to the pickup from 6 hours before the pickup time.":
     "Puede salir hacia la recogida desde 6 horas antes de la hora de recogida.",
+  "You can end the trip from 10 minutes after the client was picked up.":
+    "Puede terminar el viaje 10 minutos después de recoger al cliente.",
+  "You can end the trip from 30 minutes before the pickup time.":
+    "Puede terminar el viaje desde 30 minutos antes de la hora de recogida.",
   "You can start the trip from 3 hours before the pickup time.":
     "Puede iniciar el viaje desde 3 horas antes de la hora de recogida.",
   "You marked that day as unavailable. Unblock it in your calendar to offer on this job.":

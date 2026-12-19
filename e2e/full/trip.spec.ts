@@ -161,6 +161,11 @@ test("9. the driver runs the trip: on my way, picked up, ended", async ({ browse
   await expect.poll(async () => (await booking()).en_route_at).not.toBeNull();
   await act(driver, /Client picked up|Cliente recogido/);
   await expect.poll(async () => (await booking()).status).toBe("in_progress");
+  // "Trip ended" needs the pickup time near and 10 minutes since the pickup (migration 0070).
+  await db.from("bookings")
+    .update({ scheduled_at: new Date(Date.now() - 20 * 60 * 1000).toISOString(), started_at: new Date(Date.now() - 15 * 60 * 1000).toISOString() })
+    .eq("id", bookingId);
+  await driver.reload();
   await act(driver, /Trip ended|Viaje terminado/);
   await expect.poll(async () => (await booking()).status).toBe("completed");
   await driver.context().close();
