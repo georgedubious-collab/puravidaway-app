@@ -303,7 +303,7 @@ export function BookConfirm() {
         {quote?.airportPickup ? <IconLine small icon="id-card-outline" color={C.emerald} text={t("Your driver waits at arrivals holding a sign with your name, or the text you choose.", "Su conductor lo espera en la salida de llegadas con un rótulo con su nombre, o con el texto que usted elija.")} /> : null}
         <IconLine small icon="time-outline" color={C.emerald} text={t("60 min free waiting after your flight lands or your pickup time.", "60 min de espera gratis después de que aterrice su vuelo o de la hora de recogida.")} />
         <IconLine small icon="happy-outline" color={C.emerald} text={t("Child seats free on request.", "Sillas para niños gratis si las pide.")} />
-        <IconLine small icon="shield-checkmark-outline" color={C.emerald} text={t("Cancel up to 24 hours before pickup for a refund.", "Reembolso si cancela hasta 24 horas antes de la recogida.")} />
+        <IconLine small icon="shield-checkmark-outline" color={C.emerald} text={t("Cancel up to 24 hours before pickup for a refund (minus the card fee on card payments).", "Reembolso si cancela hasta 24 horas antes de la recogida (menos la comisión de la tarjeta si pagó con tarjeta).")} />
       </Card>
     </Page>
   );
