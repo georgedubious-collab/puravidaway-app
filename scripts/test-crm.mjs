@@ -80,6 +80,20 @@ eq("bad time box", r.crLocalToIso("30/11/2026 9:00"), null);
 eq("refund equal to the policy needs no reason", r.refundProblem(120.5, 120.5, 120.5, "", "es"), null);
 ok("changed refund without a reason is refused (ES)", /motivo/.test(r.refundProblem(60, 120.5, 120.5, "", "es") ?? ""));
 eq("changed refund with a reason is fine", r.refundProblem(60, 120.5, 120.5, "Half the tour ran", "en"), null);
+// "Mark refund as paid" (2026-12-19): never more than was received; a different amount needs a reason.
+eq("refund paid = owed: fine, no reason", r.refundPaidProblem(100, 100, 120.5, "", "es"), null);
+ok("refund paid above what was received is refused (ES)", /mayor que lo recibido/.test(r.refundPaidProblem(130, 100, 120.5, "typo fix", "es") ?? ""));
+ok("…(EN)", /more than what was received/.test(r.refundPaidProblem(120.51, 120.5, 120.5, "", "en") ?? ""));
+ok("refund paid differs from owed without a reason is refused", /motivo/.test(r.refundPaidProblem(90, 100, 120.5, "", "es") ?? ""));
+eq("refund paid differs from owed with a reason is fine", r.refundPaidProblem(90, 100, 120.5, "Bank fee taken", "en"), null);
+ok("unreadable amount is refused", r.refundPaidProblem(null, 100, 120.5, "", "es") !== null);
+ok("zero is refused", r.refundPaidProblem(0, 100, 120.5, "", "es") !== null);
+{
+  const { readFileSync } = await import("node:fs");
+  const crm = readFileSync(new URL("../src/app/admin/bookings/crmActions.ts", import.meta.url), "utf8");
+  const mark = crm.slice(crm.indexOf("export async function markRefundPaid"));
+  ok("markRefundPaid checks refundPaidProblem before saving", mark.indexOf("refundPaidProblem(") > 0 && mark.indexOf("refundPaidProblem(") < mark.indexOf('.from("booking_refunds").update('));
+}
 ok("refund above what was received is refused", /more than/.test(r.refundProblem(130, 120.5, 120.5, "goodwill", "en") ?? ""));
 ok("unreadable amount is refused", Boolean(r.refundProblem(r.parseMoney("12,50"), 0, 20, "", "en")));
 ok("every rule has words in both languages", ["free_24h", "late_or_no_show", "we_cancelled", "weather"].every((x) => r.ruleText(x, "es") && r.ruleText(x, "en")));
@@ -356,7 +370,30 @@ ok("typed place without a route is refused (never priced as a guess)", threw);
   eq("promo: traveller pays price − discount", Math.round(pm.total_price * 100), priced.totalCents - line.discountCents);
   eq("promo: driver gives up half", Math.round(pm.driver_payout * 100), split.payoutCents - line.driverCents);
   eq("deleted code: the old discount is kept", be.editPromoLine(promoBooking, item, null, catalog).discountCents, 1800);
-  ok("cash booking: the cash fee follows the new price", be.newMoney({ ...booking, payment_mode: "cash_driver" }, priced, noPromo, catalog, false).cash_fee > 0);
+  // A fixed-amount code (2026-12-19): an edit never gives more discount than the booking already had
+  // (a $30 code split over two rides gave this ride $10; re-applying it to one ride would give $30).
+  const fixed = { discount_type: "fixed", value: 30, applies_to: "both" };
+  const splitRide = { ...booking, promo_code: "WELCOME30", promo_discount: 10 };
+  eq("fixed code over two rides: the edit keeps this ride's $10, not the full $30", be.editPromoLine(splitRide, item, fixed, catalog).discountCents, 1000);
+  const fixedLine = be.editPromoLine(splitRide, item, fixed, catalog);
+  eq("…still split 50/50", [fixedLine.driverCents, fixedLine.platformCents], [500, 500]);
+  eq("fixed code on a cheaper new ride: capped by what the new ride allows", be.editPromoLine({ ...splitRide, promo_discount: 30 }, { ...item, totalCents: 2000 }, fixed, catalog).discountCents,
+    Math.min(3000, be.editPromoLine({ ...splitRide, promo_discount: 99999 }, { ...item, totalCents: 2000 }, fixed, catalog).discountCents));
+  eq("percent code: unchanged (follows the new price, even above the old discount)", be.editPromoLine({ ...promoBooking, promo_discount: 1 }, item, { discount_type: "percent", value: 10, applies_to: "both" }, catalog).discountCents, Math.round(priced.totalCents * 0.1));
+
+  // A job whose listed payout was kept (migration 0068): the edit moves it to the new usual split,
+  // so reopening the job later doesn't bring back the old (maybe higher than the new price) payout.
+  eq("listed payout follows the new suggested payout", be.listedPayoutPatch({ listed_payout: 160 }, m), { listed_payout: m.driver_payout });
+  eq("no listed payout: nothing", be.listedPayoutPatch({ listed_payout: null }, m), {});
+  eq("listed payout already right: nothing", be.listedPayoutPatch({ listed_payout: m.driver_payout }, m), {});
+  eq("price kept: nothing", be.listedPayoutPatch({ listed_payout: 160 }, null), {});
+  {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../src/app/admin/bookings/editActions.ts", import.meta.url), "utf8");
+    ok("the save writes listedPayoutPatch from the usual-split price", src.includes("listedPayoutPatch(b, plan.price.update)"));
+    ok("the edit reads listed_payout", be.EDITABLE_BOOKING_COLS.includes("listed_payout"));
+  }
+  ok("cash booking: the cash fee follows the new price",be.newMoney({ ...booking, payment_mode: "cash_driver" }, priced, noPromo, catalog, false).cash_fee > 0);
 
   // Day tour: the pickup place is free text; only the date / time can move the price.
   const tour = { ...booking, service_type: "day_tour", catalog_item_id: catalog.dayTours[0].id, vehicle_class: null, origin: null, destination: null, origin_coords: null, destination_coords: null, pickup_place: "Hotel Uno" };

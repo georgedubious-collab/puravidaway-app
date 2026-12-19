@@ -1103,6 +1103,16 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                         </select>
                       </label>
                     </div>
+                    <label className={field.label}>
+                      {t("Si el monto es distinto al reembolso a deber: ¿por qué?", "If the amount differs from the refund owed: why?")}
+                      <input name="paid_reason" maxLength={500} className={field.input} />
+                      <span className={field.hint}>
+                        {t(
+                          `Como máximo lo recibido (${usd(refund.amount_received)}). Queda en el historial.`,
+                          `At most what was received (${usd(refund.amount_received)}). Recorded in the history.`,
+                        )}
+                      </span>
+                    </label>
                   </AdminActionForm>
                 )}
                 {refund.refund_paid_amount && (
