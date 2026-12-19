@@ -179,6 +179,39 @@ ok("reassigned email: Spanish, neutral, says they don't need to do it", re.subje
 ok("reassigned email: no reason, traveller details or money", !/Emily|Smith|@|\+506|\$|USD|precio|price|motivo|reason|canceló|equipo decidió/i.test(JSON.stringify(re).replace("https://x/driver/trips", "")));
 ok("reassigned email in English for drivers who use English", cm.driverReassignedEmail({ lang: "en", driverName: null, ref: "CRPT-1", route: "A → B", when: "x", tripsUrl: "u" }).lines[1].includes("was reassigned"));
 
+// --- Stale booking page (src/lib/bookingSave.ts, 2026-12-19) --------------------------------------
+// A page opened before a driver marked the trip completed, another admin assigned someone, or the
+// booking was cancelled must not write its old status / driver back.
+{
+  const { readFileSync } = await import("node:fs");
+  const ph = await import("../src/lib/adminPhone.ts");
+  const bs = await import("../src/lib/bookingSave.ts");
+  const now = { status: "confirmed", assigned_driver_id: "d1", assigned_vehicle_id: "v1" };
+  eq("assignment key", [bs.assignmentKey(now), bs.assignmentKey({ ...now, assigned_vehicle_id: null }), bs.assignmentKey({ ...now, assigned_driver_id: null, assigned_vehicle_id: null })], ["d1:v1", "d1:", ""]);
+  eq("nothing changed since the page opened → save", bs.changedSinceOpened({ statusWas: "confirmed", assignmentWas: "d1:v1" }, now), false);
+  eq("driver marked it completed meanwhile → refused", bs.changedSinceOpened({ statusWas: "confirmed", assignmentWas: "d1:v1" }, { ...now, status: "completed" }), true);
+  eq("booking cancelled meanwhile → refused (no un-cancel)", bs.changedSinceOpened({ statusWas: "confirmed", assignmentWas: "d1:v1" }, { ...now, status: "cancelled" }), true);
+  eq("another admin assigned a driver meanwhile → refused", bs.changedSinceOpened({ statusWas: "pending_bids", assignmentWas: "" }, { ...now, status: "pending_bids" }), true);
+  eq("vehicle swapped meanwhile → refused", bs.changedSinceOpened({ statusWas: "confirmed", assignmentWas: "d1:v1" }, { ...now, assigned_vehicle_id: "v2" }), true);
+  eq("booking gone → not a stale-page question", bs.changedSinceOpened({ statusWas: "confirmed", assignmentWas: "" }, null), false);
+  eq("a form without the fields (sent before this change) is not checked", bs.changedSinceOpened({ statusWas: null, assignmentWas: null }, { ...now, status: "completed" }), false);
+  eq("publish button sends what it saw", ph.publishFields("b1", { status: "confirmed", assigned_driver_id: null, assigned_vehicle_id: null }), [["id", "b1"], ["status", "pending_bids"], ["assignment", ""], ["status_was", "confirmed"], ["assignment_was", ""]]);
+
+  // The assigned driver / vehicle is always in the list, even when no longer approved (⚠).
+  const opts = [{ value: "d2:v2", label: "Ana — Hiace", problems: [] }];
+  eq("current pairing missing → added first, marked", bs.keepCurrentOption(opts, "d1:v1", "Carlos — Rav4", "no aprobado"), [{ value: "d1:v1", label: "Carlos — Rav4", problems: ["no aprobado"] }, ...opts]);
+  eq("current pairing already listed → unchanged", bs.keepCurrentOption(opts, "d2:v2", "x", "y"), opts);
+  eq("nobody assigned → unchanged", bs.keepCurrentOption(opts, "", "x", "y"), opts);
+
+  const actionsSrc = readFileSync(new URL("../src/app/admin/bookings/actions.ts", import.meta.url), "utf8");
+  ok("updateBooking refuses a stale save before writing", actionsSrc.indexOf("changedSinceOpened(") > 0 && actionsSrc.indexOf("changedSinceOpened(") < actionsSrc.indexOf('.from("bookings")\n      .update('));
+  const pageSrc = readFileSync(new URL("../src/app/admin/bookings/[id]/page.tsx", import.meta.url), "utf8");
+  ok("booking page sends status_was and assignment_was", pageSrc.includes('name="status_was"') && pageSrc.includes('name="assignment_was"'));
+  ok("booking page keeps the assigned driver in the list", pageSrc.includes("keepCurrentOption("));
+  const dispatchSrc = readFileSync(new URL("../src/app/admin/dispatch/page.tsx", import.meta.url), "utf8");
+  ok("dispatch Asignar sends status_was and assignment_was", dispatchSrc.includes('name="status_was"') && dispatchSrc.includes('name="assignment_was"'));
+}
+
 // --- Scorecard -----------------------------------------------------------------------------------
 const NOW = new Date("2026-11-12T18:00:00Z");
 const day = (n) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
@@ -441,7 +474,7 @@ ok("typed place without a route is refused (never priced as a guess)", threw);
   eq("secondary: live trip → Ver en el mapa", ph.secondaryActions(soon, ctx), ["assign", "edit", "map"]);
   eq("secondary: cancelled → none", ph.secondaryActions({ ...base, status: "cancelled" }, ctx), []);
 
-  eq("publish = the status form with pending_bids and nobody", ph.publishFields("b1"), [["id", "b1"], ["status", "pending_bids"], ["assignment", ""]]);
+  eq("publish = the status form with pending_bids and nobody (+ what it saw)", ph.publishFields("b1", { status: "pending_payment", assigned_driver_id: null, assigned_vehicle_id: null }).slice(0, 3), [["id", "b1"], ["status", "pending_bids"], ["assignment", ""]]);
   eq("attention next steps", [ph.nextStep(base, 0, NOW), ph.nextStep(closed, 2, NOW), ph.nextStep(closed, 0, NOW), ph.nextStep(open, 0, NOW), ph.nextStep({ ...base, driver_payout: null }, 0, NOW)],
     ["publish", "choose_offer", "repost", "waiting", "assign"]);
   eq("next step words (Spanish first)", [ph.nextStepText("publish", "es"), ph.nextStepText("choose_offer", "es"), ph.nextStepText("repost", "en")],
@@ -451,7 +484,7 @@ ok("typed place without a route is refused (never priced as a guess)", threw);
   // (driver alerts when the status becomes pending_bids) and the database trigger (1-hour window).
   const page = readFileSync(new URL("../src/app/admin/bookings/[id]/page.tsx", import.meta.url), "utf8");
   const bar = page.slice(page.indexOf('primary === "publish"'), page.indexOf('primary === "repost"'));
-  ok("publish button sends updateBooking with publishFields", bar.includes("action={updateBooking}") && bar.includes("publishFields(b.id)"));
+  ok("publish button sends updateBooking with publishFields", bar.includes("action={updateBooking}") && bar.includes("publishFields(b.id, b)"));
   ok("publish asks first, in the page (no window.confirm)", bar.includes('kind: "always"') && !page.includes("window.confirm"));
   const actions = readFileSync(new URL("../src/app/admin/bookings/actions.ts", import.meta.url), "utf8");
   ok("updateBooking alerts the drivers when a booking is posted", /status === "pending_bids" && before && before\.status !== "pending_bids"\) \{\s*after\(\(\) => notifyDriversOfJobs\(\[id\]\)\)/.test(actions));
