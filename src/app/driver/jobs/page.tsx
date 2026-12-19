@@ -42,8 +42,8 @@ export default function DriverJobsPage() {
 /**
  * Open jobs with a suggested payout (never the client's price). The route is
  * town to town here; the exact pickup place comes once the team assigns the
- * driver. Drivers send an offer (the suggested payout or their own amount) and
- * the team picks one.
+ * driver. Drivers tap "Lo quiero" to say they want the job at the listed payout
+ * (no bidding since 2026-12-19) and the team picks one of them.
  */
 function gapText(min: number | undefined): string {
   if (min == null) return "";
@@ -80,8 +80,8 @@ async function Jobs() {
         <h1 className="text-2xl font-extrabold text-slate-900">{tt("Trabajos disponibles", "Open jobs")}</h1>
         <p className="mt-1 text-sm text-slate-600">
           {tt(
-            "Cada trabajo muestra un pago sugerido y recibe ofertas durante 1 hora desde que se publica. Envíe una oferta por ese monto, o proponga el suyo, y nuestro equipo elige un conductor. Si lo eligen a usted, el lugar exacto de recogida, las solicitudes del cliente y el chat aparecen en ",
-            "Each job shows a suggested payout and takes offers for 1 hour after it's posted. Send an offer at that amount, or name your own, and our team picks a driver. When you're chosen, the exact pickup place, the traveller's requests and the chat open under ",
+            "Cada trabajo muestra lo que se le paga y queda abierto durante 1 hora desde que se publica. Si le interesa, toque «Lo quiero» y nuestro equipo elige un conductor entre los que lo pidieron. Si lo eligen a usted, el lugar exacto de recogida, las solicitudes del cliente y el chat aparecen en ",
+            "Each job shows what it pays and stays open for 1 hour after it's posted. If you want it, tap \"I want it\" and our team picks a driver from those who asked. When you're chosen, the exact pickup place, the traveller's requests and the chat open under ",
           )}
           <Link href="/driver/trips" className="font-bold text-emerald-700 underline">
             {tt("Mis viajes", "Your trips")}
@@ -98,8 +98,8 @@ async function Jobs() {
       {!ready && !d.data?.review_hold && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
           {tt(
-            "Puede ver los trabajos disponibles, pero para ofertar necesita un perfil aprobado, una licencia vigente y al menos un vehículo aprobado con documentos vigentes.",
-            "You can see open jobs, but offering needs an approved profile, a current licence and at least one approved vehicle with current documents.",
+            "Puede ver los trabajos disponibles, pero para pedirlos necesita un perfil aprobado, una licencia vigente y al menos un vehículo aprobado con documentos vigentes.",
+            "You can see open jobs, but asking for one needs an approved profile, a current licence and at least one approved vehicle with current documents.",
           )}{" "}
           <Link href="/driver" className="font-bold underline">
             {tt("Revise su perfil y documentos", "Check your profile & documents")}
@@ -173,7 +173,7 @@ async function Jobs() {
                     )}
                   </div>
                   <p className="text-right">
-                    <span className="block text-xs font-bold uppercase tracking-wider text-slate-400">{tt("Pago sugerido", "Suggested payout")}</span>
+                    <span className="block text-xs font-bold uppercase tracking-wider text-slate-400">{tt("Su pago", "Your payout")}</span>
                     <span className="text-2xl font-extrabold text-emerald-700">{payout != null ? usd(payout) : "—"}</span>
                   </p>
                 </div>
@@ -181,7 +181,7 @@ async function Jobs() {
                 {open && (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm">
                     <span className="font-semibold text-emerald-900">
-                      {tt("Su oferta", "Your offer")}: {usd(j.my_offer ?? 0)} · {tt("esperando al equipo", "waiting for the team")}
+                      {tt("Usted lo pidió", "You asked for it")} · {tt("esperando al equipo", "waiting for the team")}
                     </span>
                     <ActionForm
                       action={withdrawOffer}
@@ -200,27 +200,15 @@ async function Jobs() {
                   </p>
                 )}
 
-                {ready && fit.length > 0 && payout != null ? (
+                {open ? null : ready && fit.length > 0 && payout != null ? (
                   <ActionForm
                     action={offerJob}
                     lang={lang}
-                    submitLabel={open ? tt("Cambiar mi oferta", "Change my offer") : tt("Enviar mi oferta", "Send my offer")}
-                    savedLabel={tt("Oferta enviada", "Offer sent")}
-                    className="mt-4 grid gap-3 sm:grid-cols-6 items-end"
+                    submitLabel={`${tt("Lo quiero", "I want it")} · ${usd(payout)}`}
+                    savedLabel={tt("Solicitud enviada", "Request sent")}
+                    className="mt-4 grid gap-3 sm:grid-cols-4 items-end"
                   >
                     <input type="hidden" name="booking_id" value={j.id} />
-                    <label className="text-xs font-bold text-slate-600 sm:col-span-2">
-                      {tt("Mi oferta (USD)", "My offer (USD)")}
-                      <input
-                        name="amount"
-                        inputMode="decimal"
-                        defaultValue={open && j.my_offer != null ? Math.round(Number(j.my_offer)) : payout}
-                        className={`${field} w-full`}
-                      />
-                      <span className="mt-1 block text-[11px] font-normal text-slate-500">
-                        {tt("Entre", "Between")} {usd(Math.round(payout * 0.7))} {tt("y", "and")} {usd(Math.round(payout * 1.2))}
-                      </span>
-                    </label>
                     {fit.length === 1 ? (
                       <input type="hidden" name="vehicle_id" value={fit[0].id} />
                     ) : (
@@ -235,7 +223,7 @@ async function Jobs() {
                         </select>
                       </label>
                     )}
-                    <label className={`text-xs font-bold text-slate-600 ${fit.length === 1 ? "sm:col-span-4" : "sm:col-span-2"}`}>
+                    <label className="text-xs font-bold text-slate-600 sm:col-span-2">
                       {tt("Nota para el equipo (opcional)", "Note for the team (optional)")}
                       <input
                         name="note"

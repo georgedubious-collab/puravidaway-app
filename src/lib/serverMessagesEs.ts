@@ -147,7 +147,6 @@ const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
     (m) =>
       `Las paradas pueden sumar hasta ${m[1]} ${m[2] === "minutes" ? "minutos" : m[2] === "hour" ? "hora" : "horas"} en total. Para un recorrido más largo, escríbanos y le cotizamos.`,
   ],
-  [/^Offers must be between \$(\d+) and \$(\d+)\.$/, (m) => `Las ofertas deben estar entre $${m[1]} y $${m[2]}.`],
 ];
 
 /** A server message in `lang` (unknown messages come back unchanged). */

@@ -679,7 +679,6 @@ function AssignPanel({
           match,
           home: nearHome(d.home_hub, job),
           trips: mine.length,
-          amount: Number(offer?.bid_amount ?? b.driver_payout ?? 0),
           rating: ratingBand(d.rating_avg, d.rating_count),
           electricMiss: Boolean(b.preferences?.electric) && !v.is_electric,
         });
@@ -808,7 +807,7 @@ function AssignPanel({
                             </p>
                             <p className="mt-0.5 text-xs text-[#33443C]">{vehicleText(v)}</p>
                           </div>
-                          {offer && <Chip tone="blue">{t(`Ofertó $${Number(offer.bid_amount).toFixed(2)}`, `Offered $${Number(offer.bid_amount).toFixed(2)}`)}</Chip>}
+                          {offer && <Chip tone="blue">{t("Lo quiere", "Wants it")}</Chip>}
                         </div>
                         <div className="mt-2 flex flex-wrap gap-1.5">
                           {match && (
@@ -844,8 +843,8 @@ function AssignPanel({
                                 {
                                   kind: "always",
                                   message: t(
-                                    `Se asigna a ${nameOf(d)}, la reserva queda confirmada con un pago al conductor de $${Number(offer.bid_amount).toFixed(2)}, y las demás ofertas se rechazan. El conductor y el viajero reciben un aviso.${warnText.length ? ` Avisos: ${warnText.join("; ")}.` : ""}`,
-                                    `${nameOf(d)} gets the job, the booking is confirmed with a driver payout of $${Number(offer.bid_amount).toFixed(2)}, and the other offers are declined. The driver and the traveller are notified.${warnText.length ? ` Warnings: ${warnText.join("; ")}.` : ""}`,
+                                    `Se asigna a ${nameOf(d)}, la reserva queda confirmada con un pago al conductor de $${Number(b.driver_payout ?? 0).toFixed(2)}, y las demás ofertas se rechazan. El conductor y el viajero reciben un aviso.${warnText.length ? ` Avisos: ${warnText.join("; ")}.` : ""}`,
+                                    `${nameOf(d)} gets the job, the booking is confirmed with a driver payout of $${Number(b.driver_payout ?? 0).toFixed(2)}, and the other offers are declined. The driver and the traveller are notified.${warnText.length ? ` Warnings: ${warnText.join("; ")}.` : ""}`,
                                   ),
                                 },
                               ]}

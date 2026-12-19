@@ -223,8 +223,8 @@ export function Trips({
               : segment === "today"
                 ? t("Hoy no tiene viajes.", "No trips today.")
                 : t(
-                    "Aún no tiene viajes. Envíe ofertas en Ofertas; cuando nuestro equipo lo elija, el viaje aparece aquí.",
-                    "No trips yet. Send offers under Offers; when our team picks you, the trip appears here.",
+                    "Aún no tiene viajes. Pida trabajos en Ofertas con «Lo quiero»; cuando nuestro equipo lo elija, el viaje aparece aquí.",
+                    "No trips yet. Ask for jobs under Offers with “I want it”; when our team picks you, the trip appears here.",
                   )
           }
         />
