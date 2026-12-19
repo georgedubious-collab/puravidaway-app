@@ -115,18 +115,48 @@ export function AdminActionForm({
     if (asking) boxRef.current?.querySelector<HTMLButtonElement>("button[data-yes]")?.focus();
   }, [asking]);
 
+  // What was typed and picked when the form was sent. React empties a form after its action
+  // runs, even when the server refused it ("add a message first"); then the team had to pick
+  // and type everything again. On a refusal it is put back (launch sweep, 2026-12-16).
+  const sent = useRef<{ el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement; value: string; checked: boolean }[] | null>(null);
+  function remember(form: HTMLFormElement) {
+    sent.current = Array.from(form.elements)
+      .filter(
+        (el): el is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
+          (el instanceof HTMLInputElement && el.type !== "file" && el.type !== "hidden" && el.type !== "submit" && el.type !== "button") ||
+          el instanceof HTMLSelectElement ||
+          el instanceof HTMLTextAreaElement,
+      )
+      .filter((el) => Boolean(el.name))
+      .map((el) => ({ el, value: el.value, checked: el instanceof HTMLInputElement ? el.checked : false }));
+  }
+  useEffect(() => {
+    const saved = sent.current;
+    sent.current = null;
+    if (!state.error || !saved) return;
+    for (const { el, value, checked } of saved) {
+      if (!el.isConnected) continue;
+      if (el instanceof HTMLInputElement && (el.type === "radio" || el.type === "checkbox")) el.checked = checked;
+      else el.value = value;
+    }
+  }, [state]);
+
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     if (confirmed.current) {
       confirmed.current = false;
+      remember(e.currentTarget);
       return;
     }
-    if (!confirm.length) return;
-    const msgs = confirmMessages(confirm, initial.current, read(e.currentTarget));
-    if (msgs.length) {
-      e.preventDefault();
-      submitter.current = (e.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
-      setAsking(msgs);
+    if (confirm.length) {
+      const msgs = confirmMessages(confirm, initial.current, read(e.currentTarget));
+      if (msgs.length) {
+        e.preventDefault();
+        submitter.current = (e.nativeEvent as SubmitEvent).submitter as HTMLElement | null;
+        setAsking(msgs);
+        return;
+      }
     }
+    remember(e.currentTarget);
   }
 
   function yes() {
