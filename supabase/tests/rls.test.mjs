@@ -2503,6 +2503,42 @@ await expectOk("server removes the test booking", "server", "delete from public.
   await db.exec(`reset role; delete from public.bookings where id = ${JT};`);
 }
 
+// --- Deleting a traveller's account (POST /api/v1/client/delete-account, 2026-12-19) -----------
+// The route clears the traveller's own chat sender links and push tokens, then deletes the
+// sign-in (Supabase Auth). Bookings must survive with client_id emptied; the profile goes.
+{
+  const GONE = "00000000-0000-0000-0000-0000000000c9";
+  const BK = "'10000000-0000-0000-0000-000000000901'";
+  await db.query(`insert into auth.users (id, email) values ($1, 'leaving@example.com')`, [GONE]);
+  await expectRows("delete-account: a traveller's profile is created", "admin", `select 1 from public.profiles where id = '${GONE}' and role = 'client'`, 1);
+  await expectOk("delete-account: their upcoming booking", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, status, scheduled_at)
+    values (${BK}, '${GONE}', 'transfer', 150, 'pending_payment', now() + interval '10 days')`);
+  await expectOk("delete-account: a chat message they sent while signed in", "server", `
+    insert into public.trip_chats (booking_id, sender_id, sender_role, message) values (${BK}, '${GONE}', 'client', 'See you at the airport')`);
+  await expectOk("delete-account: their phone's push token", "server", `
+    insert into public.device_tokens (token, user_id, platform, app) values ('ExponentPushToken[leavingleavingleaving]', '${GONE}', 'ios', 'client')`);
+
+  // What the route does, in order.
+  await expectOk("delete-account: chat messages keep their text, lose the link", "server",
+    `update public.trip_chats set sender_id = null where sender_id = '${GONE}' and sender_role = 'client'`);
+  await expectOk("delete-account: push tokens removed", "server", `delete from public.device_tokens where user_id = '${GONE}'`);
+  try {
+    await db.exec(`reset role; delete from auth.users where id = '${GONE}'`);
+    passed++;
+  } catch (e) {
+    failures.push(`delete-account: deleting the sign-in failed: ${e.message}`);
+  }
+
+  await expectRows("delete-account: the profile is gone", "admin", `select 1 from public.profiles where id = '${GONE}'`, 0);
+  await expectRows("delete-account: no push tokens left", "admin", `select 1 from public.device_tokens where user_id = '${GONE}'`, 0);
+  await expectRows("delete-account: the booking stays, unlinked from the account", "admin",
+    `select 1 from public.bookings where id = ${BK} and client_id is null and status = 'pending_payment' and total_price = 150`, 1);
+  await expectRows("delete-account: the chat message stays on the booking", "admin",
+    `select 1 from public.trip_chats where booking_id = ${BK} and sender_role = 'client' and message = 'See you at the airport'`, 1);
+  await db.exec(`reset role; delete from public.bookings where id = ${BK};`);
+}
+
 // --- Report -----------------------------------------------------------------------------------
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);

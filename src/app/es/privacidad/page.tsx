@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default function PrivacidadPage() {
   return (
     <LegalPage
-      updated="2026-12-18"
+      updated="2026-12-19"
       lang="es"
       title="Política de privacidad"
       intro={
@@ -263,6 +263,14 @@ export default function PrivacidadPage() {
           <li>oponerse al uso que les damos o restringirlo;</li>
           <li>retirar su consentimiento en cualquier momento, sin afectar el uso anterior.</li>
         </ul>
+        <p>
+          <strong>Eliminar su cuenta de la app.</strong> En nuestra app para viajeros, Cuenta →
+          «Eliminar mi cuenta» elimina de inmediato su inicio de sesión, los códigos de notificación de
+          sus teléfonos y los datos guardados con la cuenta. Sus reservas, con sus pagos y mensajes, se
+          conservan como registros contables (sección 7), los traslados reservados se realizan igual y
+          puede seguir abriendo cada viaje con el enlace de su correo de reserva. Eliminar la cuenta no
+          cancela ningún traslado: para cancelar, contáctenos primero.
+        </p>
         <p>
           Para ejercer cualquiera de estos derechos, escríbanos (sección 10) desde el correo electrónico
           o el número de teléfono que usó, o incluya su referencia de reserva, para que podamos comprobar
