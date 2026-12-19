@@ -119,10 +119,11 @@ export function ratingBand(avg: number | string | null | undefined, count: numbe
  * with an electric vehicle come before all others (Jorge, 2026-11-11). Then (Jorge,
  * 2026-11-09): a same-day return trip first; then the
  * better-rated driver (our best drivers get more trips); then a driver based
- * near the pickup; then the lower offer; then fewer trips with us.
+ * near the pickup; then fewer trips with us. (Offers used to differ in amount; since
+ * 2026-12-19 every driver says yes at the listed payout, so the amount no longer ranks.)
  */
-export function offerRank(o: { match: ReturnMatch | null; home: boolean; trips: number; amount: number; rating?: number; electricMiss?: boolean }): number[] {
-  return [o.electricMiss ? 1 : 0, o.match ? 0 : 1, -(o.rating ?? PROVISIONAL_RATING), o.home ? 0 : 1, o.amount, o.trips];
+export function offerRank(o: { match: ReturnMatch | null; home: boolean; trips: number; rating?: number; electricMiss?: boolean }): number[] {
+  return [o.electricMiss ? 1 : 0, o.match ? 0 : 1, -(o.rating ?? PROVISIONAL_RATING), o.home ? 0 : 1, o.trips];
 }
 
 export function compareRanks(a: number[], b: number[]): number {

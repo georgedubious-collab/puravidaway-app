@@ -36,7 +36,6 @@ const EXACT: Record<string, string> = {
 };
 
 const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
-  [/^Offers must be between \$(\S+) and \$(\S+?)\.?$/, (m) => `Las ofertas deben estar entre $${m[1]} y $${m[2]}.`],
   [/^That vehicle has (\d+) seats; this group needs (\d+)\.$/, (m) => `Ese vehículo tiene ${m[1]} asientos; este grupo necesita ${m[2]}.`],
   [/^This trip can't be started \(it is (.+)\)\.$/, (m) => `Este viaje no se puede iniciar (está en estado: ${m[1]}).`],
 ];

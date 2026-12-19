@@ -14,9 +14,10 @@ const CR_OFFSET_MS = 6 * 3600 * 1000;
 const crDay = (iso: string) => Math.floor((new Date(iso).getTime() - CR_OFFSET_MS) / DAY_MS);
 
 /**
- * Open jobs with a suggested payout (never the traveller's price). One tap
- * offers at the suggested payout; "Other amount" opens the full form. The team
- * picks a driver.
+ * Open jobs with their payout (never the traveller's price). "Lo quiero" says
+ * the driver wants the job at that payout (no bidding since 2026-12-19); "Elegir
+ * vehículo o agregar nota" opens the vehicle choice and the note. The team picks
+ * a driver among those who asked.
  */
 export function Jobs({
   driver,
@@ -79,8 +80,8 @@ export function Jobs({
           {jobs?.length ? (
             <Text style={S.muted}>
               {t(
-                plural(jobs.length, ["trabajo", "trabajos"], ["job", "jobs"], "es") + " en los que puede ofertar",
-                plural(jobs.length, ["trabajo", "trabajos"], ["job", "jobs"], "en") + " you can offer on",
+                plural(jobs.length, ["trabajo disponible", "trabajos disponibles"], ["open job", "open jobs"], "es"),
+                plural(jobs.length, ["trabajo disponible", "trabajos disponibles"], ["open job", "open jobs"], "en"),
               )}
             </Text>
           ) : null}
@@ -90,8 +91,8 @@ export function Jobs({
                 icon="time-outline"
                 color={C.amber}
                 text={t(
-                  "Estamos revisando sus documentos nuevos. Podrá enviar ofertas otra vez cuando nuestro equipo los apruebe; los viajes que ya tiene no se ven afectados.",
-                  "Your new documents are being checked. You can send offers again once our team approves them; trips you already have are not affected.",
+                  "Estamos revisando sus documentos nuevos. Podrá pedir trabajos otra vez cuando nuestro equipo los apruebe; los viajes que ya tiene no se ven afectados.",
+                  "Your new documents are being checked. You can ask for jobs again once our team approves them; trips you already have are not affected.",
                 )}
               />
             </Card>
@@ -104,8 +105,8 @@ export function Jobs({
                 text={
                   driver
                     ? t(
-                        "Podrá enviar ofertas cuando nuestro equipo apruebe su perfil y un vehículo. Agregue sus documentos en Documentos (menú ☰).",
-                        "You can send offers once our team approves your profile and a vehicle. Add your documents under Documents (☰ menu).",
+                        "Podrá pedir trabajos cuando nuestro equipo apruebe su perfil y un vehículo. Agregue sus documentos en Documentos (menú ☰).",
+                        "You can ask for jobs once our team approves your profile and a vehicle. Add your documents under Documents (☰ menu).",
                       )
                     : t(
                         "Postúlese como conductor en Documentos (menú ☰). Los trabajos se habilitan cuando nuestro equipo lo apruebe.",
@@ -175,7 +176,6 @@ function JobCard({
   const payout = job.driver_payout == null ? null : Math.round(Number(job.driver_payout));
   const open = job.my_offer_status === "submitted";
   const [custom, setCustom] = useState(false);
-  const [amount, setAmount] = useState(String(open && job.my_offer != null ? Math.round(Number(job.my_offer)) : (payout ?? "")));
   const [vehicleId, setVehicleId] = useState(vehicles[0]?.id ?? "");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -197,15 +197,16 @@ function JobCard({
       t.destination_coords?.town === job.origin_town,
   );
 
-  async function send(value: string) {
+  // No amount: the server always records the job's payout.
+  async function send() {
     setBusy(true);
     setMsg(null);
-    const res = await api("/driver/offers", { booking_id: job.id, vehicle_id: vehicleId, amount: value.trim(), note: note.trim() });
+    const res = await api("/driver/offers", { booking_id: job.id, vehicle_id: vehicleId, note: note.trim() });
     setBusy(false);
     setMsg(
       res.ok
-        ? { ok: true, text: t("Oferta enviada. Le avisaremos si el viaje es suyo.", "Offer sent. We'll notify you if it's yours.") }
-        : { ok: false, text: res.error ?? t("No se pudo enviar la oferta.", "Couldn't send the offer.") },
+        ? { ok: true, text: t("Solicitud enviada. Le avisaremos si el viaje es suyo.", "Request sent. We'll notify you if it's yours.") }
+        : { ok: false, text: res.error ?? t("No se pudo enviar la solicitud.", "Couldn't send the request.") },
     );
     if (res.ok) {
       setCustom(false);
@@ -218,7 +219,7 @@ function JobCard({
     setBusy(true);
     const res = await api("/driver/offers/withdraw", { bid_id: job.my_offer_id });
     setBusy(false);
-    setMsg(res.ok ? { ok: true, text: t("Oferta retirada.", "Offer withdrawn.") } : { ok: false, text: res.error ?? t("No se pudo retirar la oferta.", "Couldn't withdraw.") });
+    setMsg(res.ok ? { ok: true, text: t("Solicitud retirada.", "Request withdrawn.") } : { ok: false, text: res.error ?? t("No se pudo retirar la solicitud.", "Couldn't withdraw.") });
     if (res.ok) await onChanged();
   }
 
@@ -248,7 +249,7 @@ function JobCard({
 
       {open ? (
         <View style={{ backgroundColor: C.amberSoft, borderRadius: 12, padding: 12, gap: 2 }}>
-          <Text style={{ color: C.amber, fontWeight: "800" }}>{t("Su oferta: ", "Your offer: ") + usd(job.my_offer)}</Text>
+          <Text style={{ color: C.amber, fontWeight: "800" }}>{t("Usted lo pidió", "You asked for it")}</Text>
           <Text style={{ color: C.amber, fontSize: 13 }}>{t("Esperando a que nuestro equipo elija un conductor.", "Waiting for our team to pick a driver.")}</Text>
         </View>
       ) : null}
@@ -257,16 +258,6 @@ function JobCard({
       {canOffer && payout != null && vehicles.length > 0 ? (
         custom ? (
           <View style={{ gap: 10, marginTop: 4 }}>
-            <Text style={S.label}>
-              {t("Su oferta en USD (", "Your offer in USD (") + usd(Math.round(payout * 0.7)) + t(" a ", " to ") + usd(Math.round(payout * 1.2)) + ")"}
-            </Text>
-            <TextInput
-              accessibilityLabel={t("Mi oferta en dólares", "My offer in dollars")}
-              value={amount}
-              onChangeText={setAmount}
-              keyboardType="decimal-pad"
-              style={[S.input, { fontSize: 20, fontWeight: "800" }]}
-            />
             {vehicles.length > 1 ? (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {vehicles.map((v) => (
@@ -288,29 +279,28 @@ function JobCard({
               maxLength={300}
               style={S.input}
             />
-            <Btn label={t("Enviar oferta", "Send offer")} icon="paper-plane-outline" onPress={() => void send(amount)} busy={busy} disabled={!vehicleId || !amount.trim()} />
+            <Btn label={t("Lo quiero · ", "I want it · ") + usd(payout)} icon="checkmark-circle-outline" onPress={() => void send()} busy={busy} color={C.emerald} disabled={!vehicleId} />
             <View style={{ alignItems: "center" }}>
               <LinkBtn label={t("Cancelar", "Cancel")} onPress={() => setCustom(false)} color={C.muted} />
             </View>
           </View>
         ) : open ? (
           <View style={[S.row, { marginTop: 2 }]}>
-            <LinkBtn label={t("Cambiar oferta", "Change offer")} icon="create-outline" onPress={() => setCustom(true)} disabled={busy} />
-            <LinkBtn label={t("Retirar oferta", "Withdraw")} icon="close-circle-outline" onPress={() => void withdraw()} color={C.red} disabled={busy} />
+            <LinkBtn label={t("Retirar solicitud", "Withdraw")} icon="close-circle-outline" onPress={() => void withdraw()} color={C.red} disabled={busy} />
           </View>
         ) : (
           <View style={{ gap: 2, marginTop: 4 }}>
             <Btn
-              label={t("Ofertar ", "Offer ") + usd(payout)}
+              label={t("Lo quiero · ", "I want it · ") + usd(payout)}
               icon="checkmark-circle-outline"
-              onPress={() => void send(String(payout))}
+              onPress={() => void send()}
               busy={busy}
               color={C.emerald}
               disabled={!vehicleId}
             />
             <View style={{ alignItems: "center" }}>
               <LinkBtn
-                label={vehicles.length > 1 ? t("Otro monto o vehículo", "Other amount or vehicle") : t("Otro monto", "Other amount")}
+                label={vehicles.length > 1 ? t("Elegir vehículo o agregar nota", "Pick vehicle or add a note") : t("Agregar nota", "Add a note")}
                 onPress={() => setCustom(true)}
               />
             </View>
@@ -320,8 +310,8 @@ function JobCard({
         <Text style={{ color: C.amber, fontWeight: "700" }}>
           {heldFit
             ? t(
-                "Su vehículo está en revisión porque cambió un documento. Podrá ofertar cuando nuestro equipo lo revise.",
-                "Your vehicle is on hold because a document changed. You can offer once our team has checked it.",
+                "Su vehículo está en revisión porque cambió un documento. Podrá pedir trabajos cuando nuestro equipo lo revise.",
+                "Your vehicle is on hold because a document changed. You can ask for jobs once our team has checked it.",
               )
             : t("Ninguno de sus vehículos aprobados tiene espacio para " + plural(pax, ["pasajero", "pasajeros"], ["", ""], "es") + ".", "None of your approved vehicles seats " + pax + ".")}
         </Text>

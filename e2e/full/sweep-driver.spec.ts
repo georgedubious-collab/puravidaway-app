@@ -839,13 +839,14 @@ test("D3.6 an offer with the driver's own approved car is saved and shows on the
   expect((await one("bookings", job.id, "status")).status).toBe("pending_bids");
 });
 
-test("D3.7 changing an offer updates the same offer, never a second one", async ({ request }) => {
+test("D3.7 sending again updates the same offer, never a second one", async ({ request }) => {
   const job = await booking();
   accepted(await offer(request, A, job.id, A.vehicleId, 100));
   accepted(await offer(request, A, job.id, A.vehicleId, "$110"));
   const { data } = await db.from("bids").select("bid_amount, status").eq("booking_id", job.id).eq("driver_id", A.id);
   expect(data).toHaveLength(1);
-  expect(Number(data![0].bid_amount)).toBe(110);
+  // No bidding (migration 0071): the offer is always the listed payout.
+  expect(Number(data![0].bid_amount)).toBe(100);
   expect(data![0].status).toBe("submitted");
 });
 
@@ -887,16 +888,15 @@ test("D3.9 an offer with a car not yet approved, or with expired insurance, is r
   accepted(await offer(request, me, job.id, second.data!.id as string, 100));
 });
 
-test("D3.10 offers must be a dollar amount between 70% and 120% of the suggested payout", async ({ request }) => {
-  const job = await booking();
-  for (const amount of ["0", "69", "121", "130", "99999"]) said(await offer(request, A, job.id, A.vehicleId, amount), "Offers must be between $70 and $120.");
-  for (const amount of ["-5", "abc", "12.345", "", "1e3", "123456"]) said(await offer(request, A, job.id, A.vehicleId, amount), "Enter your offer in dollars, e.g. 130.");
-  said(await offer(request, A, job.id, A.vehicleId, "200", {}, ES), "Las ofertas deben estar entre $70 y $120.");
-  said(await offer(request, A, job.id, A.vehicleId, "abc", {}, ES), "Escriba su oferta en dólares, por ejemplo 130.");
-  expect(await bidOf(job.id, A.id)).toBeNull();
-  accepted(await offer(request, A, job.id, A.vehicleId, "120"));
-  accepted(await offer(request, A, job.id, A.vehicleId, "$70"));
-  expect(Number((await bidOf(job.id, A.id))!.bid_amount)).toBe(70);
+test("D3.10 no bidding: whatever amount an older app sends, the offer is the listed payout", async ({ request }) => {
+  const job = await booking({ driver_payout: 100, total_price: 140 });
+  // The new apps send no amount; older ones send one, which is ignored (never refused).
+  accepted(await post(request, "/api/v1/driver/offers", A, { booking_id: job.id, vehicle_id: A.vehicleId }));
+  expect(Number((await bidOf(job.id, A.id))!.bid_amount)).toBe(100);
+  for (const amount of ["0", "69", "121", "140", "99999", "-5", "abc", "", "1e3"]) {
+    accepted(await offer(request, A, job.id, A.vehicleId, amount));
+    expect(Number((await bidOf(job.id, A.id))!.bid_amount)).toBe(100);
+  }
 });
 
 test("D3.11 a note with a phone number is refused; a plain note is kept", async ({ request }) => {
@@ -945,7 +945,7 @@ test("D3.14 after withdrawing, a driver can send a new offer on the same open jo
   accepted(await offer(request, A, job.id, A.vehicleId, 105));
   const again = await bidOf(job.id, A.id);
   expect(again!.status).toBe("submitted");
-  expect(Number(again!.bid_amount)).toBe(105);
+  expect(Number(again!.bid_amount)).toBe(100);
 });
 
 test("D3.15 a driver cannot withdraw another driver's offer", async ({ request }) => {

@@ -35,7 +35,7 @@ export async function acceptOffer(_prev: FormState, fd: FormData): Promise<FormS
     const supabase = (await createSupabaseServerClient())!;
     const { error } = await supabase.rpc("accept_offer", { p_bid: bidId });
     if (error) {
-      if (/^(That offer|This booking|The offer|Only the team)/.test(error.message)) throw new InputError(error.message);
+      if (/^(That offer|This booking|The offer|The payout|The booking has no|Only the team)/.test(error.message)) throw new InputError(error.message);
       throw new Error(error.message);
     }
     const { data: offer } = await supabase.from("bids").select("driver_id, bid_amount").eq("id", bidId).maybeSingle();

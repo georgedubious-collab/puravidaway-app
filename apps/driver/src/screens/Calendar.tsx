@@ -173,8 +173,8 @@ export function Calendar({ trips, demoBlocked }: { trips: Trip[]; /** Sample blo
         <IconLine
           icon="eye-off-outline"
           text={t(
-            "En los días bloqueados no verá ni recibirá trabajos. Bloquear un día retira las ofertas que haya enviado para ese día.",
-            "You won't see or be sent jobs for blocked days. Blocking a day withdraws any offers you sent for it.",
+            "En los días bloqueados no verá ni recibirá trabajos. Bloquear un día retira los trabajos que haya pedido para ese día.",
+            "You won't see or be sent jobs for blocked days. Blocking a day withdraws any jobs you asked for on it.",
           )}
         />
         <IconLine

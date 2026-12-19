@@ -443,26 +443,29 @@ test.describe("T2 booking lifecycle", () => {
     expect(JSON.stringify(jobs.data)).toContain(b.id);
   });
 
-  test("T2.2 two drivers offer; the team accepts one: driver, vehicle and payout saved, the other offer declined, price unchanged", async ({ browser }) => {
+  test("T2.2 two drivers say yes; the team accepts one: driver, vehicle and payout saved, the other offer declined, price unchanged", async ({ browser }) => {
     const { ana, bruno } = await cast();
     const b = await seedBooking({ status: "pending_bids" }, { guest: "accept" });
+    // No bidding (migration 0071): any amount sent is ignored, both offers are the listed $160.
     const low = await offer(ana, b.id, 150);
     const high = await offer(bruno, b.id, 170);
+    expect(c(low.bid_amount)).toBe(16000);
+    expect(c(high.bid_amount)).toBe(16000);
     const page = await team(browser, `/admin/bookings/${b.id}`);
     const offers = page.locator("#offers");
     await expect(offers.getByText(ana.name).first()).toBeVisible();
     await expect(offers.getByText(bruno.name).first()).toBeVisible();
-    await expect(offers).toContainText("$150.00");
-    await expect(offers).toContainText("$170.00");
+    await expect(offers).toContainText("$160.00");
+    await expect(offers).not.toContainText("$170.00");
     const brunoRow = offers.locator("li").filter({ hasText: bruno.name });
     await actIn(brunoRow, /^(Aceptar oferta|Accept)$/, /Sí, aceptar esta oferta|Yes, accept this offer/);
     await expect.poll(async () => (await booking(b.id)).status).toBe("confirmed");
     const after = await booking(b.id);
     expect(after.assigned_driver_id).toBe(bruno.id);
     expect(after.assigned_vehicle_id).toBe(bruno.vehicleId);
-    expect(c(after.driver_payout)).toBe(17000);
+    expect(c(after.driver_payout)).toBe(16000);
     expect(c(after.total_price)).toBe(20000); // the traveller's price never moves
-    expect(c(after.platform_fee)).toBe(3000);
+    expect(c(after.platform_fee)).toBe(4000);
     expect(c(after.platform_fee) + c(after.driver_payout)).toBe(c(after.total_price));
     expect(after.claimed_at).not.toBeNull();
     const bids = await bidsOf(b.id);
@@ -478,30 +481,28 @@ test.describe("T2 booking lifecycle", () => {
     const r = await admin.as.rpc("accept_offer", { p_bid: bid!.id });
     expect(r.error?.message ?? "").toMatch(/no longer open/);
     const after = await booking(acceptedBookingId);
-    expect(c(after.driver_payout)).toBe(17000);
+    expect(c(after.driver_payout)).toBe(16000);
     expect((await bidsOf(acceptedBookingId)).filter((x) => x.status === "accepted")).toHaveLength(1);
   });
 
-  test("T2.4 an offer above the traveller's price can't be sent, and one that exists anyway can't be accepted", async ({ browser }) => {
+  test("T2.4 an amount above the traveller's price is ignored, and an old custom offer is paid the listed payout", async ({ browser }) => {
     const { ana } = await cast();
     const b = await seedBooking({ status: "pending_bids", total_price: 100, driver_payout: 90, platform_fee: 10 }, { guest: "toohigh" });
-    // The job board refuses it: offers top out at 120% of the payout and never above the price (migration 0069).
+    // No bidding (migration 0071): an older app's amount is ignored, never refused (no price in any message).
     const sent = await ana.as.rpc("offer_job", { p_booking: b.id, p_vehicle: ana.vehicleId, p_amount: 115, p_note: null });
-    expect(sent.error?.message ?? "").toBe("Offers must be between $63 and $100.");
-    expect(await bidsOf(b.id)).toHaveLength(0);
-    // The backstop when accepting: an offer above the price that is in the table anyway (written by the server here).
-    const seeded = await db.from("bids").insert({ booking_id: b.id, driver_id: ana.id, vehicle_id: ana.vehicleId, bid_amount: 115, status: "submitted" });
-    expect(seeded.error).toBeNull();
+    expect(sent.error).toBeNull();
+    expect(c((await bidsOf(b.id))[0].bid_amount)).toBe(9000);
+    // An offer with its own amount from before 0071 (written by the server here) is paid the payout.
+    await db.from("bids").update({ bid_amount: 115 }).eq("booking_id", b.id);
     const page = await team(browser, `/admin/bookings/${b.id}`);
     const row = page.locator("#offers li").filter({ hasText: ana.name });
     await actIn(row, /^(Aceptar oferta|Accept)$/, /Sí, aceptar esta oferta|Yes, accept this offer/);
-    await expect(row.getByRole("alert")).toContainText(/higher than the client/);
+    await expect.poll(async () => (await booking(b.id)).status).toBe("confirmed");
     const after = await booking(b.id);
-    expect(after.status).toBe("pending_bids");
-    expect(after.assigned_driver_id).toBeNull();
+    expect(after.assigned_driver_id).toBe(ana.id);
     expect(c(after.driver_payout)).toBe(9000);
     expect(c(after.platform_fee)).toBe(1000);
-    expect((await bidsOf(b.id))[0].status).toBe("submitted");
+    expect(c((await bidsOf(b.id))[0].bid_amount)).toBe(9000);
   });
 
   test("T2.5 removing the driver from a confirmed booking needs a reason", async ({ browser }) => {
