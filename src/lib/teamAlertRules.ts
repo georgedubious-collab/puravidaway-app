@@ -148,7 +148,7 @@ export interface AlertFacts {
   stars?: number;
   /** Items in one request. */
   count?: number;
-  reason?: "driver_dropped" | "team" | "double_refunded" | "double_refund_failed";
+  reason?: "driver_dropped" | "team" | "double_refunded" | "double_refund_failed" | "save_failed";
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -200,8 +200,12 @@ export function alertText(kind: SendKind, f: AlertFacts): { title: string; body:
     case "payment_problem":
       // ref = the booking refs on that card payment.
       // reason "double_refunded" / "double_refund_failed": a second card payment for a trip that
-      // didn't owe it (2026-12-19); otherwise a hold that expired.
-      if (f.reason === "double_refunded") {
+      // didn't owe it (2026-12-19); "save_failed": a card payment was charged but couldn't be saved
+      // on the booking (2026-12-19); otherwise a hold that expired.
+      if (f.reason === "save_failed") {
+        title = `Pago cobrado que no se guardó · ${f.ref}`;
+        body = clip(`Se cobró un pago con tarjeta pero no se pudo guardar en la reserva. Stripe lo reintenta solo; si en una hora no aparece, revise en Stripe. No cobre de nuevo al viajero.${f.route ? ` ${f.route}` : ""}`, 240);
+      } else if (f.reason === "double_refunded") {
         title = `Pago doble devuelto · ${f.ref}`;
         body = clip(`Llegó un segundo pago con tarjeta que el viaje no debía y se devolvió completo, solo. Revise en Stripe y avise al viajero.${f.route ? ` ${f.route}` : ""}`, 240);
       } else if (f.reason === "double_refund_failed") {

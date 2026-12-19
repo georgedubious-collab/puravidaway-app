@@ -1,6 +1,17 @@
 import "server-only";
 import Stripe from "stripe";
-import { decideHold, holdMetadata, onlineDueCents, parseHoldMetadata, paymentFits, splitFeeCents, type HeldLine, type PayableBooking } from "./cardHold";
+import {
+  checkoutOutcome,
+  decideHold,
+  holdMetadata,
+  onlineDueCents,
+  parseHoldMetadata,
+  splitFeeCents,
+  unowedState,
+  type CheckoutState,
+  type HeldLine,
+  type PayableBooking,
+} from "./cardHold";
 import { ADMIN_EMAIL, SITE_URL } from "./email";
 import { sendHeldNotices } from "./requestNotices";
 import { createSupabaseAdminClient } from "./supabase/admin";
@@ -102,22 +113,35 @@ export async function startTripCheckout(tripToken: string, origin: string): Prom
   }
 }
 
-export type RecordResult = { state: "held" | "paid" | "none"; tripId?: string };
+/** recordCheckout's answer: see CheckoutState (src/lib/cardHold.ts). */
+export type RecordResult = { state: CheckoutState; tripId?: string };
 
 /**
  * Save a finished Stripe checkout: one payment row per booking ('authorized' while the card is
- * held), and the booking's held amount. Safe to call more than once (the return page and the
- * webhook both do): a payment already saved adds nothing. `tripId` = only accept that trip's.
+ * held), and the booking's paid (or held) amount. Safe to call more than once (the return page and
+ * the webhook both do): a payment row already saved is skipped and its amount not added again.
+ * `tripId` = only accept that trip's.
+ *
+ * "error" (2026-12-19): Stripe or the database failed part-way. Nothing is refunded; Stripe's
+ * webhook gets an error answer and tries again later, the trip page asks the traveller not to pay
+ * again, and the team gets one alert per payment when it was charged but not saved.
  */
 export async function recordCheckout(sessionId: string, tripId?: string): Promise<RecordResult> {
   const s = stripe();
+  if (!s || !/^cs_[A-Za-z0-9_]{10,200}$/.test(sessionId)) return { state: "none" };
   const db = createSupabaseAdminClient();
-  if (!s || !db || !/^cs_[A-Za-z0-9_]{10,200}$/.test(sessionId)) return { state: "none" };
+  if (!db) return { state: "error" };
   let session: Stripe.Checkout.Session;
   try {
-    session = await s.checkout.sessions.retrieve(sessionId, { expand: ["payment_intent"] });
-  } catch {
-    return { state: "none" };
+    // latest_charge: to see whether this payment was already refunded (below).
+    session = await s.checkout.sessions.retrieve(sessionId, { expand: ["payment_intent.latest_charge"] });
+  } catch (e) {
+    // An unknown checkout (an old or made-up link) is nothing to report; anything else is a
+    // failure to try again.
+    const err = e as { statusCode?: number; code?: string } | null;
+    if (err?.statusCode === 404 || err?.code === "resource_missing") return { state: "none" };
+    console.error("[stripe] could not read the checkout", sessionId, e instanceof Error ? e.message : e);
+    return { state: "error" };
   }
   const forTrip = session.metadata?.trip_id;
   if (!forTrip || (tripId && forTrip !== tripId)) return { state: "none" };
@@ -128,21 +152,42 @@ export async function recordCheckout(sessionId: string, tripId?: string): Promis
   const lines = parseHoldMetadata(session.metadata);
   const held = pi.status === "requires_capture";
 
+  // Stripe charged (or held) the card but we couldn't save it: one alert per payment, then "error".
+  const saveFailed = async (why: string): Promise<RecordResult> => {
+    console.error("[stripe] payment not saved", pi.id, why);
+    await alertSaveFailed(db, pi.id, lines.map((l) => l.bookingId), why);
+    return { state: "error", tripId: forTrip };
+  };
+  // null = the read failed.
+  const alreadySaved = async (): Promise<boolean | null> => {
+    const { data, error } = await db.from("payments").select("id").eq("provider_ref", pi.id).limit(1);
+    return error ? null : Boolean(data?.length);
+  };
+
   // A payment the trip doesn't owe (2026-12-15; charged payments since 2026-12-19): a traveller
   // who opened Stripe twice and paid from both pages, money the team recorded meanwhile, or a
   // price that went down while Stripe's page was open. Before saving a NEW payment, check that it
-  // still fits what each booking owes today (paymentFits). If not, give it back at once instead of
-  // saving it: a hold is released; a charge is refunded in full and the team is told.
-  const alreadySaved = async () => Boolean((await db.from("payments").select("id").eq("provider_ref", pi.id).limit(1)).data?.length);
-  if (!(await alreadySaved())) {
-    const { data: rows } = await db
+  // still fits what each booking owes today (checkoutOutcome). If not, give it back at once instead
+  // of saving it: a hold is released; a charge is refunded in full and the team is told.
+  const saved = await alreadySaved();
+  if (saved === null) return saveFailed("could not check the payments table");
+  if (!saved) {
+    // Already refunded (2026-12-19): a payment given back above, reported again later (an old
+    // return link reloaded once the trip owes that amount again). It is never saved as paid.
+    const charge = pi.latest_charge;
+    if (!held && charge && typeof charge !== "string" && charge.amount_refunded > 0) return { state: "refunded", tripId: forTrip };
+    const read = await db
       .from("bookings")
       .select("id, trip_id, status, payment_mode, total_price, amount_paid, amount_held")
       .in("id", lines.map((l) => l.bookingId));
-    const fit = paymentFits(lines, (rows ?? []) as PayableBooking[], forTrip);
+    const fit = checkoutOutcome(lines, read.error ? null : ((read.data ?? []) as PayableBooking[]), forTrip);
+    if (fit === "error") return saveFailed(read.error ? `could not read the bookings: ${read.error.message}` : "a booking on the payment was not found");
     // The return page and the webhook can report the same payment at the same moment: if the
     // other one saved it while we were checking, it is not a duplicate. Look once more.
-    if (fit !== "fits" && !(await alreadySaved())) {
+    const savedMeanwhile = fit === "fits" ? false : await alreadySaved();
+    if (savedMeanwhile === null) return saveFailed("could not check the payments table");
+    if (fit !== "fits" && !savedMeanwhile) {
+      let refunded = false;
       if (held) {
         try {
           await s.paymentIntents.cancel(pi.id);
@@ -150,7 +195,7 @@ export async function recordCheckout(sessionId: string, tripId?: string): Promis
           console.error("[stripe] could not release a duplicate hold", pi.id, e instanceof Error ? e.message : e);
         }
       } else {
-        let refunded = true;
+        refunded = true;
         try {
           await s.refunds.create({ payment_intent: pi.id }, { idempotencyKey: `unowed-${pi.id}` });
         } catch (e) {
@@ -159,9 +204,9 @@ export async function recordCheckout(sessionId: string, tripId?: string): Promis
         }
         await alertUnowedPayment(db, pi.id, lines.map((l) => l.bookingId), refunded);
       }
-      // Nothing left to pay: the trip is covered by the other payment. Otherwise "none": the
-      // trip page offers to pay what is really due.
-      return { state: fit === "covered" ? (held ? "held" : "paid") : "none", tripId: forTrip };
+      // A charge: "refunded" (the trip page says so, and offers to pay anything really due), or
+      // "error" when the refund failed (the team was told; Stripe's webhook tries again).
+      return { state: unowedState(fit, held, refunded), tripId: forTrip };
     }
   }
 
@@ -179,11 +224,20 @@ export async function recordCheckout(sessionId: string, tripId?: string): Promis
       })
       .select("id");
     if (ins.error) {
-      if (ins.error.code === "23505") continue; // already saved
-      console.error("[stripe] payment row failed", ins.error.message);
-      continue;
+      // Already saved (by an earlier try, or the other of page/webhook): its amount was added
+      // then, so it is not added again.
+      if (ins.error.code === "23505") continue;
+      return saveFailed(`payment row for booking ${l.bookingId}: ${ins.error.message}`);
     }
-    await addToBooking(db, l.bookingId, held ? { held: l.cents } : { paid: l.cents });
+    if (!(await addToBooking(db, l.bookingId, held ? { held: l.cents } : { paid: l.cents }))) {
+      // Take the row back out, so the next try saves it AND adds its amount (a row that is
+      // already there is skipped, amount and all).
+      const del = await db.from("payments").delete().eq("booking_id", l.bookingId).eq("provider_ref", pi.id);
+      return saveFailed(
+        `booking ${l.bookingId}: amount not added` +
+          (del.error ? ` and its payment row could not be removed (${del.error.message}): add the amount to the booking by hand` : ""),
+      );
+    }
   }
   // The "new trip request" messages that waited for the card (src/lib/requestNotices.ts), once.
   await sendHeldNotices(forTrip);
@@ -192,13 +246,24 @@ export async function recordCheckout(sessionId: string, tripId?: string): Promis
   return { state: held ? "held" : "paid", tripId: forTrip };
 }
 
-/** Move money on the booking row: held up/down, paid up. Cents in, dollars stored. */
-async function addToBooking(db: Db, bookingId: string, d: { held?: number; paid?: number }) {
-  const { data: b } = await db.from("bookings").select("amount_held, amount_paid").eq("id", bookingId).maybeSingle();
-  if (!b) return;
+/**
+ * Move money on the booking row: held up/down, paid up. Cents in, dollars stored. False when the
+ * booking couldn't be read or updated (nothing changed).
+ */
+async function addToBooking(db: Db, bookingId: string, d: { held?: number; paid?: number }): Promise<boolean> {
+  const { data: b, error } = await db.from("bookings").select("amount_held, amount_paid").eq("id", bookingId).maybeSingle();
+  if (error || !b) {
+    console.error("[stripe] booking not read", bookingId, error?.message ?? "not found");
+    return false;
+  }
   const held = Math.max(0, Math.round(Number(b.amount_held ?? 0) * 100) + (d.held ?? 0));
   const paid = Math.round(Number(b.amount_paid ?? 0) * 100) + (d.paid ?? 0);
-  await db.from("bookings").update({ amount_held: held / 100, amount_paid: paid / 100 }).eq("id", bookingId);
+  const up = await db.from("bookings").update({ amount_held: held / 100, amount_paid: paid / 100 }).eq("id", bookingId);
+  if (up.error) {
+    console.error("[stripe] booking amount not saved", bookingId, up.error.message);
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -347,6 +412,45 @@ async function alertUnowedPayment(db: Db, intentId: string, bookingIds: string[]
 }
 
 /**
+ * Stripe took a card payment but it couldn't be saved on the booking (2026-12-19): the team gets
+ * one alert per Stripe payment (push + email), even if the booking details can't be read.
+ * Stripe's webhook keeps trying to save it; the traveller must not be charged again.
+ */
+async function alertSaveFailed(db: Db, intentId: string, bookingIds: string[], why: string) {
+  try {
+    const ids = [...new Set(bookingIds)];
+    const { data } = ids.length
+      ? await db.from("bookings").select("id, booking_ref, origin, destination, scheduled_at").in("id", ids).order("scheduled_at", { ascending: true })
+      : { data: null };
+    const first = data?.[0];
+    const refs = data?.length ? data.map((b) => b.booking_ref as string).join(", ") : "?";
+    const route = first?.origin && first?.destination ? `${first.origin} → ${first.destination}` : "";
+    const text = alertText("payment_problem", { ref: refs, route, when: "", reason: "save_failed" });
+    const bookingId = (first?.id as string | undefined) ?? ids[0];
+    const url = bookingId ? adminBookingPath(bookingId) : "/admin";
+    await sendTeamAlert("payment_problem", {
+      dedupeKey: `save-failed-${intentId}`,
+      push: { ...text, url },
+      email: ADMIN_EMAIL
+        ? {
+            to: ADMIN_EMAIL,
+            subject: `Card payment charged but NOT saved: ${refs}`.slice(0, 150),
+            lines: [
+              `A card payment for ${refs} went through in Stripe, but it couldn't be saved on the booking.`,
+              "Stripe keeps sending it to the site and it is saved on its own once the problem clears. If the booking still shows \"to pay\" in an hour, check the payment in Stripe and record it by hand. Don't ask the traveller to pay again.",
+              `What failed: ${why}`.slice(0, 300),
+              `Stripe payment: ${intentId}`,
+            ],
+            button: { label: "Open the booking", url: `${SITE_URL}${url}` },
+          }
+        : null,
+    });
+  } catch (e) {
+    console.error("[stripe] save-failed alert failed", e instanceof Error ? e.message : e);
+  }
+}
+
+/**
  * Charge or release the card holds on one trip (or on every trip with a hold, when no trip is
  * given: the hourly job). Rules: src/lib/cardHold.ts. Errors are logged, never thrown, so the
  * team's save never fails because of Stripe; the next hourly run tries again.
@@ -429,20 +533,22 @@ export async function settleTripHolds(tripId?: string, now = new Date()): Promis
 
 /**
  * Stripe's webhook (/api/stripe/webhook): a finished checkout is saved even if the traveller
- * closed the page before coming back. Needs STRIPE_WEBHOOK_SECRET. Returns false for a bad signature.
+ * closed the page before coming back. Needs STRIPE_WEBHOOK_SECRET. Answers "bad_signature" for a
+ * call not signed by Stripe, "retry" when a payment couldn't be saved yet (the route answers with
+ * an error, so Stripe sends it again later, for up to 3 days), otherwise "ok".
  */
-export async function handleStripeWebhook(body: string, signature: string): Promise<boolean> {
+export async function handleStripeWebhook(body: string, signature: string): Promise<"ok" | "bad_signature" | "retry"> {
   const s = stripe();
   const secret = process.env.STRIPE_WEBHOOK_SECRET ?? "";
-  if (!s || !secret) return false;
+  if (!s || !secret) return "bad_signature";
   let event: Stripe.Event;
   try {
     event = s.webhooks.constructEvent(body, signature, secret);
   } catch {
-    return false;
+    return "bad_signature";
   }
   if (event.type === "checkout.session.completed") {
-    await recordCheckout(event.data.object.id);
+    if ((await recordCheckout(event.data.object.id)).state === "error") return "retry";
   } else if (event.type === "payment_intent.canceled") {
     // A hold released in Stripe's dashboard or expired: the rows follow.
     const pi = event.data.object;
@@ -456,5 +562,5 @@ export async function handleStripeWebhook(body: string, signature: string): Prom
         await alertHoldExpired(db, pi.id, data.map((r) => r.booking_id as string));
     }
   }
-  return true;
+  return "ok";
 }

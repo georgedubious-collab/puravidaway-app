@@ -1366,6 +1366,14 @@ Decided by Jorge 2026-11-08 (replaces the 100% / 20% deposit rule):
     saving the admin booking form changes "amount received" only if the team edited that box, so
     a card charged while the page was open is kept; a hold that expires before it is charged sends
     the team a "Problema con un pago con tarjeta" alert (§ team alerts).
+  - **A payment that can't be saved (2026-12-19):** if Stripe or the database fails while a
+    finished payment is being saved, nothing is refunded and nothing is marked paid by mistake:
+    the webhook answers with an error so Stripe sends it again (for up to 3 days), the team gets
+    one "Pago cobrado que no se guardó" alert per payment, and the trip page tells the traveller
+    "we're still confirming your payment, please don't pay again" (the Pay button is hidden on
+    that visit). A retry adds each booking's amount exactly once. A payment refunded in Stripe is
+    never saved as paid, and a refunded second payment shows the traveller "We refunded this
+    payment in full" on the trip page. Tested by `npm run test:stripe-record`.
   - **Messages wait for the card** (Jorge, 2026-11-22): the team's "new trip request" email + push
     and the traveller's "we got your request" email go out once the card is paid. Not paid within
     30 minutes: the team gets one "Solicitud sin pagar" alert (follow up on WhatsApp) and the

@@ -141,6 +141,8 @@ eq("500 → failed (kept)", wp.pushOutcome(500), "failed");
   {
     const p = alertText("payment_problem", { ref: "CRPT-1, CRPT-2", route: "SJO → Tamarindo", when: "" });
     ok("card payment problem: refs in the title, no traveller details", p.title.includes("CRPT-1, CRPT-2") && p.body.includes("venció") && !/@|\+506/.test(p.body));
+    const s = alertText("payment_problem", { ref: "CRPT-3", route: "", when: "", reason: "save_failed" });
+    ok("charged payment not saved: its own title, says not to charge again", s.title.includes("CRPT-3") && /no se guardó/i.test(s.title) && /no.*cobr/i.test(s.body));
   }
   const prefs = { muted_kinds: ["new_request"], quiet_start: null, quiet_end: null };
   ok("default (no prefs row): everything on", wantsAlert(null, "late_driver", new Date()));
