@@ -57,7 +57,7 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
 | Hosting / CI | Vercel, deployed from GitHub. Every PR gets a preview URL; merging to `main` deploys production |
 | Database / Auth / Files | Supabase — PostgreSQL, Auth (roles: `client`, `driver`, `admin`), Storage, Realtime |
 | Payments | Stripe (card held at booking, charged once the driver is assigned; Stripe Checkout, server-side only). Replaced Green Pay (Jorge, 2026-11-20) |
-| Maps | Leaflet + OpenStreetMap (admin fleet map). Traveller app: `react-native-maps` (Apple Maps on iPhone; Google Maps on Android once a key is set, else the app's own drawn map) |
+| Maps | Live-trip map on the web (`/admin/live`, the trip page): Google Maps JavaScript in our own skin, light by day and dark from 6 PM to 5:30 AM Costa Rica time (Jorge, 2026-12-18; `src/components/LiveMap.tsx`, `src/lib/liveMap.ts`; browser key `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`), falling back to the OpenStreetMap embed without a working key. Traveller app: `react-native-maps` (Apple Maps on iPhone; Google Maps on Android once a key is set, else the app's own drawn map) |
 | CRM | HubSpot (lead pipeline sync, Phase 4) |
 | Messaging | WhatsApp deep links now; WhatsApp Business API in Phase 4 |
 | Mobile (Phase 5) | **Expo (React Native + TypeScript)** (decided 2026-10-14). Two apps: driver app first, then client app, sharing the pricing code with the website. Full plan in §11 |
@@ -629,8 +629,13 @@ and error states, `AdminActionForm`).
     travellers' contact is never on this page). `?booking=<id>` focuses a trip ("Ver en el mapa";
     `liveFocusId()`); which trips are live is one rule, `isLiveTrip()` in `src/lib/liveTrips.ts`
     (on the road, or confirmed with pickup in the next 3 h or the driver on the way, pickup ≤ 12 h
-    ago). The map is the OpenStreetMap embed the page already used (there is no Leaflet map in the
-    code yet; item 5 above is still the plan).
+    ago). The map is `LiveMap` (2026-12-18): Google Maps in our skin with a car turned to the
+    driver's heading, a dot at the pickup (until the traveller is on board), a pin at the drop-off,
+    and a "Tráfico" button for live traffic (team only). The first view fits the car and where it
+    is heading; after that only the car moves. The same map, without the traffic button, is on the
+    traveller's trip page. No route line yet (planned next: the road route, with slow stretches
+    marked). Without `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`, or if Google refuses it, both pages
+    show the OpenStreetMap embed as before.
   - **"Solicitud nueva · pagada"** (green) replaces "Esperando pago" on a new request whose amount
     received covers the price + cash fee (`statusView()` / `isPaidRequest()`, test checkouts count),
     on every admin chip (list, booking, Inicio, Despacho, customers) and the CSV. Travellers' texts

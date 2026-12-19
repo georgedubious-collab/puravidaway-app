@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default function PrivacidadPage() {
   return (
     <LegalPage
-      updated="2026-12-08"
+      updated="2026-12-18"
       lang="es"
       title="Política de privacidad"
       intro={
@@ -204,8 +204,10 @@ export default function PrivacidadPage() {
             <strong>Proveedores de servicios que tratan datos por cuenta nuestra:</strong> Supabase (base
             de datos, inicio de sesión y almacenamiento de archivos, alojado en Estados Unidos), Vercel
             (alojamiento del sitio web y registros del servidor, Estados Unidos y red global), Resend
-            (envío de nuestros correos electrónicos, Estados Unidos), Google Maps (búsqueda de lugares y
-            distancias por carretera, Estados Unidos) y, cuando se habilite el pago en línea, nuestro
+            (envío de nuestros correos electrónicos, Estados Unidos), Google Maps (búsqueda de lugares,
+            distancias por carretera y el mapa de la página de su viaje, que su navegador carga desde
+            Google, por lo que Google recibe su dirección de red y los datos de su navegador; Estados
+            Unidos) y, cuando se habilite el pago en línea, nuestro
             proveedor de pagos. Pueden usar los datos únicamente para prestarnos su servicio.
           </li>
           <MeasurementRecipients lang="es" />

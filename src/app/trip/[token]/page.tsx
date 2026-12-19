@@ -7,6 +7,7 @@ import { Logo } from "@/components/brand/Logo";
 import { ChatBox } from "@/components/ChatBox";
 import { HtmlLang } from "@/components/site/HtmlLang";
 import { CostaRicaFlag, UsFlag } from "@/components/site/LangSwitch";
+import { LiveMap } from "@/components/LiveMap";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { RateDriver } from "@/components/RateDriver";
 import { SignEditor } from "@/components/SignEditor";
@@ -20,6 +21,7 @@ import { bookedItemName } from "@/lib/catalog";
 import { getCatalog } from "@/lib/catalogSource";
 import { CUSTOM_STOP_ENTRANCE, isStoredCustomStop, savedStopLabel } from "@/lib/customStops";
 import { formatScheduledAtFor } from "@/lib/dates";
+import { coordsOf } from "@/lib/liveMap";
 import { englishLevelLabel, prefsSummary } from "@/lib/preferences";
 import { parsePublicLang, t as pick, type PublicLang } from "@/lib/publicLang";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -131,9 +133,9 @@ export default async function TripPage({ params, searchParams }: Props) {
   // Where each driver is, only while they share location for that booking (trip window).
   const { data: locs } = await db
     .from("driver_locations")
-    .select("booking_id, lat, lng, recorded_at, eta_at, late_min")
+    .select("booking_id, lat, lng, heading, recorded_at, eta_at, late_min")
     .in("booking_id", bookings.map((b) => b.id));
-  type Loc = { booking_id: string; lat: number; lng: number; recorded_at: string; eta_at: string | null; late_min: number | null };
+  type Loc = { booking_id: string; lat: number; lng: number; heading: number | null; recorded_at: string; eta_at: string | null; late_min: number | null };
   const locationOf = (id: string) => (locs as Loc[] | null)?.find((l) => l.booking_id === id);
   const ratingOf = (id: string) => (reviews as { booking_id: string; stars: number }[] | null)?.find((r) => r.booking_id === id)?.stars;
 
@@ -469,11 +471,14 @@ export default async function TripPage({ params, searchParams }: Props) {
                       )}
                     </p>
                   )}
-                  <iframe
+                  <LiveMap
+                    driver={{ lat: locationOf(b.id)!.lat, lng: locationOf(b.id)!.lng, heading: locationOf(b.id)!.heading }}
+                    pickup={coordsOf(b.origin_coords)}
+                    dropoff={coordsOf(b.destination_coords)}
+                    status={b.status}
+                    lang={lang}
                     title={t(`Map: ${driver.firstName}`, `Mapa: ${driver.firstName}`)}
-                    className="mt-2 h-56 w-full rounded-lg border border-slate-200"
-                    loading="lazy"
-                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${locationOf(b.id)!.lng - 0.02},${locationOf(b.id)!.lat - 0.02},${locationOf(b.id)!.lng + 0.02},${locationOf(b.id)!.lat + 0.02}&layer=mapnik&marker=${locationOf(b.id)!.lat},${locationOf(b.id)!.lng}`}
+                    className="relative mt-2 h-64 w-full rounded-lg border border-slate-200"
                   />
                   <p className="mt-1 text-xs text-slate-500">
                     {t(
