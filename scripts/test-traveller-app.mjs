@@ -1,0 +1,122 @@
+/**
+ * Cases for the traveller app (apps/client) and the cancellation wording travellers read.
+ *
+ *   npm run test:traveller-app        (Node 22.15+; Node runs the TypeScript directly)
+ *
+ * 1. Price answers are remembered for 10 minutes at most and forgotten at once when the server
+ *    says a price changed (apps/client/src/priceCache.ts). Before 2026-12-19 they were kept for
+ *    as long as the app was open: after a price change every request was refused until the app
+ *    was force-closed.
+ * 2. A cancelled booking's payment box never asks to pay and never says "Paid"
+ *    (apps/client/src/paymentCard.ts, used by screens/TripDetail.tsx).
+ * 3. Customer text never promises free cancellation (a card refund keeps the card processing
+ *    fee) and gives the fee as "usually about 3% to 6%", in the website and the app.
+ */
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+const root = new URL("..", import.meta.url).pathname;
+const cache = await import("../apps/client/src/priceCache.ts");
+const card = await import("../apps/client/src/paymentCard.ts");
+
+let passed = 0;
+const failures = [];
+const check = (name, got, want) => {
+  if (got === want) passed++;
+  else failures.push(`${name}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
+};
+
+// --- 1. Price answers: 10 minutes at most, cleared when the server reprices.
+let clock = 1_000_000;
+const c = cache.priceCache(cache.PRICE_CACHE_MS, () => clock);
+check("10 minutes", cache.PRICE_CACHE_MS, 10 * 60 * 1000);
+check("empty", c.get("a"), undefined);
+c.set("a", 100);
+check("fresh answer reused", c.get("a"), 100);
+clock += 9 * 60 * 1000;
+check("9 minutes later still reused", c.get("a"), 100);
+clock += 60 * 1000;
+check("10 minutes later forgotten", c.get("a"), undefined);
+c.set("a", 120);
+c.set("b", 200);
+c.clear();
+check("cleared a", c.get("a"), undefined);
+check("cleared b", c.get("b"), undefined);
+check("repriced answer", cache.wasRepriced({ ok: false, error: "x", repriced: { "app-1": 9900 } }), true);
+check("empty repriced", cache.wasRepriced({ ok: false, repriced: {} }), false);
+check("other refusal", cache.wasRepriced({ ok: false, promoInvalid: true }), false);
+check("no data", cache.wasRepriced(undefined), false);
+
+// The app wires both in: prices.ts uses the cache, booking.tsx clears it and asks again.
+const prices = readFileSync(join(root, "apps/client/src/prices.ts"), "utf8");
+const booking = readFileSync(join(root, "apps/client/src/booking.tsx"), "utf8");
+check("prices.ts has no Map that never expires", /new Map</.test(prices), false);
+check("prices.ts uses the expiring cache", /priceCache</.test(prices), true);
+check("booking.tsx clears prices on a repriced answer", /wasRepriced\(/.test(booking) && /clearPrices\(\)/.test(booking), true);
+
+// --- 2. The payment box of a cancelled booking.
+const base = { status: "confirmed", paymentMode: "full_100", dueUsd: 0, heldUsd: 0, payByCard: false };
+check("paid", card.paymentCardKind(base), "paid");
+check("cancelled after paying", card.paymentCardKind({ ...base, status: "cancelled" }), "cancelled");
+check("cancelled while owing", card.paymentCardKind({ ...base, status: "cancelled", dueUsd: 120, payByCard: true }), "cancelled");
+check("cancelled cash", card.paymentCardKind({ ...base, status: "cancelled", paymentMode: "cash_driver", dueUsd: 80 }), "cancelled");
+check("cancelled card hold", card.paymentCardKind({ ...base, status: "cancelled", heldUsd: 80 }), "cancelled");
+check("owing by card", card.paymentCardKind({ ...base, dueUsd: 120, payByCard: true }), "pay_by_card");
+check("owing, link later", card.paymentCardKind({ ...base, dueUsd: 120 }), "link_coming");
+check("cash", card.paymentCardKind({ ...base, paymentMode: "cash_driver", dueUsd: 80 }), "cash");
+check("held", card.paymentCardKind({ ...base, heldUsd: 80 }), "held");
+check("cancelled text", card.CANCELLED_PAYMENT_TEXT.en, "Cancelled. Our team handles any refund and confirms it by email.");
+check("cancelled text is formal Spanish", /\b(tu|te|tus)\b/i.test(card.CANCELLED_PAYMENT_TEXT.es), false);
+const detail = readFileSync(join(root, "apps/client/src/screens/TripDetail.tsx"), "utf8");
+check("TripDetail uses paymentCardKind", /paymentCardKind\(/.test(detail), true);
+
+// --- 3. Wording travellers read: website (src, not the team's admin area) and the app.
+function files(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    if (name === "node_modules") continue;
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) out.push(...files(p));
+    else if (/\.(ts|tsx|md|mdx)$/.test(name)) out.push(p);
+  }
+  return out;
+}
+const customer = [...files(join(root, "src")), ...files(join(root, "apps/client/src"))].filter((p) => !/\/src\/app\/(admin|driver)\//.test(p));
+const banned = [
+  /free cancel/i,
+  /cancellation is free/i,
+  /cancel for free/i,
+  /cancelaci[oó]n (es )?gratu/i,
+  /cancelaci[oó]n grat/i,
+  /Free up to 24 hours/i,
+  /Gratis hasta 24 horas/i,
+  /3% (to|and) 5%/,
+  /3% (al|y el) 5%/,
+];
+for (const p of customer) {
+  const text = readFileSync(p, "utf8");
+  for (const re of banned) {
+    const m = text.match(re);
+    check(`${relative(root, p)} says "${m?.[0]}"`, Boolean(m), false);
+  }
+}
+const fee = { en: "usually about 3% to 6%", es: "por lo general entre el 3% y el 6%" };
+for (const [file, langs] of [
+  ["src/lib/faq.ts", ["en", "es"]],
+  ["src/components/TripSummary.tsx", ["en", "es"]],
+  ["src/app/cancellation/page.tsx", ["en"]],
+  ["src/app/es/cancelacion/page.tsx", ["es"]],
+]) {
+  const text = readFileSync(join(root, file), "utf8").replace(/\s+/g, " ");
+  for (const l of langs) check(`${file} gives the fee (${l})`, text.includes(fee[l]), true);
+}
+const confirm = readFileSync(join(root, "apps/client/src/screens/book/Confirm.tsx"), "utf8");
+check("app Confirm mentions the card fee (en)", confirm.includes("minus the card fee"), true);
+check("app Confirm mentions the card fee (es)", confirm.includes("menos la comisión de la tarjeta"), true);
+
+if (failures.length) {
+  console.error(failures.join("\n"));
+  console.error(`\n${failures.length} failed, ${passed} passed`);
+  process.exit(1);
+}
+console.log(`${passed} traveller app and wording checks passed`);

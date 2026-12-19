@@ -206,8 +206,8 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: "cancel",
         q: { en: "Can I cancel and get my money back?", es: "¿Puedo cancelar y recuperar mi dinero?" },
         a: {
-          en: "Rides and 1-day tours: cancel up to 24 hours before pickup and we refund what you paid; if you paid by card, minus the card processing fee (usually 3% to 5%), which our payment provider keeps. Within 24 hours or a no-show, no refund. The full policy is on our cancellation page.",
-          es: "Traslados y tours de un día: cancele hasta 24 horas antes de la recogida y le reembolsamos lo que pagó; si pagó con tarjeta, menos la comisión de procesamiento de la tarjeta (por lo general del 3% al 5%), que retiene nuestro proveedor de pagos. Con menos de 24 horas o si no se presenta, no hay reembolso. La política completa está en nuestra página de cancelación.",
+          en: "Rides and 1-day tours: cancel up to 24 hours before pickup and we refund what you paid; if you paid by card, minus the card processing fee (usually about 3% to 6%), which our payment provider keeps. Within 24 hours or a no-show, no refund. The full policy is on our cancellation page.",
+          es: "Traslados y tours de un día: cancele hasta 24 horas antes de la recogida y le reembolsamos lo que pagó; si pagó con tarjeta, menos la comisión de procesamiento de la tarjeta (por lo general entre el 3% y el 6%), que retiene nuestro proveedor de pagos. Con menos de 24 horas o si no se presenta, no hay reembolso. La política completa está en nuestra página de cancelación.",
         },
       },
       {

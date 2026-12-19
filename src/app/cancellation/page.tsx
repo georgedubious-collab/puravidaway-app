@@ -34,7 +34,7 @@ export default function CancellationPage() {
         </div>
         <p className="mt-4">
           <strong>The card processing fee</strong> is what our payment provider charges to process your
-          card payment: usually between 3% and 5% of the amount, depending on your card. It is not
+          card payment: usually about 3% to 6% of the amount, depending on your card. It is not
           returned to us when we refund you, so it comes off your refund. We tell you the exact amount
           when we confirm your cancellation. It is never taken off when we or your driver cancel
           (section 4), and there is nothing to take off if you chose to pay your driver in cash.

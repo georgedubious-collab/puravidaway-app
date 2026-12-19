@@ -54,7 +54,7 @@ export default function CancelacionPage() {
         </div>
         <p className="mt-4">
           <strong>La comisión de procesamiento de la tarjeta</strong> es lo que cobra nuestro proveedor
-          de pagos por procesar su pago con tarjeta: por lo general entre el 3% y el 5% del monto, según
+          de pagos por procesar su pago con tarjeta: por lo general entre el 3% y el 6% del monto, según
           su tarjeta. A nosotros no nos la devuelven cuando le reembolsamos, por eso se descuenta de su
           reembolso. Le indicamos el monto exacto cuando confirmamos su cancelación. Nunca se descuenta
           cuando nosotros o su conductor cancelamos (sección 4), y no hay nada que descontar si usted
