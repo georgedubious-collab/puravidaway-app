@@ -478,7 +478,9 @@ and error states, `AdminActionForm`).
   "Revisar cambios y precio" shows what changes (old → new), the new drive time and the price with
   the new route, made exactly like the website's (`priceItem`: season, vehicle, stops, night premium,
   ferries; one Google place lookup per changed end and one Routes call, both cached 30 days, so the
-  save costs no more calls); then promo code (same code rule, split 50/50), payout (commission after
+  save costs no more calls); then promo code (same code rule, split 50/50; a fixed-amount code
+  never gives the ride more than the discount it already had, since it may have been shared over
+  several rides, 2026-12-19), payout (commission after
   pass-throughs and company costs) and cash fee. **The price never changes by itself**: "Mantener el
   precio" is the default; "Usar el precio nuevo" updates price, payout, our share, night premium,
   ferries, promo discount (and its `promo_redemptions` row) and cash fee. An accepted offer's amount
@@ -527,7 +529,8 @@ and error states, `AdminActionForm`).
     traveller (their language) and the assigned driver (their language, Spanish by default; no
     traveller details, no prices). Cancelling is no longer a status in the dispatch list. Card
     refunds are made by hand in Stripe's dashboard, then recorded here: "Mark refund as paid" (amount, date, card / SINPE / transfer
-    / cash).
+    / cash). The amount can't be more than what was received; an amount different from the refund
+    owed needs a reason, kept in the booking history (2026-12-19).
   - **Driver assigned by the team** (booking page or dispatch): a new request or a job open for
     drivers becomes **Confirmed** on save (the job leaves the board; the traveller's page says
     driver confirmed).
@@ -1573,7 +1576,7 @@ name; never together with a text); §4.6, migration 0040 ·
 `pricing_mode` (`fixed` | `bid`; always `fixed` for new bookings since 2026-11-11, `bid` only on
 earlier bookings made as a traveller's offer, §6.3) · `total_price` numeric · `night_premium` numeric(10,2) (the part
 of `total_price` that is the night-pickup premium, 0 by day; §6.6, migration 0041) · `driver_payout` / `platform_fee` numeric
-(migration 0017; null on retired multi-day bookings) · `company_costs` (entrances / lunch / activities the company pays, deducted before the driver's share; part of `platform_fee`; 0023) · `claimed_at` (set when the team accepted an offer from the job board) · `listed_payout` (the payout the job was listed at before an offer was accepted; when the team removes that driver and the job reopens, `driver_payout` goes back to it and `claimed_at` is cleared, migration 0068) · `posted_at` / `posting_closes_at`
+(migration 0017; null on retired multi-day bookings) · `company_costs` (entrances / lunch / activities the company pays, deducted before the driver's share; part of `platform_fee`; 0023) · `claimed_at` (set when the team accepted an offer from the job board) · `listed_payout` (the payout the job was listed at before an offer was accepted; when the team removes that driver and the job reopens, `driver_payout` goes back to it and `claimed_at` is cleared, migration 0068; a trip edit saved with the new price moves it to the new usual-split payout, 2026-12-19) · `posted_at` / `posting_closes_at`
 (the job board posting's 1-hour window; drivers see and offer only before `posting_closes_at`) and
 `auto_reposted_at` (the automatic repost 48 h before pickup, once); §6.3, migration 0054 · `currency` (`USD` | `CRC`) ·
 `amount_paid` numeric · `payment_mode` (`full_100` | `cash_driver`; `deposit_20` on old rows
