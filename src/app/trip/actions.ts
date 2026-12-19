@@ -7,6 +7,7 @@ import { localizeCatalog, placeNameFor } from "@/lib/catalogEs";
 import { getCatalog } from "@/lib/catalogSource";
 import { requireRole } from "@/lib/auth";
 import { cashAllowed, itemPaymentMode, parsePaymentMode } from "@/lib/cart";
+import { isTooSoon, tooSoonMessage } from "@/lib/bookingNotice";
 import { costaRicaTimestamp, formatScheduledAt, todayInCostaRica } from "@/lib/dates";
 import { ADMIN_EMAIL, SITE_URL, sendEmail, type Email } from "@/lib/email";
 import { adminBookingPath, sendTeamAlert } from "@/lib/teamAlerts";
@@ -148,6 +149,9 @@ async function saveTripRequest(input: TripRequestInput, team: TeamEntry | null):
     // price"; travellers book at the fixed price only since 2026-11-11).
     const retired = retiredItemError(items);
     if (retired) return { ok: false, error: retired };
+    // At least MIN_NOTICE_HOURS before every pickup, in Costa Rica time (Jorge, 2026-12-19).
+    // Travellers only: the team still enters short-notice rides by hand (/admin/bookings/new).
+    if (!team && items.some((item) => pickupTooSoon(item, Date.now()))) return { ok: false, error: tooSoonMessage(lang) };
 
     const db = createSupabaseAdminClient();
     if (!db) return { ok: false, error: "Online requests aren't switched on yet. Please send your trip on WhatsApp." };
@@ -626,6 +630,16 @@ async function priceTripItems(
     priced.push({ spec, date: item.date, ...p, ride, customStops });
   }
   return { ok: true, priced, repriced };
+}
+
+/**
+ * True when this item's pickup (its date + the ride's pickup time, or the tours' start time) is
+ * less than MIN_NOTICE_HOURS away. An item that can't be read is left to priceTripItems' errors.
+ */
+function pickupTooSoon(item: TripRequestInput["items"][number], nowMs: number): boolean {
+  const spec = parseSpec(item?.spec);
+  if (!spec || typeof item.date !== "string") return false;
+  return isTooSoon(item.date, itemTime(spec), nowMs);
 }
 
 /** What the promo rules need from a priced item. */

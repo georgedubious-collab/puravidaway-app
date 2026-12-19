@@ -1413,6 +1413,16 @@ Jorge: "24/7 arrivals. Trips that start from 10pm/4am should charge a 20% premiu
 - **Pickups at any hour.** The website offers every quarter hour of the day and the app every
   half hour (it was 04:00–22:00). The time is Costa Rica time and belongs to the day the traveller
   picked: a 01:00 pickup on the 15th is stored as the 15th at 01:00 UTC−6.
+- **At least 6 hours' notice online (Jorge, 2026-12-19).** A pickup booked on the website or in
+  the app must be at least 6 hours away in Costa Rica time (exactly 6 h is fine; a day tour counts
+  from its 7:00 start). The pickers hide days and times that are too soon (a choice that became too
+  soon moves to the first one still open) and say "Online bookings need 6 hours' notice. Sooner?
+  Message us on WhatsApp."; the server refuses anything sooner in `submitTripRequest()` (website and
+  `/api/v1/client/trip-request`) with "Online bookings need at least 6 hours' notice. For pickups
+  within 6 hours, message us on WhatsApp and we'll try to arrange it." (EN/ES). The team's own
+  "Nueva reserva" (`/admin/bookings/new`) is not limited. One rule in `src/lib/bookingNotice.ts`
+  (`MIN_NOTICE_HOURS`); the app keeps an exact copy in `apps/client/src/notice.ts`, which
+  `npm run test:notice` checks. The app's calendar still starts tomorrow, as before.
 - **Night window:** a ride whose pickup time is **from 22:00 up to, but not including, 04:00**
   (22:00, 23:30 and 03:45 are night; 04:00 and 21:45 are not) costs **20% more**.
 - **The three numbers live in the database**, next to the other pricing settings, and are edited

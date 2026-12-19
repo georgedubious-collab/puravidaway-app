@@ -96,6 +96,48 @@ test("the request cannot be sent without contact details", async ({ page }) => {
   await expect(form.getByRole("alert").filter({ hasText: "WhatsApp" })).toHaveCount(0);
 });
 
+/** A moment as its Costa Rica date (UTC−6 all year). */
+const crDay = (ms: number) => new Date(ms - 6 * 3_600_000).toISOString().slice(0, 10);
+
+test("pickups need 6 hours' notice: a ride for tonight moves to the first time still open", async ({ page }) => {
+  // The traveller's clock reads 8:00 PM in Costa Rica on the server's "today".
+  const today = crDay(Date.now());
+  const tomorrow = crDay(Date.parse(`${today}T12:00:00-06:00`) + 86_400_000);
+  await page.clock.setFixedTime(new Date(`${today}T20:00:00-06:00`));
+  await page.goto(`/?from=SJO&to=Arenal&date=${today}&time=01:00`);
+  // Nothing is left tonight, so the day moves to tomorrow and the earliest pickup is 2:00 AM.
+  const date = page.getByLabel("Date", { exact: true });
+  await expect(date).toHaveValue(tomorrow);
+  await expect(date).toHaveAttribute("min", tomorrow);
+  const times = page.getByLabel("Pickup time");
+  await expect(times.locator("option").first()).toHaveText(/^2:00 AM/);
+  await expect(times).toHaveValue("02:00");
+  await expect(page.getByText("Online bookings need 6 hours' notice. Sooner? Message us on WhatsApp.")).toBeVisible();
+});
+
+test("the server refuses a pickup less than 6 hours away, even if the page offered it", async ({ page }) => {
+  // The traveller's clock is 3 hours slow, so the page offers pickups only 3 hours away.
+  const now = Date.now();
+  await page.clock.setFixedTime(new Date(now - 3 * 3_600_000));
+  const quarter = 15 * 60_000;
+  const firstOpen = Math.ceil((now + 3 * 3_600_000) / quarter) * quarter;
+  const day = crDay(firstOpen);
+  const time = new Date(firstOpen - 6 * 3_600_000).toISOString().slice(11, 16);
+  await page.goto(`/?from=SJO&to=Arenal&date=${day}&time=${time}`);
+  // The slow page offers that pickup as the first one open.
+  await expect(page.getByLabel("Date", { exact: true })).toHaveAttribute("min", day);
+  await expect(page.getByLabel("Pickup time").locator("option").first()).toHaveAttribute("value", time);
+  await expect(page.getByLabel("Pickup time")).toHaveValue(time);
+  await page.getByRole("button", { name: "Add this ride to your trip" }).first().click();
+  await page.getByRole("button", { name: "Review & book" }).click();
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Send trip request" }) });
+  await form.getByLabel("Full name").fill("Test Traveller");
+  await form.getByRole("textbox", { name: "Email" }).fill("traveller@example.com");
+  await form.getByLabel(/Mobile number/).fill("+1 555 123 4567");
+  await form.getByRole("button", { name: "Send trip request" }).click();
+  await expect(form.getByRole("alert")).toContainText("Online bookings need at least 6 hours' notice");
+});
+
 test("the Spanish site shows the same ride at the same price", async ({ page }) => {
   await page.goto("/");
   const english = await rideTotal(page);
