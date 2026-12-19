@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 export default function TerminosPage() {
   return (
     <LegalPage
-      updated="2026-12-08"
+      updated="2026-12-19"
       lang="es"
       title="Términos del servicio"
       intro={
@@ -107,7 +107,7 @@ export default function TerminosPage() {
             los procesa nuestro proveedor de pagos; nosotros nunca vemos ni guardamos los datos completos
             de su tarjeta.
             {CARD_CHECKOUT &&
-              " Cuando paga en línea con tarjeta, el monto primero queda retenido (autorizado) en su tarjeta y se cobra cuando su conductor esté confirmado, a más tardar 6 días después de reservar. Si la reserva se cancela antes del cobro, la retención se libera."}
+              " Cuando paga en línea con tarjeta, el monto total se cobra a su tarjeta al reservar. Si cancela a tiempo para recibir un reembolso, el reembolso es lo que pagó menos la comisión de procesamiento de la tarjeta, según nuestra Política de cancelación y reembolsos; si nosotros o su conductor cancelamos, le devolvemos todo."}
           </li>
           <li>
             El tiempo de espera adicional, las paradas adicionales o los cambios de ruta que usted pida

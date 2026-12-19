@@ -206,7 +206,7 @@ export function BookReview() {
       <IconLine
         small
         icon="shield-checkmark-outline"
-        text={t("Free cancellation up to 24 hours before pickup. Our team confirms your driver and pickup time.", "Cancelación gratis hasta 24 horas antes de la recogida. Nuestro equipo confirma su conductor y la hora de recogida.")}
+        text={t("Cancel up to 24 hours before pickup for a refund (minus the card fee on card payments). Our team confirms your driver and pickup time.", "Reembolso si cancela hasta 24 horas antes de la recogida (menos la comisión de la tarjeta si pagó con tarjeta). Nuestro equipo confirma su conductor y la hora de recogida.")}
       />
     </Page>
   );

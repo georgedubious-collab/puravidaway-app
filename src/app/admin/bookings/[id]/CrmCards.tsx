@@ -64,6 +64,8 @@ export function CancelBookingForm({
   pickupAt,
   pickupText,
   amountReceived,
+  cardFee,
+  cardFeeKnown,
   hasDriver,
   testPaid,
   nowLocal,
@@ -76,6 +78,10 @@ export function CancelBookingForm({
   /** The pickup as the team reads it (Costa Rica time). */
   pickupText: string;
   amountReceived: number;
+  /** The card processing fee on what they paid (USD): off a refund the traveller asks for in time. */
+  cardFee: number;
+  /** False when a card payment's fee isn't saved yet: the team looks it up in Stripe. */
+  cardFeeKnown: boolean;
   hasDriver: boolean;
   testPaid: boolean;
   /** Now, Costa Rica time, for the datetime box ("2026-11-12T08:30"). */
@@ -93,8 +99,8 @@ export function CancelBookingForm({
 
   const askedIso = by === "traveller" ? (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(asked) ? new Date(`${asked}:00-06:00`).toISOString() : nowIso) : nowIso;
   const policy = useMemo(
-    () => refundByPolicy({ by, pickupAt, askedAt: askedIso, amountReceived, noShow: by === "traveller" && noShow }),
-    [by, pickupAt, askedIso, amountReceived, noShow],
+    () => refundByPolicy({ by, pickupAt, askedAt: askedIso, amountReceived, noShow: by === "traveller" && noShow, cardFee }),
+    [by, pickupAt, askedIso, amountReceived, noShow, cardFee],
   );
   const dueText = edited ?? policy.refund.toFixed(2);
   const due = parseMoney(dueText);
@@ -192,6 +198,22 @@ export function CancelBookingForm({
           {t("Según la política", "By the policy")}: <strong className="text-lg text-[#14231C]">{money(policy.refund)}</strong>
         </p>
         <p className="mt-1 text-[#33443C]">{ruleText(policy.rule, lang)}</p>
+        {policy.rule === "free_24h" && cardFee > 0 && (
+          <p className="mt-1 text-[#33443C]">
+            {t(
+              `Comisión de la tarjeta de este pago: ${money(cardFee)}. Stripe no la devuelve, por eso se descuenta del reembolso.`,
+              `Card processing fee on this payment: ${money(cardFee)}. Stripe doesn't give it back, so it comes off the refund.`,
+            )}
+          </p>
+        )}
+        {policy.rule === "free_24h" && !cardFeeKnown && (
+          <p className="mt-1 font-semibold text-[#B45309]">
+            {t(
+              "Ojo: no tenemos guardada la comisión de un pago con tarjeta. Búsquela en Stripe (en el pago, \"Comisión\"), réstela del reembolso y escriba el motivo.",
+              "Note: the fee of a card payment isn't saved here. Look it up in Stripe (on the payment, \"Fee\"), take it off the refund and write the reason.",
+            )}
+          </p>
+        )}
         {testPaid && (
           <p className="mt-1 font-semibold text-[#B45309]">
             {t("Ojo: lo recibido vino del pago de PRUEBA; no hay dinero real que devolver.", "Note: what was received came from the TEST checkout; there's no real money to return.")}

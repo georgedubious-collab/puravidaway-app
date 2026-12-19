@@ -1,8 +1,14 @@
 /**
- * When a card hold is charged or released (Jorge, 2026-11-22, PROJECT.md §6.4).
+ * Card payment rules (PROJECT.md §6.4).
  *
- * The traveller pays on the last booking step, but Stripe only HOLDS the money on the card. One
- * Stripe payment covers every online-paid booking of that checkout. Then:
+ * Since 2026-12-19 (Jorge) the card is CHARGED in full on the last booking step: no hold. One
+ * Stripe payment covers every online-paid booking of that checkout. `paymentFits` decides whether
+ * a finished payment still matches what the trip owes; one that doesn't (the trip was paid from
+ * another page meanwhile, the price went down, the booking was cancelled) is refunded in full at
+ * once and never saved.
+ *
+ * Card HOLDS (2026-11-22 to 2026-12-19) are no longer created. The rules for charging or
+ * releasing one stay here for any hold still open, and so that going back is a one-line change:
  *   - every booking still on it (not cancelled) has a driver → charge them;
  *   - 6 days after the hold at the latest → charge what is still on it, driver or not (a card
  *     hold lasts 7 days; after that the money would be gone);
@@ -115,4 +121,81 @@ export function onlineDueCents(b: {
   if (b.payment_mode === "cash_driver" || b.status === "cancelled" || b.status === "completed") return 0;
   const due = Math.round(Number(b.total_price) * 100) - Math.round(Number(b.amount_paid ?? 0) * 100) - Math.round(Number(b.amount_held ?? 0) * 100);
   return due > 0 ? due : 0;
+}
+
+/**
+ * Stripe's fee for one payment, shared between the bookings it paid for in proportion to their
+ * amounts. Whole cents that always add up to the fee (the leftover cents go to the first lines).
+ */
+export function splitFeeCents(feeCents: number, lineCents: number[]): number[] {
+  const fee = Number.isFinite(feeCents) ? Math.max(0, Math.round(feeCents)) : 0;
+  const total = lineCents.reduce((s, c) => s + Math.max(0, c), 0);
+  if (lineCents.length === 0) return [];
+  if (total === 0) return lineCents.map((_, i) => (i === 0 ? fee : 0));
+  const out = lineCents.map((c) => Math.floor((fee * Math.max(0, c)) / total));
+  let left = fee - out.reduce((s, c) => s + c, 0);
+  for (let i = 0; left > 0; i = (i + 1) % out.length) {
+    if (lineCents[i] > 0) {
+      out[i]++;
+      left--;
+    }
+  }
+  return out;
+}
+
+/**
+ * The card fee on one booking's payments, in cents: the saved fee of every charged card row.
+ * `known` is false when a charged Stripe row has no fee saved yet (the team looks it up in Stripe).
+ */
+export function cardFeeOf(rows: { status: string; provider_ref: string | null; raw_payload: unknown }[]): { cents: number; known: boolean } {
+  let cents = 0;
+  let known = true;
+  for (const r of rows) {
+    if (r.status !== "succeeded" || !/^pi_/.test(r.provider_ref ?? "")) continue;
+    const fee = (r.raw_payload as { fee_cents?: unknown } | null)?.fee_cents;
+    if (typeof fee === "number" && Number.isInteger(fee) && fee >= 0) cents += fee;
+    else known = false;
+  }
+  return { cents, known };
+}
+
+/** The booking fields `paymentFits` reads (the same as `onlineDueCents`, plus the trip). */
+export interface PayableBooking {
+  id: string;
+  trip_id: string | null;
+  status: string;
+  payment_mode: string | null;
+  total_price: number | string;
+  amount_paid?: number | string | null;
+  amount_held?: number | string | null;
+}
+
+/**
+ * Does a finished card payment still match the trip? `lines` = what the payment was for (from its
+ * Stripe metadata); `bookings` = those bookings as they are now, before this payment is saved.
+ *   - "fits": every line is for a booking of this trip and is at most what that booking still
+ *     owes online → save it.
+ *   - "covered": it doesn't fit and nothing is left to pay on those bookings (the trip was paid
+ *     another way meanwhile: a second payment page, or the team recorded the money) → give it back.
+ *   - "mismatch": it doesn't fit and something is still owed (the price changed, one booking was
+ *     cancelled) → give it back; the trip page offers to pay what is really due.
+ */
+export function paymentFits(
+  lines: { bookingId: string; cents: number }[],
+  bookings: PayableBooking[],
+  tripId: string,
+): "fits" | "covered" | "mismatch" {
+  const byId = new Map(bookings.map((b) => [b.id, b]));
+  const fits =
+    lines.length > 0 &&
+    lines.every((l) => {
+      const b = byId.get(l.bookingId);
+      return Boolean(b) && b!.trip_id === tripId && l.cents <= onlineDueCents(b!);
+    });
+  if (fits) return "fits";
+  const covered = lines.every((l) => {
+    const b = byId.get(l.bookingId);
+    return !b || onlineDueCents(b) === 0;
+  });
+  return covered ? "covered" : "mismatch";
 }

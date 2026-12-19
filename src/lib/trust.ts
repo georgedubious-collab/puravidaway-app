@@ -111,8 +111,8 @@ export const RIDE_PROMISES: RidePromise[] = [
     text: "Tell us how many and the children's ages when you book.",
   },
   {
-    title: "Free cancellation up to 24 h",
-    text: "Cancel up to 24 hours before pickup at no cost.",
+    title: "Cancel up to 24 h before for a refund",
+    text: "Cancel up to 24 hours before pickup and we refund what you paid, minus the card fee if you paid by card.",
     href: "/cancellation",
   },
 ];
@@ -138,8 +138,8 @@ export const RIDE_PROMISES_ES: RidePromise[] = [
     text: "Indíquenos cuántas necesita y las edades de los niños al reservar.",
   },
   {
-    title: "Cancelación gratis hasta 24 h antes",
-    text: "Cancele sin costo hasta 24 horas antes de la recogida.",
+    title: "Reembolso si cancela hasta 24 h antes",
+    text: "Cancele hasta 24 horas antes de la recogida y le reembolsamos lo que pagó, menos la comisión de la tarjeta si pagó con tarjeta.",
     href: "/es/cancelacion",
   },
 ];
@@ -175,7 +175,7 @@ export function guarantees(cashFeeBps: number, lang: "en" | "es" = "en"): Guaran
         text: "Sin tarifas dinámicas, sin recargo por combustible y sin extras al llegar a su hotel.",
       },
       {
-        title: "Cancelación gratis hasta 24 h antes de la recogida",
+        title: "Reembolso si cancela hasta 24 h antes de la recogida",
         text: "En traslados y tours de un día.",
         href: "/es/cancelacion",
       },
@@ -199,7 +199,7 @@ export function guarantees(cashFeeBps: number, lang: "en" | "es" = "en"): Guaran
       text: "No surge, no fuel surcharge, nothing extra at the hotel door.",
     },
     {
-      title: "Free cancellation up to 24 h before pickup",
+      title: "Cancel up to 24 h before pickup for a refund",
       text: "On rides and day tours.",
       href: "/cancellation",
     },
@@ -230,13 +230,13 @@ export function trustStrip(lang: "en" | "es" = "en"): string[] {
   return lang === "es"
     ? [
         "Precio fijo antes de pagar",
-        "Cancelación gratis hasta 24 h antes",
+        "Reembolso si cancela hasta 24 h antes",
         "Conductores entrevistados y con antecedentes verificados",
         "Una persona real en WhatsApp",
       ]
     : [
         "Fixed price before you pay",
-        "Free cancellation up to 24 h",
+        "Cancel up to 24 h before for a refund",
         "Drivers interviewed and background-checked",
         "Real person on WhatsApp",
       ];

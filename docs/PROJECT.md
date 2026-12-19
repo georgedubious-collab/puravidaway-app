@@ -56,7 +56,7 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
 | Styling | Tailwind CSS; lucide-react icons; Plus Jakarta Sans |
 | Hosting / CI | Vercel, deployed from GitHub. Every PR gets a preview URL; merging to `main` deploys production |
 | Database / Auth / Files | Supabase — PostgreSQL, Auth (roles: `client`, `driver`, `admin`), Storage, Realtime |
-| Payments | Stripe (card held at booking, charged once the driver is assigned; Stripe Checkout, server-side only). Replaced Green Pay (Jorge, 2026-11-20) |
+| Payments | Stripe (card charged in full at booking since 2026-12-19, before that held and charged once the driver was assigned; Stripe Checkout, server-side only). Replaced Green Pay (Jorge, 2026-11-20) |
 | Maps | Leaflet + OpenStreetMap (admin fleet map). Traveller app: `react-native-maps` (Apple Maps on iPhone; Google Maps on Android once a key is set, else the app's own drawn map) |
 | CRM | HubSpot (lead pipeline sync, Phase 4) |
 | Messaging | WhatsApp deep links now; WhatsApp Business API in Phase 4 |
@@ -369,8 +369,8 @@ Layout (decided 2026-10-14): a booking **app first**, not a marketing site. The 
 on the trip builder; the trip is a persistent sidebar on desktop and a bottom bar + drawer on
 phones.
 First screen and builder (2026-11-10, design review): a hero photo under a dark-green overlay with
-the H1 "Private transfers across Costa Rica", one line ("Fixed price per car. Free cancellation up
-to 24 h. Add sightseeing stops on the way.") and a compact form card: tabs Transfers / Day tours
+the H1 "Private transfers across Costa Rica", one line ("Fixed price per car. Cancel up to 24 h
+before for a refund. Add sightseeing stops on the way.") and a compact form card: tabs Transfers / Day tours
 (phones only; on wide screens the header menu does this), From, To, Date + Pickup
 time, Travellers and one amber "See prices" button that scrolls to the vehicles; the pre-filled
 SJO → Manuel Antonio route is labelled "Example route — change it to yours" (`src/components/BuilderHero.tsx`).
@@ -521,7 +521,7 @@ and error states, `AdminActionForm`).
   - **Cancel booking with refund calculator**: who cancels (traveller / us / the driver / weather,
     road or park closure), when (the traveller's message time, Costa Rica time, vs the pickup), the
     amount received → the refund the published policy gives and the rule that applied
-    (`src/lib/refundPolicy.ts`: 24 h or more → full; under 24 h or no-show → none; we or the driver
+    (`src/lib/refundPolicy.ts`: 24 h or more → what they paid minus the card fee of a card payment, §6.4; under 24 h or no-show → none; we or the driver
     cancel → full; weather → full proposed, the team can lower it). The team may change the refund
     owed, with a required reason. "Avisar al viajero y al conductor" (ticked by default) emails the
     traveller (their language) and the assigned driver (their language, Spanish by default; no
@@ -1329,15 +1329,29 @@ show as "client's offer" in admin and like any other booking on the trip page, i
 
 ### 6.4 Payments
 Decided by Jorge 2026-11-08 (replaces the 100% / 20% deposit rule):
-- `full_100` — **pay online in full, by card (Stripe; Jorge, 2026-11-22: "pay at booking", with a hold).**
+- `full_100` — **pay online in full, by card (Stripe), charged at booking (Jorge, 2026-12-19;
+  from 2026-11-22 until then the card was only held).**
   The last step says "Continue to secure payment" and opens Stripe's page (Stripe Checkout, **cards only**,
-  which includes Apple Pay / Google Pay; Jorge, 2026-11-22). The card is only **held** (authorised), not charged:
+  which includes Apple Pay / Google Pay; Jorge, 2026-11-22). The card is **charged in full at once**
+  and the booking shows as paid as soon as Stripe confirms it (return page or webhook):
+  - **Refund minus the card fee** (Jorge, 2026-12-19): Stripe keeps its fee (~2.9% + $0.30, plus
+    ~1.5% on foreign cards) when we refund. A traveller who cancels 24 h or more before pickup
+    gets back what they paid **minus that fee**; when we or the driver cancel, the refund is full
+    and we absorb the fee; weather and closures: the calculator proposes the full amount and the
+    team may lower it. The fee Stripe actually charged is saved on the payment rows
+    (`payments.raw_payload.fee_cents`, shared between the bookings of one payment) and the
+    cancel form shows it and takes it off. If the fee could not be read (for example the Stripe
+    key may not read balance transactions), the form says so and the team looks it up in Stripe.
+    Said to the traveller on `/cancellation`, in the Terms, the FAQ and right above the payment
+    button. **The site and the app no longer say "free cancellation"**: they say "Cancel up to
+    24 h before for a refund".
+  - Refunds are still made by hand in Stripe's dashboard, then recorded with "Mark refund as paid".
+  - **Cards held before 2026-12-19** keep the old rules until they are settled:
   - charged automatically once **every ride on that payment has a driver** (assigning in the admin
     or accepting an offer), or **6 days after booking at the latest** even without a driver (Stripe
     keeps a hold for 7 days); an hourly job (`/api/cron/card-holds`) checks the deadline;
   - a booking cancelled before the charge is left out of it; all cancelled = the hold is
-    **released**, nothing is charged and Stripe takes no fee. After the charge, a refund is made by
-    hand in Stripe (Stripe keeps its ~2.9% + $0.30 fee, plus ~1.5% on foreign cards).
+    **released**, nothing is charged and Stripe takes no fee.
   - Known limit: cancelling while the card is still held releases the whole held amount, even if
     the cancellation policy would keep some.
   - **Safety rules (2026-12-15):** a second payment for a trip already held or paid (a traveller
@@ -1348,7 +1362,7 @@ Decided by Jorge 2026-11-08 (replaces the 100% / 20% deposit rule):
     a card charged while the page was open is kept; a hold that expires before it is charged sends
     the team a "Problema con un pago con tarjeta" alert (§ team alerts).
   - **Messages wait for the card** (Jorge, 2026-11-22): the team's "new trip request" email + push
-    and the traveller's "we got your request" email go out once the card is held. Not held within
+    and the traveller's "we got your request" email go out once the card is paid. Not paid within
     30 minutes: the team gets one "Solicitud sin pagar" alert (follow up on WhatsApp) and the
     traveller their request email, which points to "Pay" on the trip page. Paying later still
     sends the team's normal alert. Kept in `trip_request_notices` (server only, migration 0062;
@@ -1821,7 +1835,8 @@ multi-day trips were retired (§1, §5.5) and are not on the roadmap.
 6. **Passenger-based pricing**: **day tours yes, per person with 1 / 2–3 / 4+ tiers (built,
    migration 0022)**. Expeditions: **closed — not applicable: multi-day trips removed 2026-11-11.**
 7. **Cancellation & refund policy:** decided (Jorge, 2026-11-08), published at `/cancellation`.
-   Rides (transfers) and 1-day tours: free cancellation up to 24 h before pickup, full refund;
+   Rides (transfers) and 1-day tours: cancel up to 24 h before pickup for a refund of what was paid,
+   minus the card processing fee on card payments (Jorge, 2026-12-19, §6.4; before that: full refund);
    within 24 h or no-show, no refund. (The multi-day section was removed from `/cancellation`
    with the multi-day trips on 2026-11-11; no multi-day booking existed in the database.)
    Date/time changes free if asked 24 h+ ahead, subject to

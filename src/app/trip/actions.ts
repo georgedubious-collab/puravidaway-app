@@ -447,7 +447,7 @@ async function saveTripRequest(input: TripRequestInput, team: TeamEntry | null):
       cashCents > 0
         ? `Pays cash to the driver: ${money(cashCents)} (cash fee ${money(feeTotalCents)})${onlineCents > 0 ? `; online in full: ${money(onlineCents)}` : ""}.`
         : STRIPE_ENABLED
-          ? `Pays online in full: ${money(onlineCents)} by card on Stripe (held, charged once every ride has a driver or on day 6).`
+          ? `Pays online in full: ${money(onlineCents)} by card on Stripe (charged at booking).`
           : `Pays online in full: ${money(onlineCents)} (send the payment link once confirmed).`,
       promo ? `Promo code ${promo.code}: ${money(promo.totalCents)} off (half from our share, half from the driver's payout).` : "",
       ...itemLines,

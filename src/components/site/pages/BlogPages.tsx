@@ -323,8 +323,8 @@ export async function ArticlePage({ article: a, lang }: { article: Article; lang
         title={t(lang, "Book your private transfer", "Reserve su traslado privado")}
         text={t(
           lang,
-          "Pick your date, travellers, vehicle and stops. You see the fixed price for the whole vehicle before you send your request, and nothing is charged when you send it.",
-          "Elija su fecha, viajeros, vehículo y paradas. Verá el precio fijo por el vehículo completo antes de enviar su solicitud, y no se cobra nada al enviarla.",
+          "Pick your date, travellers, vehicle and stops. You see the fixed price for the whole vehicle before you book.",
+          "Elija su fecha, viajeros, vehículo y paradas. Verá el precio fijo por el vehículo completo antes de reservar.",
         )}
         href={bookHref}
         button={t(lang, "See price & book", "Ver precio y reservar")}

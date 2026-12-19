@@ -12,7 +12,7 @@
 | Pricing model | Fixed price per car, shown "from $X per person"; stops priced on driver distance + wait time; entrance fees extra | Set by competing carriers; traveler can name a price; claims no hidden markup | Fixed per ride, premium vs ride-share; includes meet-and-greet and flight tracking | Fixed route × vehicle price table **and** bid mode with the fixed price as reference |
 | Revenue | Sets retail price and keeps **~30%** of the fare (driver gets ~70%); 5% to US/CA travel agents; local partner drivers are independent contractors | Commission from carriers: **13–25%** by monthly volume and rating, minus tenure and prepaid-credit discounts (effective floor ~8%). The 2022 "5%" claim is not current | Commission per transaction; shares it with referring hotels / Airbnb hosts (B2B2C) | Margin on own rides; **commission on accepted partner-driver bids** (% still to be set, §9 of PROJECT.md) |
 | Payment | Card online or **cash to driver after the trip** | Card in advance on offer acceptance | Card online | Online in full by card (Stripe: held at booking, charged once the driver is assigned), or **cash to the driver + 10% cash booking fee** on rides and day tours (decided 2026-11-08) |
-| Cancellation | **Free up to 24 h before pickup** | Varies by carrier; refunds reported slow | Not prominent | **Free up to 24 h before pickup** for rides and day tours (decided 2026-11-08), policy at `/cancellation` |
+| Cancellation | **Free up to 24 h before pickup** | Varies by carrier; refunds reported slow | Not prominent | **Refund up to 24 h before pickup, minus the card processing fee on card payments** (Jorge, 2026-12-19; was "free, full refund" since 2026-11-08). Weaker than Daytrip here: we no longer say "free cancellation". Policy at `/cancellation` |
 | Trust signals | 10,000+ drivers, 130+ countries; Tripadvisor 5.0 (5k+ reviews), Trustpilot 4.6; flight tracking; driver waits if delayed | Carrier ratings, vehicle photos, reviews; AI checks on photos and unresponsive drivers | Vetted English-speaking "Welcomers", meet-and-greet with name sign, flight tracking | **Owner-operated, no-handoff**: Jorge personally drives or vouches for every partner; ICT / INS / Dekra / Marchamo compliance visible per driver |
 | Scale | Global | 150–180 countries, ~1M passengers in 2025 | 374+ destinations; not in the US; **operates at SJO** (confirmed 2026-11-08) | One country, deep: Costa Rica-specific logistics (Sierpe boats, SINAC permits, 4x4 roads) |
 | Distribution | Direct + travel agents | Direct | Direct + **hotels and short-term-rental hosts** via referral links/widgets | Direct + WhatsApp; hotel/Airbnb host referral program is an open opportunity |
@@ -259,8 +259,8 @@ Status as of 2026-11-08 in brackets.
    cancellation window (ICT permit shown as a per-driver badge, never a blanket claim; see
    PROJECT.md §10). **[Done: `RIDE_PROMISES` in `src/lib/trust.ts` — flight tracking on airport
    pickups, the name sign at arrivals on airport pickups (the traveller chooses the text, 2026-11-11;
-   Welcome Pickups-style meet and greet), 60 min free waiting, child seats free on request, free
-   cancellation up to 24 h; luggage on each vehicle card.]** The driver's language is a per-ride request, **not** a
+   Welcome Pickups-style meet and greet), 60 min free waiting, child seats free on request, refund if
+   cancelled up to 24 h before; luggage on each vehicle card.]** The driver's language is a per-ride request, **not** a
    blanket promise: a cheaper Spanish-speaking Economy class is planned.
 3. Sightseeing stops show duration and whether entrance fees are included. **[Done: free /
    included / paid at the gate (`entrance`), edited in /admin/pricing. Since 2026-11-12 travellers
@@ -275,7 +275,7 @@ Status as of 2026-11-08 in brackets.
    on their payout on the job board, which travellers never see (PROJECT.md §6.3).
 5. Cancellation and refund policy visible before payment. **[Done: `/cancellation` page live,
    linked from the footer, under "Send trip request" and in the trip panel's guarantees; the
-   24 h free-cancellation window is in each ride's "Every ride includes" list.]**
+   24 h refundable-cancellation window (minus the card fee, stated above the payment button) is in each ride's "Every ride includes" list.]**
 6. Driver profile (photo, vehicle, rating, compliance badges) visible before the trip.
    **[Partly: photo, car photos and ICT badge on the trip page once confirmed; no ratings yet.
    Since 2026-11-11 an "Electric vehicle" badge shows when the assigned vehicle is electric, and

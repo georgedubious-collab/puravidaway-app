@@ -129,7 +129,7 @@ export async function TourDetailPage({ page, lang }: { page: TourPage; lang: Pub
               {t(lang, "See price for your date & book", "Ver precio para su fecha y reservar")} <ArrowRight className="w-4 h-4 shrink-0" aria-hidden />
             </Link>
             <p className="mt-2 text-sm text-slate-600">
-              {t(lang, "Opens the trip builder with this tour picked out. Nothing is charged when you send your request.", "Abre el planificador de viajes con este tour ya seleccionado. No se cobra nada al enviar su solicitud.")}
+              {t(lang, "Opens the trip builder with this tour picked out. You pay by card when you book, or your driver in cash on the day.", "Abre el planificador de viajes con este tour ya seleccionado. Usted paga con tarjeta al reservar, o al conductor en efectivo el día del servicio.")}
             </p>
           </>
         }
@@ -362,8 +362,8 @@ export async function TourDetailPage({ page, lang }: { page: TourPage; lang: Pub
           title={t(lang, "Book this tour", "Reserve este tour")}
           text={t(
             lang,
-            "Pick your date and number of travellers, and add the Smart En-Route Transfer if the day should end at your next hotel. You see the full price before you send your request, and nothing is charged when you send it.",
-            "Elija su fecha y el número de viajeros, y agregue el Smart En-Route Transfer si el día debe terminar en su siguiente hotel. Verá el precio total antes de enviar su solicitud, y no se cobra nada al enviarla.",
+            "Pick your date and number of travellers, and add the Smart En-Route Transfer if the day should end at your next hotel. You see the full price before you book.",
+            "Elija su fecha y el número de viajeros, y agregue el Smart En-Route Transfer si el día debe terminar en su siguiente hotel. Verá el precio total antes de reservar.",
           )}
           href={bookHref}
           button={t(lang, "See price & book", "Ver precio y reservar")}
@@ -566,7 +566,7 @@ export async function ToursIndexPage({ lang }: { lang: PublicLang }) {
         <ul className="grid max-w-4xl gap-3 text-slate-700">
           {[
             t(lang, "Pick the tour, the date and the number of travellers: the price per person and the total are shown at once.", "Elija el tour, la fecha y el número de viajeros: el precio por persona y el total aparecen de inmediato."),
-            t(lang, "Add rides to the same trip if you need to get there, and send your request. Nothing is charged when you send it.", "Agregue traslados al mismo viaje si los necesita para llegar, y envíe su solicitud. No se cobra nada al enviarla."),
+            t(lang, "Add rides to the same trip if you need to get there, and send your request. You pay by card when you book, or your driver in cash on the day.", "Agregue traslados al mismo viaje si los necesita para llegar, y envíe su solicitud. Usted paga con tarjeta al reservar, o al conductor en efectivo el día del servicio."),
             t(
               lang,
               `Pay online in full (we send a secure link once your trip is confirmed), or pay your driver in cash with a ${formatBpsPercent(catalog.cashFeeBps)} cash booking fee.`,
@@ -580,7 +580,7 @@ export async function ToursIndexPage({ lang }: { lang: PublicLang }) {
           <li className="flex gap-2">
             <Check className="w-5 h-5 mt-0.5 shrink-0 text-emerald-600" aria-hidden />
             <span>
-              {t(lang, "Free cancellation up to 24 hours before pickup.", "Cancelación gratuita hasta 24 horas antes de la recogida.")}{" "}
+              {t(lang, "Cancel up to 24 hours before pickup for a refund.", "Reembolso si cancela hasta 24 horas antes de la recogida.")}{" "}
               <Link href={localizedHref("/cancellation", lang)} className={TEXT_LINK}>
                 {t(lang, "Read the cancellation policy", "Leer la política de cancelación")}
               </Link>

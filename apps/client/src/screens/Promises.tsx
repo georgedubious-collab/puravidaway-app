@@ -13,7 +13,7 @@ export function RidePromises({ compact }: { compact?: boolean }) {
   const { t } = useT();
   const items: { icon: IconName; title: string; text: string }[] = [
     { icon: "pricetag-outline", title: t("Fixed price before you pay", "Precio fijo antes de pagar"), text: t("For the whole car, taxes included.", "Por todo el vehículo, impuestos incluidos.") },
-    { icon: "calendar-clear-outline", title: t("Free cancellation", "Cancelación gratis"), text: t("Up to 24 hours before pickup.", "Hasta 24 horas antes de la recogida.") },
+    { icon: "calendar-clear-outline", title: t("Refundable cancellation", "Cancelación con reembolso"), text: t("Cancel up to 24 hours before pickup for a refund (minus the card fee on card payments).", "Cancele hasta 24 horas antes de la recogida y le reembolsamos (menos la comisión de la tarjeta si pagó con tarjeta).") },
     { icon: "shield-checkmark-outline", title: t("Drivers with documents checked", "Conductores con documentos verificados"), text: t("ID, licence and insurance reviewed by our team.", "Identificación, licencia y seguro revisados por nuestro equipo.") },
     { icon: "logo-whatsapp", title: t("WhatsApp support", "Soporte por WhatsApp"), text: t("Our team answers before and during your trip.", "Nuestro equipo le responde antes y durante su viaje.") },
   ];

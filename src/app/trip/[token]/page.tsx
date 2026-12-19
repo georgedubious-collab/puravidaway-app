@@ -307,8 +307,8 @@ export default async function TripPage({ params, searchParams }: Props) {
             )}
             <p className="text-sm text-slate-700">
               {t(
-                `To pay online: ${usd(payDueCents / 100)}. Your card is held first and charged once your driver is confirmed.`,
-                `Por pagar en línea: ${usd(payDueCents / 100)}. Su tarjeta primero queda retenida y se cobra cuando su conductor esté confirmado.`,
+                `To pay online: ${usd(payDueCents / 100)}. Your card is charged when you pay. Cancel 24 hours or more before pickup and we refund it minus the card processing fee.`,
+                `Por pagar en línea: ${usd(payDueCents / 100)}. Su tarjeta se cobra al pagar. Si cancela 24 horas o más antes de la recogida, se lo reembolsamos menos la comisión de procesamiento de la tarjeta.`,
               )}
             </p>
             <button

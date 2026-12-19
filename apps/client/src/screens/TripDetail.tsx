@@ -335,7 +335,7 @@ export function TripDetail() {
                   : held
                     ? t("Charged once your driver is confirmed (6 days after booking at the latest).", "Se cobra cuando su conductor esté confirmado (a más tardar 6 días después de reservar).")
                     : b.payByCard
-                      ? t("Pay by card to secure your trip. The amount is held first and charged once your driver is confirmed.", "Pague con tarjeta para asegurar su viaje. El monto primero queda retenido y se cobra cuando su conductor esté confirmado.")
+                      ? t("Pay by card to secure your trip. Your card is charged when you pay.", "Pague con tarjeta para asegurar su viaje. Su tarjeta se cobra al pagar.")
                       : b.dueUsd > 0
                         ? t("We send you a secure payment link once your trip is confirmed.", "Le enviamos un enlace de pago seguro cuando su viaje esté confirmado.")
                     : t("Thank you, this trip is paid.", "Gracias, este viaje está pagado.")

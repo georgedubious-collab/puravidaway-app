@@ -7,7 +7,7 @@ import { bilingualAlternates } from "@/lib/publicLang";
 export const metadata: Metadata = {
   title: "Cancellation & Refund Policy | Costa Rica Private Transfers",
   description:
-    "Free cancellation up to 24 hours before pickup for Costa Rica private transfers and 1-day tours, and clear rules for changes, weather and refunds.",
+    "Cancel up to 24 hours before pickup for a refund on Costa Rica private transfers and 1-day tours, and clear rules for changes, card fees, weather and refunds.",
   alternates: bilingualAlternates("/cancellation", "en"),
 };
 
@@ -29,9 +29,16 @@ export default function CancellationPage() {
     >
       <LegalSection id="rides-tours" title="1. Rides (transfers) and 1-day tours">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Rule tone="good" when="24 hours or more before pickup" what="Free cancellation, full refund." />
+          <Rule tone="good" when="24 hours or more before pickup" what="Refund of what you paid. If you paid by card, minus the card processing fee." />
           <Rule tone="bad" when="Less than 24 hours before pickup, or no-show" what="No refund." />
         </div>
+        <p className="mt-4">
+          <strong>The card processing fee</strong> is what our payment provider charges to process your
+          card payment: usually between 3% and 5% of the amount, depending on your card. It is not
+          returned to us when we refund you, so it comes off your refund. We tell you the exact amount
+          when we confirm your cancellation. It is never taken off when we or your driver cancel
+          (section 4), and there is nothing to take off if you chose to pay your driver in cash.
+        </p>
         <p className="mt-4">
           Sightseeing stops and the Smart En-Route Transfer follow the ride or tour they belong to.
         </p>

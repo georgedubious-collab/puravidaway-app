@@ -313,8 +313,8 @@ export async function DestinationGuidePage({ guide, lang }: { guide: Destination
         title={t(lang, `Book your ride to ${name}`, `Reserve su traslado a ${name}`)}
         text={t(
           lang,
-          "Pick your date, travellers, vehicle and stops. You see the fixed price for the whole vehicle before you send your request, and nothing is charged when you send it.",
-          "Elija su fecha, viajeros, vehículo y paradas. Verá el precio fijo por el vehículo completo antes de enviar su solicitud, y no se cobra nada al enviarla.",
+          "Pick your date, travellers, vehicle and stops. You see the fixed price for the whole vehicle before you book.",
+          "Elija su fecha, viajeros, vehículo y paradas. Verá el precio fijo por el vehículo completo antes de reservar.",
         )}
         href={bookHref}
         button={t(lang, "See price & book", "Ver precio y reservar")}
@@ -504,8 +504,8 @@ export async function AirportGuidePage({ guide, lang }: { guide: AirportGuide; l
         title={t(lang, `Book your ride from ${name}`, `Reserve su traslado desde el ${name.replace(/^Aeropuerto/, "aeropuerto")}`)}
         text={t(
           lang,
-          "Enter your flight's landing time, your destination and your travellers. You see the fixed price for the whole vehicle before you send your request, and nothing is charged when you send it.",
-          "Indique la hora de aterrizaje de su vuelo, su destino y sus viajeros. Verá el precio fijo por el vehículo completo antes de enviar su solicitud, y no se cobra nada al enviarla.",
+          "Enter your flight's landing time, your destination and your travellers. You see the fixed price for the whole vehicle before you book.",
+          "Indique la hora de aterrizaje de su vuelo, su destino y sus viajeros. Verá el precio fijo por el vehículo completo antes de reservar.",
         )}
         href={bookHref}
         button={t(lang, "See price & book", "Ver precio y reservar")}

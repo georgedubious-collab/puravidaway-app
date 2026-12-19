@@ -1,5 +1,6 @@
 "use server";
 
+import { cardFeeOf } from "@/lib/cardHold";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { requireRole } from "@/lib/auth";
@@ -67,7 +68,16 @@ export async function cancelWithRefund(_prev: FormState, fd: FormData): Promise<
     if (!b) throw new InputError(t("No se encontró la reserva.", "Booking not found."));
     if (b.status === "cancelled") throw new InputError(t("Esta reserva ya está cancelada.", "This booking is already cancelled."));
     const received = Number(b.amount_paid ?? 0);
-    const policy = refundByPolicy({ by, pickupAt: b.scheduled_at, askedAt, amountReceived: received, noShow: fd.get("no_show") === "on" });
+    // The card fee saved on their payments (the same number the form showed).
+    const { data: paidRows } = await db.from("payments").select("status, provider_ref, raw_payload").eq("booking_id", id).eq("status", "succeeded");
+    const policy = refundByPolicy({
+      by,
+      pickupAt: b.scheduled_at,
+      askedAt,
+      amountReceived: received,
+      noShow: fd.get("no_show") === "on",
+      cardFee: cardFeeOf(paidRows ?? []).cents / 100,
+    });
     const due = parseMoney(String(fd.get("refund_due") ?? ""));
     const reason = String(fd.get("reason") ?? "").trim().slice(0, 500);
     const problem = refundProblem(due, policy.refund, received, reason, lang);
@@ -87,8 +97,8 @@ export async function cancelWithRefund(_prev: FormState, fd: FormData): Promise<
       if (/already cancelled/.test(error.message)) throw new InputError(t("Esta reserva ya está cancelada.", "This booking is already cancelled."));
       throw new Error(error.message);
     }
-    // A card still held for this booking: left out of the charge, or released if nothing else is
-    // on it (src/lib/cardHold.ts). Nothing was charged, so there is nothing to refund.
+    // A card still HELD for this booking (held before 2026-12-19): left out of the charge, or
+    // released if nothing else is on it (src/lib/cardHold.ts).
     after(() => settleTripHolds());
     if (fd.get("notify") === "on") {
       const driverId = (b.assigned_driver_id as string | null) ?? null;
