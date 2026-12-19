@@ -74,7 +74,3 @@ export function driverWhatsAppHref(phone: string | null | undefined): string | n
   return d.length >= 7 && d.length <= 15 ? `https://wa.me/${d}` : null;
 }
 
-/** An OpenStreetMap embed around one position (the same map the live page already used). */
-export function osmEmbedSrc(lat: number, lng: number, delta = 0.02): string {
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${lng - delta},${lat - delta},${lng + delta},${lat + delta}&layer=mapnik&marker=${lat},${lng}`;
-}
