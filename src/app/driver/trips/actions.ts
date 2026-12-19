@@ -34,7 +34,7 @@ export async function setTripStatus(_prev: FormState, fd: FormData): Promise<For
     const supabase = (await createSupabaseServerClient())!;
     const { data: ref, error } = await supabase.rpc("driver_set_trip_status", { p_booking: id, p_status: step });
     if (error) {
-      if (/^(Your driver account|This trip|You can start|Start the trip)/.test(error.message))
+      if (/^(Your driver account|This trip|You can start|You can end|Start the trip)/.test(error.message))
         throw new InputError(driverDbMessage(error.message, lang));
       throw new Error(error.message);
     }

@@ -283,7 +283,17 @@ export async function removeVehicle(_prev: FormState, fd: FormData): Promise<For
     if (fd.get("confirm") !== "on") throw new InputError(t("Marque la casilla para confirmar.", "Tick the box to confirm."));
     const supabase = await db(t);
     const del = await supabase.from("driver_vehicles").delete().eq("id", id).select("id");
-    if (del.error) throw del.error;
+    if (del.error) {
+      // Refused while the vehicle is on an active trip or open offer (migration 0070).
+      if (del.error.message.startsWith("This vehicle is on an active trip"))
+        throw new InputError(
+          t(
+            "Este vehículo tiene viajes u ofertas activas. Pida a nuestro equipo que los mueva antes de eliminarlo.",
+            "This vehicle is on an active trip or offer. Ask our team to move it before removing the vehicle.",
+          ),
+        );
+      throw del.error;
+    }
     revalidatePath("/driver");
   }, t("No se pudo eliminar el vehículo. Intente de nuevo.", "Couldn't remove the vehicle. Please try again."));
 }

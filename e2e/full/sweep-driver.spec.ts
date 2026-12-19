@@ -752,6 +752,9 @@ test("D2.22 document storage: drivers and applicants upload into their own folde
   expect(other.error).not.toBeNull();
   const traveller = await C.as.storage.from(BUCKET).upload(`${C.id}/sweep-${RUN}.pdf`, PDF, { contentType: "application/pdf" });
   expect(traveller.error).not.toBeNull();
+  // Migration 0070: an uploaded file can't be overwritten (that would skip the team's re-check).
+  const replaced = await A.as.storage.from(BUCKET).upload(`${A.id}/sweep-${RUN}.pdf`, PDF, { contentType: "application/pdf", upsert: true });
+  expect(replaced.error).not.toBeNull();
 });
 
 /* ======================================================================================
@@ -1154,7 +1157,16 @@ test.describe("D4.9 the driver runs one trip, step by step, in order", () => {
     said(await step(request, A, trip.id, "en_route"), "This trip can't be started (it is in progress).");
   });
 
-  test("e. 'trip ended' completes it", async ({ request }) => {
+  test("e. 'trip ended' waits for the pickup time and 10 minutes after the pickup, then completes it", async ({ request }) => {
+    // Migration 0070: not earlier than 30 minutes before the pickup time…
+    said(await step(request, A, trip.id, "completed"), "You can end the trip from 30 minutes before the pickup time.");
+    said(await step(request, A, trip.id, "completed", ES), "Puede terminar el viaje desde 30 minutos antes de la hora de recogida.");
+    // …and not within 10 minutes of "client picked up".
+    await db.from("bookings").update({ scheduled_at: at(-20 * 60_000) }).eq("id", trip.id);
+    said(await step(request, A, trip.id, "completed"), "You can end the trip from 10 minutes after the client was picked up.");
+    said(await step(request, A, trip.id, "completed", ES), "Puede terminar el viaje 10 minutos después de recoger al cliente.");
+    expect((await one("bookings", trip.id, "status")).status).toBe("in_progress");
+    await db.from("bookings").update({ started_at: at(-15 * 60_000) }).eq("id", trip.id);
     accepted(await step(request, A, trip.id, "completed"));
     const b = await one("bookings", trip.id, "status, completed_at, total_price, driver_payout");
     expect(b.status).toBe("completed");
