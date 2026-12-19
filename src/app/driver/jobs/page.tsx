@@ -218,7 +218,7 @@ async function Jobs() {
                         className={`${field} w-full`}
                       />
                       <span className="mt-1 block text-[11px] font-normal text-slate-500">
-                        {tt("Entre", "Between")} {usd(Math.round(payout * 0.7))} {tt("y", "and")} {usd(Math.round(payout * 1.3))}
+                        {tt("Entre", "Between")} {usd(Math.round(payout * 0.7))} {tt("y", "and")} {usd(Math.round(payout * 1.2))}
                       </span>
                     </label>
                     {fit.length === 1 ? (

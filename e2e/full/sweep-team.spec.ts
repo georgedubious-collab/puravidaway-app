@@ -482,10 +482,16 @@ test.describe("T2 booking lifecycle", () => {
     expect((await bidsOf(acceptedBookingId)).filter((x) => x.status === "accepted")).toHaveLength(1);
   });
 
-  test("T2.4 an offer higher than the traveller's price is refused and nothing changes", async ({ browser }) => {
+  test("T2.4 an offer above the traveller's price can't be sent, and one that exists anyway can't be accepted", async ({ browser }) => {
     const { ana } = await cast();
     const b = await seedBooking({ status: "pending_bids", total_price: 100, driver_payout: 90, platform_fee: 10 }, { guest: "toohigh" });
-    await offer(ana, b.id, 115); // within the job board's ±30 % of the payout, above the $100 price
+    // The job board refuses it: offers top out at 120% of the payout and never above the price (migration 0069).
+    const sent = await ana.as.rpc("offer_job", { p_booking: b.id, p_vehicle: ana.vehicleId, p_amount: 115, p_note: null });
+    expect(sent.error?.message ?? "").toBe("Offers must be between $63 and $100.");
+    expect(await bidsOf(b.id)).toHaveLength(0);
+    // The backstop when accepting: an offer above the price that is in the table anyway (written by the server here).
+    const seeded = await db.from("bids").insert({ booking_id: b.id, driver_id: ana.id, vehicle_id: ana.vehicleId, bid_amount: 115, status: "submitted" });
+    expect(seeded.error).toBeNull();
     const page = await team(browser, `/admin/bookings/${b.id}`);
     const row = page.locator("#offers li").filter({ hasText: ana.name });
     await actIn(row, /^(Aceptar oferta|Accept)$/, /Sí, aceptar esta oferta|Yes, accept this offer/);
