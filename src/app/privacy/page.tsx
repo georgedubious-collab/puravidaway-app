@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <LegalPage
-      updated="2026-12-08"
+      updated="2026-12-18"
       title="Privacy Policy"
       intro={
         <p>
@@ -181,8 +181,9 @@ export default function PrivacyPage() {
           <li>
             <strong>Service providers that process data for us:</strong> Supabase (database, sign-in and
             file storage, hosted in the United States), Vercel (website hosting and server logs, United
-            States and global network), Resend (sending our emails, United States), Google Maps (place search and road distances,
-            United States) and, when online
+            States and global network), Resend (sending our emails, United States), Google Maps (place search, road distances and the map on your trip
+            page, which your browser loads from Google, so Google receives your network address and
+            browser details; United States) and, when online
             payment launches, our payment provider. They may use the data only to provide their service
             to us.
           </li>

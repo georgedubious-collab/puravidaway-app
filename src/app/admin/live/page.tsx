@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LiveMap } from "@/components/LiveMap";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { StatusChip } from "@/components/admin/chips";
 import { Card, EmptyState, Icon, Notice, PageHeader, link } from "@/components/admin/ui";
@@ -11,7 +12,8 @@ import { getTeamLang } from "@/lib/teamLangServer";
 import { getCatalog } from "@/lib/catalogSource";
 import { bookedItemName } from "@/lib/catalog";
 import { formatTime12h, scheduledParts } from "@/lib/dates";
-import { agoText, driverWhatsAppHref, isLiveTrip, isStaleLocation, liveFocusId, osmEmbedSrc } from "@/lib/liveTrips";
+import { coordsOf } from "@/lib/liveMap";
+import { agoText, driverWhatsAppHref, isLiveTrip, isStaleLocation, liveFocusId } from "@/lib/liveTrips";
 
 interface Row {
   id: string;
@@ -26,6 +28,8 @@ interface Row {
   late_alert_at?: string | null;
   pickup_place?: string | null;
   catalog_item_id?: string | null;
+  origin_coords?: unknown;
+  destination_coords?: unknown;
 }
 interface Loc {
   driver_id: string;
@@ -33,6 +37,7 @@ interface Loc {
   lng: number;
   accuracy_m: number | null;
   speed_mps: number | null;
+  heading?: number | null;
   booking_id: string | null;
   recorded_at: string;
   eta_at?: string | null;
@@ -95,11 +100,17 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
         <h1 className="sr-only">{t("Viajes en vivo", "Live trips")}</h1>
         <div className="relative h-[48dvh] min-h-[240px] bg-[#E3E8E5]">
           {fLoc ? (
-            <iframe
-              key={`${fLoc.lat},${fLoc.lng}`}
+            <LiveMap
+              key={focused!.id}
+              driver={{ lat: fLoc.lat, lng: fLoc.lng, heading: fLoc.heading }}
+              pickup={coordsOf(focused!.origin_coords)}
+              dropoff={coordsOf(focused!.destination_coords)}
+              status={focused!.status}
+              lang={lang}
               title={`${t("Mapa", "Map")}: ${fWho?.full_name ?? t("conductor", "driver")}`}
               className="absolute inset-0 h-full w-full border-0"
-              src={osmEmbedSrc(fLoc.lat, fLoc.lng, 0.03)}
+              osmDelta={0.03}
+              trafficToggle
             />
           ) : (
             <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm font-semibold text-[#5F6F67]">
@@ -291,11 +302,16 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
                         )
                       : ""}
                   </p>
-                  <iframe
+                  <LiveMap
+                    driver={{ lat: loc.lat, lng: loc.lng, heading: loc.heading }}
+                    pickup={coordsOf(b.origin_coords)}
+                    dropoff={coordsOf(b.destination_coords)}
+                    status={b.status}
+                    lang={lang}
                     title={`${t("Mapa", "Map")}: ${who?.full_name ?? t("conductor", "driver")}`}
-                    className="mt-2 h-56 w-full rounded-lg border border-[#E3E8E5]"
-                    loading="lazy"
-                    src={`https://www.openstreetmap.org/export/embed.html?bbox=${loc.lng - d},${loc.lat - d},${loc.lng + d},${loc.lat + d}&layer=mapnik&marker=${loc.lat},${loc.lng}`}
+                    className="relative mt-2 h-72 w-full rounded-lg border border-[#E3E8E5]"
+                    osmDelta={d}
+                    trafficToggle
                   />
                   <a
                     href={`https://www.google.com/maps/search/?api=1&query=${loc.lat},${loc.lng}`}
