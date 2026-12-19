@@ -28,8 +28,8 @@ function guideNote(slug: string, index: number): L {
 const CANCEL = q(
   "Can I cancel?",
   "¿Puedo cancelar?",
-  "Yes: free cancellation and a full refund up to 24 hours before pickup; within 24 hours or a no-show, no refund. If weather, a road closure or a park closure stops the tour, we offer you another date or a refund of the tour.",
-  "Sí: cancelación gratuita y reembolso completo hasta 24 horas antes de la recogida; con menos de 24 horas o si no se presenta, no hay reembolso. Si el clima, el cierre de una carretera o de un parque impide el tour, le ofrecemos otra fecha o el reembolso del tour.",
+  "Yes: cancel up to 24 hours before pickup and we refund what you paid (minus the card processing fee if you paid by card); within 24 hours or a no-show, no refund. If weather, a road closure or a park closure stops the tour, we offer you another date or a refund of the tour.",
+  "Sí: cancele hasta 24 horas antes de la recogida y le reembolsamos lo que pagó (menos la comisión de procesamiento de la tarjeta si pagó con tarjeta); con menos de 24 horas o si no se presenta, no hay reembolso. Si el clima, el cierre de una carretera o de un parque impide el tour, le ofrecemos otra fecha o el reembolso del tour.",
 );
 
 /** The Smart En-Route Transfer, as the booking app and /faq describe it. */

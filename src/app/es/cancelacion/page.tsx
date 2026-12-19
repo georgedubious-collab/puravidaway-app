@@ -7,7 +7,7 @@ import { bilingualAlternates } from "@/lib/publicLang";
 export const metadata: Metadata = {
   title: "Política de cancelación y reembolsos | Costa Rica Private Transfers",
   description:
-    "Cancelación gratis hasta 24 horas antes de la recogida en traslados privados y tours de un día en Costa Rica, y reglas claras para cambios, clima y reembolsos.",
+    "Reembolso si cancela hasta 24 horas antes de la recogida en traslados privados y tours de un día en Costa Rica, y reglas claras para cambios, comisiones de tarjeta, clima y reembolsos.",
   alternates: bilingualAlternates("/cancellation", "es"),
 };
 
@@ -44,7 +44,7 @@ export default function CancelacionPage() {
           <Rule
             tone="good"
             when="24 horas o más antes de la recogida"
-            what="Cancelación gratis, reembolso completo."
+            what="Reembolso de lo que pagó. Si pagó con tarjeta, menos la comisión de procesamiento de la tarjeta."
           />
           <Rule
             tone="bad"
@@ -52,6 +52,14 @@ export default function CancelacionPage() {
             what="Sin reembolso."
           />
         </div>
+        <p className="mt-4">
+          <strong>La comisión de procesamiento de la tarjeta</strong> es lo que cobra nuestro proveedor
+          de pagos por procesar su pago con tarjeta: por lo general entre el 3% y el 5% del monto, según
+          su tarjeta. A nosotros no nos la devuelven cuando le reembolsamos, por eso se descuenta de su
+          reembolso. Le indicamos el monto exacto cuando confirmamos su cancelación. Nunca se descuenta
+          cuando nosotros o su conductor cancelamos (sección 4), y no hay nada que descontar si usted
+          eligió pagar al conductor en efectivo.
+        </p>
         <p className="mt-4">
           Las paradas turísticas y el Smart En-Route Transfer siguen las reglas del traslado o del tour
           al que pertenecen.

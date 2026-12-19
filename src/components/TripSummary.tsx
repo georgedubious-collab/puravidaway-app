@@ -252,8 +252,8 @@ export function TripSummary({ trip }: { trip: TripState }) {
                 t("Pay online in full", "Pagar en línea el total"),
                 CARD_CHECKOUT
                   ? t(
-                      "By card on the next step. It is held first and charged once your driver is confirmed (6 days after booking at the latest).",
-                      "Con tarjeta en el siguiente paso. Primero queda retenida y se cobra cuando su conductor esté confirmado (a más tardar 6 días después de reservar).",
+                      "By card on the next step. Your card is charged when you book.",
+                      "Con tarjeta en el siguiente paso. Su tarjeta se cobra al reservar.",
                     )
                   : t(
                       "We send you a secure payment link once your trip is confirmed.",
@@ -456,8 +456,8 @@ export function TripSummary({ trip }: { trip: TripState }) {
         <p className="text-xs text-slate-500 text-center">
           {CARD_CHECKOUT && totals.onlineCents > 0
             ? t(
-                "Next you enter your card on Stripe's secure page. The amount is held first and charged once your driver is confirmed, or 6 days after booking at the latest. If we can't serve your trip, we release the hold or refund you in full.",
-                "Luego ingresa su tarjeta en la página segura de Stripe. El monto primero queda retenido y se cobra cuando su conductor esté confirmado, o a más tardar 6 días después de reservar. Si no podemos atender su viaje, liberamos la retención o le devolvemos todo.",
+                "Next you pay by card on Stripe's secure page; your card is charged now. Cancel 24 hours or more before pickup and we refund what you paid minus the card processing fee (usually 3% to 5%). If we can't serve your trip, we refund you in full.",
+                "Luego paga con tarjeta en la página segura de Stripe; su tarjeta se cobra ahora. Si cancela 24 horas o más antes de la recogida, le reembolsamos lo que pagó menos la comisión de procesamiento de la tarjeta (por lo general del 3% al 5%). Si no podemos atender su viaje, le devolvemos todo.",
               )
             : t(
                 "Nothing is charged now. Our team confirms availability and your pickup times by email and in your trip chat",

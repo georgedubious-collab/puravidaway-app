@@ -148,8 +148,8 @@ export function Checkout() {
               <IconLine
                 icon="lock-closed-outline"
                 text={t(
-                  "On Stripe's secure page. The amount is held first and charged once your driver is confirmed (6 days after booking at the latest).",
-                  "En la página segura de Stripe. El monto primero queda retenido y se cobra cuando su conductor esté confirmado (a más tardar 6 días después de reservar).",
+                  "On Stripe's secure page. Your card is charged when you pay. Cancel 24 hours or more before pickup and we refund it minus the card processing fee.",
+                  "En la página segura de Stripe. Su tarjeta se cobra al pagar. Si cancela 24 horas o más antes de la recogida, se lo reembolsamos menos la comisión de procesamiento de la tarjeta.",
                 )}
               />
               <Btn label={t("Pay " + usd(totalCents / 100) + " by card", "Pagar " + usd(totalCents / 100) + " con tarjeta")} icon="card-outline" onPress={() => void payCard()} busy={busy} />

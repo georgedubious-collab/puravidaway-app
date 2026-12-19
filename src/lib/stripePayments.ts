@@ -1,6 +1,6 @@
 import "server-only";
 import Stripe from "stripe";
-import { decideHold, holdMetadata, onlineDueCents, parseHoldMetadata, type HeldLine } from "./cardHold";
+import { decideHold, holdMetadata, onlineDueCents, parseHoldMetadata, paymentFits, splitFeeCents, type HeldLine, type PayableBooking } from "./cardHold";
 import { ADMIN_EMAIL, SITE_URL } from "./email";
 import { sendHeldNotices } from "./requestNotices";
 import { createSupabaseAdminClient } from "./supabase/admin";
@@ -12,13 +12,14 @@ import { alertText } from "./teamAlertRules";
  * (STRIPE_SECRET_KEY) never reaches a browser or the apps, and card numbers never touch our
  * servers or database — the traveller types them on Stripe's own page (Stripe Checkout).
  *
- * The flow:
- *   1. startTripCheckout: a Stripe page for everything still to pay online on the trip. The card
- *      is only HELD (capture_method = manual).
+ * The flow (Jorge, 2026-12-19: the card is CHARGED in full at booking, no longer held first):
+ *   1. startTripCheckout: a Stripe page for everything still to pay online on the trip.
  *   2. recordCheckout: back on the trip page (and from Stripe's webhook), one payment row per
- *      booking, status 'authorized', and bookings.amount_held goes up.
- *   3. settleTripHolds: charge or release by the rules in src/lib/cardHold.ts — after the team
- *      assigns or cancels, and every hour from the GitHub Action (day-6 deadline).
+ *      booking, status 'succeeded', and bookings.amount_paid goes up. Stripe's fee for the payment
+ *      is saved on the rows (saveCardFees): a traveller who cancels in time gets the refund minus
+ *      that fee (src/lib/refundPolicy.ts), because Stripe keeps it when we refund.
+ *   3. settleTripHolds: only for cards HELD before 2026-12-19 (and still open): charge or release
+ *      by the rules in src/lib/cardHold.ts — after the team assigns or cancels, and every hour.
  * Stripe TEST mode payments are stored with provider 'test' (no real money, "PRUEBA" chip).
  */
 
@@ -66,7 +67,7 @@ export async function startTripCheckout(tripToken: string, origin: string): Prom
       mode: "payment",
       // Cards only (Jorge, 2026-11-22): Apple Pay and Google Pay come with "card". Bank transfers,
       // Klarna, Cash App, Amazon Pay etc. stay off even if switched on in Stripe's dashboard: they
-      // don't all support a card hold, are US-only, or cost more.
+      // are US-only, settle days later, or cost more.
       allowed_payment_method_types: ["card"],
       locale: es ? "es" : "en",
       customer_email: trip.guest_email ?? undefined,
@@ -82,13 +83,13 @@ export async function startTripCheckout(tripToken: string, origin: string): Prom
           },
         };
       }),
+      // Charged at once (no capture_method: Stripe's default), since 2026-12-19.
       payment_intent_data: {
-        capture_method: "manual",
         description: `Costa Rica Private Transfers · ${refs}`.slice(0, 500),
         metadata: meta,
       },
       metadata: meta,
-      // Short-lived page: an old tab can't hold the card a second time after a newer payment.
+      // Short-lived page: an old tab can't pay a second time long after a newer payment.
       expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
       success_url: `${origin}/trip/${tripToken}?paid={CHECKOUT_SESSION_ID}`,
       cancel_url: `${origin}/trip/${tripToken}?pay=cancelled`,
@@ -127,36 +128,40 @@ export async function recordCheckout(sessionId: string, tripId?: string): Promis
   const lines = parseHoldMetadata(session.metadata);
   const held = pi.status === "requires_capture";
 
-  // A second payment page for the same trip (2026-12-15): a traveller who opened Stripe, came
-  // back and paid again from another page could hold the card twice for the same ride. Before
-  // saving a NEW hold, check that it still fits what each booking owes today; if not (already
-  // held or paid, or the price went down), release this hold at once instead of saving it.
-  if (held) {
-    const { data: seen } = await db.from("payments").select("id").eq("provider_ref", pi.id).limit(1);
-    if (!seen?.length) {
-      const { data: rows } = await db
-        .from("bookings")
-        .select("id, trip_id, status, payment_mode, total_price, amount_paid, amount_held")
-        .in("id", lines.map((l) => l.bookingId));
-      const byId = new Map((rows ?? []).map((b) => [b.id as string, b]));
-      const fits = lines.length > 0 && lines.every((l) => {
-        const b = byId.get(l.bookingId);
-        return Boolean(b) && b!.trip_id === forTrip && l.cents <= onlineDueCents(b!);
-      });
-      if (!fits) {
+  // A payment the trip doesn't owe (2026-12-15; charged payments since 2026-12-19): a traveller
+  // who opened Stripe twice and paid from both pages, money the team recorded meanwhile, or a
+  // price that went down while Stripe's page was open. Before saving a NEW payment, check that it
+  // still fits what each booking owes today (paymentFits). If not, give it back at once instead of
+  // saving it: a hold is released; a charge is refunded in full and the team is told.
+  const alreadySaved = async () => Boolean((await db.from("payments").select("id").eq("provider_ref", pi.id).limit(1)).data?.length);
+  if (!(await alreadySaved())) {
+    const { data: rows } = await db
+      .from("bookings")
+      .select("id, trip_id, status, payment_mode, total_price, amount_paid, amount_held")
+      .in("id", lines.map((l) => l.bookingId));
+    const fit = paymentFits(lines, (rows ?? []) as PayableBooking[], forTrip);
+    // The return page and the webhook can report the same payment at the same moment: if the
+    // other one saved it while we were checking, it is not a duplicate. Look once more.
+    if (fit !== "fits" && !(await alreadySaved())) {
+      if (held) {
         try {
           await s.paymentIntents.cancel(pi.id);
         } catch (e) {
           console.error("[stripe] could not release a duplicate hold", pi.id, e instanceof Error ? e.message : e);
         }
-        // Nothing left to pay: the trip is covered by the other payment. Otherwise "none": the
-        // trip page offers to pay what is really due.
-        const covered = lines.every((l) => {
-          const b = byId.get(l.bookingId);
-          return !b || onlineDueCents(b) === 0;
-        });
-        return { state: covered ? "held" : "none", tripId: forTrip };
+      } else {
+        let refunded = true;
+        try {
+          await s.refunds.create({ payment_intent: pi.id }, { idempotencyKey: `unowed-${pi.id}` });
+        } catch (e) {
+          refunded = (e as { code?: string } | null)?.code === "charge_already_refunded";
+          if (!refunded) console.error("[stripe] could not refund a payment the trip didn't owe", pi.id, e instanceof Error ? e.message : e);
+        }
+        await alertUnowedPayment(db, pi.id, lines.map((l) => l.bookingId), refunded);
       }
+      // Nothing left to pay: the trip is covered by the other payment. Otherwise "none": the
+      // trip page offers to pay what is really due.
+      return { state: fit === "covered" ? (held ? "held" : "paid") : "none", tripId: forTrip };
     }
   }
 
@@ -183,6 +188,7 @@ export async function recordCheckout(sessionId: string, tripId?: string): Promis
   // The "new trip request" messages that waited for the card (src/lib/requestNotices.ts), once.
   await sendHeldNotices(forTrip);
   if (held) await settleTripHolds(forTrip);
+  else await saveCardFees(db, s, pi.id);
   return { state: held ? "held" : "paid", tripId: forTrip };
 }
 
@@ -193,6 +199,46 @@ async function addToBooking(db: Db, bookingId: string, d: { held?: number; paid?
   const held = Math.max(0, Math.round(Number(b.amount_held ?? 0) * 100) + (d.held ?? 0));
   const paid = Math.round(Number(b.amount_paid ?? 0) * 100) + (d.paid ?? 0);
   await db.from("bookings").update({ amount_held: held / 100, amount_paid: paid / 100 }).eq("id", bookingId);
+}
+
+/**
+ * Save Stripe's fee for one charged payment on its rows (raw_payload.fee_cents), split between the
+ * bookings it paid for. The refund calculator takes it off a refund the traveller asked for in
+ * time. Never throws: when Stripe has no fee yet, or the key may not read it, the rows stay
+ * without one and ensureCardFees tries again when the team opens the booking.
+ */
+async function saveCardFees(db: Db, s: Stripe, intentId: string): Promise<void> {
+  try {
+    const { data: rows } = await db.from("payments").select("id, amount, raw_payload").eq("provider_ref", intentId).eq("status", "succeeded").order("id");
+    const todo = rows ?? [];
+    if (todo.length === 0 || todo.every((r) => Number.isInteger((r.raw_payload as { fee_cents?: unknown } | null)?.fee_cents))) return;
+    const pi = await s.paymentIntents.retrieve(intentId, { expand: ["latest_charge.balance_transaction"] });
+    const charge = pi.latest_charge;
+    const bt = charge && typeof charge !== "string" ? charge.balance_transaction : null;
+    if (!bt || typeof bt === "string" || bt.currency !== "usd") return;
+    const parts = splitFeeCents(bt.fee, todo.map((r) => Math.round(Number(r.amount) * 100)));
+    for (let i = 0; i < todo.length; i++) {
+      const r = todo[i];
+      await db
+        .from("payments")
+        .update({ raw_payload: { ...((r.raw_payload as Record<string, unknown> | null) ?? {}), fee_cents: parts[i] } })
+        .eq("id", r.id);
+    }
+  } catch (e) {
+    console.error("[stripe] could not read the card fee", intentId, e instanceof Error ? e.message : e);
+  }
+}
+
+/** Fill in card fees still missing on one booking's charged payments (the team's booking page). */
+export async function ensureCardFees(bookingId: string): Promise<void> {
+  const s = stripe();
+  const db = createSupabaseAdminClient();
+  if (!s || !db) return;
+  const { data } = await db.from("payments").select("provider_ref, raw_payload").eq("booking_id", bookingId).eq("status", "succeeded").like("provider_ref", "pi\\_%");
+  const missing = new Set(
+    (data ?? []).filter((r) => !Number.isInteger((r.raw_payload as { fee_cents?: unknown } | null)?.fee_cents)).map((r) => r.provider_ref as string),
+  );
+  for (const id of missing) await saveCardFees(db, s, id);
 }
 
 /**
@@ -257,6 +303,46 @@ async function alertHoldExpired(db: Db, intentId: string, bookingIds: string[]) 
     });
   } catch (e) {
     console.error("[stripe] hold-expired alert failed", e instanceof Error ? e.message : e);
+  }
+}
+
+/**
+ * A card payment the trip didn't owe came in and was (or could not be) refunded: the team gets
+ * one alert per Stripe payment (push + email), so someone checks Stripe and tells the traveller.
+ */
+async function alertUnowedPayment(db: Db, intentId: string, bookingIds: string[], refunded: boolean) {
+  try {
+    const { data } = await db
+      .from("bookings")
+      .select("id, booking_ref, origin, destination, scheduled_at")
+      .in("id", [...new Set(bookingIds)])
+      .order("scheduled_at", { ascending: true });
+    const first = data?.[0];
+    if (!first) return;
+    const refs = (data ?? []).map((b) => b.booking_ref as string).join(", ");
+    const route = first.origin && first.destination ? `${first.origin} → ${first.destination}` : "";
+    const text = alertText("payment_problem", { ref: refs, route, when: "", reason: refunded ? "double_refunded" : "double_refund_failed" });
+    const url = adminBookingPath(first.id as string);
+    await sendTeamAlert("payment_problem", {
+      dedupeKey: `unowed-${intentId}`,
+      push: { ...text, url },
+      email: ADMIN_EMAIL
+        ? {
+            to: ADMIN_EMAIL,
+            subject: `${refunded ? "Second card payment refunded" : "Second card payment NOT refunded"}: ${refs}`.slice(0, 150),
+            lines: [
+              `A card payment came in for ${refs} that the trip didn't owe (it was already paid, or the price changed while the payment page was open).`,
+              refunded
+                ? "It was refunded in full automatically and not added to the booking. Check it in Stripe and let the traveller know; their bank may take a few days to show the refund."
+                : "It could NOT be refunded automatically and was not added to the booking. Refund it by hand in Stripe.",
+              `Stripe payment: ${intentId}`,
+            ],
+            button: { label: "Open the booking", url: `${SITE_URL}${url}` },
+          }
+        : null,
+    });
+  } catch (e) {
+    console.error("[stripe] unowed-payment alert failed", e instanceof Error ? e.message : e);
   }
 }
 

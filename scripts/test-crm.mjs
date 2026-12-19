@@ -64,6 +64,14 @@ eq("team cancels 1 h before → full refund", r.refundByPolicy({ by: "team", pic
 eq("driver cancels → full refund", r.refundByPolicy({ by: "driver", pickupAt: PICKUP, askedAt: before(H), amountReceived: 80 }).rule, "we_cancelled");
 eq("weather → full refund proposed", r.refundByPolicy({ by: "weather", pickupAt: PICKUP, askedAt: before(H), amountReceived: 80 }), { refund: 80, rule: "weather", hoursBefore: 1 });
 eq("cash booking, nothing received, early → $0", r.refundByPolicy({ by: "traveller", pickupAt: PICKUP, askedAt: before(48 * H), amountReceived: 0 }).refund, 0);
+eq("card fee comes off an in-time refund", trav(before(48 * H), { cardFee: 5.6 }).refund, 114.9);
+eq("card fee: the rule stays free_24h", trav(before(48 * H), { cardFee: 5.6 }).rule, "free_24h");
+eq("card fee never makes a refund negative", r.refundByPolicy({ by: "traveller", pickupAt: PICKUP, askedAt: before(48 * H), amountReceived: 3, cardFee: 5 }).refund, 0);
+eq("card fee: late cancellation still refunds nothing", trav(before(2 * H), { cardFee: 5.6 }).refund, 0);
+eq("card fee is NOT taken off when the team cancels", r.refundByPolicy({ by: "team", pickupAt: PICKUP, askedAt: before(48 * H), amountReceived: 80, cardFee: 4 }).refund, 80);
+eq("card fee is NOT taken off when the driver cancels", r.refundByPolicy({ by: "driver", pickupAt: PICKUP, askedAt: before(48 * H), amountReceived: 80, cardFee: 4 }).refund, 80);
+eq("card fee is NOT taken off for weather", r.refundByPolicy({ by: "weather", pickupAt: PICKUP, askedAt: before(48 * H), amountReceived: 80, cardFee: 4 }).refund, 80);
+eq("a negative card fee is ignored", trav(before(48 * H), { cardFee: -9 }).refund, 120.5);
 eq("no pickup time: traveller → no automatic refund", r.refundByPolicy({ by: "traveller", pickupAt: null, askedAt: PICKUP, amountReceived: 50 }).refund, 0);
 eq("money is rounded to cents", r.refundByPolicy({ by: "team", pickupAt: PICKUP, askedAt: PICKUP, amountReceived: 10.005 }).refund, 10.01);
 eq("Costa Rica time typed → instant", r.crLocalToIso("2026-11-30T09:00"), "2026-11-30T15:00:00.000Z");

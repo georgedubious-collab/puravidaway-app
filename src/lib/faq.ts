@@ -71,12 +71,12 @@ export const FAQ_GROUPS: FaqGroup[] = [
         q: { en: "How do I pay?", es: "¿Cómo pago?" },
         a: {
           // Card payments on (Stripe keys set, src/lib/stripePayments.ts): pay by card when booking,
-          // held first. Until then: the secure link after confirmation.
+          // charged at once. Until then: the secure link after confirmation.
           en: CARD_CHECKOUT
-            ? "Two ways. Pay online in full by card (Apple Pay and Google Pay too) when you book: the amount is held on your card first and charged once your driver is confirmed, 6 days after booking at the latest. If we can't serve your trip, the hold is released or you get a full refund. Or pay your driver in cash on the day for rides and 1-day tours, plus a {cashFee} cash booking fee shown in your trip total."
+            ? "Two ways. Pay online in full by card (Apple Pay and Google Pay too) when you book: your card is charged then. If we can't serve your trip, you get a full refund. Or pay your driver in cash on the day for rides and 1-day tours, plus a {cashFee} cash booking fee shown in your trip total."
             : "Two ways. Pay online in full: once our team confirms your trip, we send you a secure payment link. Or pay your driver in cash on the day for rides and 1-day tours, plus a {cashFee} cash booking fee shown in your trip total.",
           es: CARD_CHECKOUT
-            ? "De dos formas. Pague en línea completo con tarjeta (también Apple Pay y Google Pay) al reservar: el monto primero queda retenido en su tarjeta y se cobra cuando su conductor esté confirmado, a más tardar 6 días después de reservar. Si no podemos atender su viaje, la retención se libera o le devolvemos todo. O pague al conductor en efectivo el día del viaje en traslados y tours de un día, más un cargo por reserva en efectivo del {cashFee} que aparece en el total."
+            ? "De dos formas. Pague en línea completo con tarjeta (también Apple Pay y Google Pay) al reservar: su tarjeta se cobra en ese momento. Si no podemos atender su viaje, le devolvemos todo. O pague al conductor en efectivo el día del viaje en traslados y tours de un día, más un cargo por reserva en efectivo del {cashFee} que aparece en el total."
             : "De dos formas. Pague en línea completo: cuando nuestro equipo confirma su viaje, le enviamos un enlace de pago seguro. O pague al conductor en efectivo el día del viaje en traslados y tours de un día, más un cargo por reserva en efectivo del {cashFee} que aparece en el total.",
         },
       },
@@ -204,10 +204,10 @@ export const FAQ_GROUPS: FaqGroup[] = [
     items: [
       {
         id: "cancel",
-        q: { en: "Can I cancel for free?", es: "¿Puedo cancelar gratis?" },
+        q: { en: "Can I cancel and get my money back?", es: "¿Puedo cancelar y recuperar mi dinero?" },
         a: {
-          en: "Rides and 1-day tours: free cancellation and a full refund up to 24 hours before pickup; within 24 hours or a no-show, no refund. The full policy is on our cancellation page.",
-          es: "Traslados y tours de un día: cancelación gratuita y reembolso completo hasta 24 horas antes de la recogida; con menos de 24 horas o si no se presenta, no hay reembolso. La política completa está en nuestra página de cancelación.",
+          en: "Rides and 1-day tours: cancel up to 24 hours before pickup and we refund what you paid; if you paid by card, minus the card processing fee (usually 3% to 5%), which our payment provider keeps. Within 24 hours or a no-show, no refund. The full policy is on our cancellation page.",
+          es: "Traslados y tours de un día: cancele hasta 24 horas antes de la recogida y le reembolsamos lo que pagó; si pagó con tarjeta, menos la comisión de procesamiento de la tarjeta (por lo general del 3% al 5%), que retiene nuestro proveedor de pagos. Con menos de 24 horas o si no se presenta, no hay reembolso. La política completa está en nuestra página de cancelación.",
         },
       },
       {

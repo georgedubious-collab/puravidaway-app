@@ -67,8 +67,8 @@ export const ALERT_KIND_LABELS: Record<AlertKind, { es: string; en: string; hint
   payment_problem: {
     es: "Problema con un pago con tarjeta",
     en: "Card payment problem",
-    hintEs: "La retención de una tarjeta venció antes de cobrarse: hay que pedir el pago otra vez.",
-    hintEn: "A card hold expired before it was charged: the payment has to be asked for again.",
+    hintEs: "Un viajero pagó dos veces con tarjeta (el segundo pago se devuelve), o una retención venció antes de cobrarse.",
+    hintEn: "A traveller paid twice by card (the second payment is refunded), or a card hold expired before it was charged.",
   },
 };
 
@@ -148,7 +148,7 @@ export interface AlertFacts {
   stars?: number;
   /** Items in one request. */
   count?: number;
-  reason?: "driver_dropped" | "team";
+  reason?: "driver_dropped" | "team" | "double_refunded" | "double_refund_failed";
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -199,8 +199,18 @@ export function alertText(kind: SendKind, f: AlertFacts): { title: string; body:
       break;
     case "payment_problem":
       // ref = the booking refs on that card payment.
-      title = `Pago con tarjeta vencido · ${f.ref}`;
-      body = clip(`La retención de la tarjeta venció antes de cobrarse: no se cobró nada. Pida el pago al viajero antes del viaje.${f.route ? ` ${f.route}` : ""}`, 240);
+      // reason "double_refunded" / "double_refund_failed": a second card payment for a trip that
+      // didn't owe it (2026-12-19); otherwise a hold that expired.
+      if (f.reason === "double_refunded") {
+        title = `Pago doble devuelto · ${f.ref}`;
+        body = clip(`Llegó un segundo pago con tarjeta que el viaje no debía y se devolvió completo, solo. Revise en Stripe y avise al viajero.${f.route ? ` ${f.route}` : ""}`, 240);
+      } else if (f.reason === "double_refund_failed") {
+        title = `Pago doble SIN devolver · ${f.ref}`;
+        body = clip(`Llegó un segundo pago con tarjeta que el viaje no debía y no se pudo devolver solo. Devuélvalo a mano en Stripe.${f.route ? ` ${f.route}` : ""}`, 240);
+      } else {
+        title = `Pago con tarjeta vencido · ${f.ref}`;
+        body = clip(`La retención de la tarjeta venció antes de cobrarse: no se cobró nada. Pida el pago al viajero antes del viaje.${f.route ? ` ${f.route}` : ""}`, 240);
+      }
       break;
     case "test":
       title = "Prueba de alertas";

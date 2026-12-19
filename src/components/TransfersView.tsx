@@ -361,8 +361,8 @@ export function TransfersView({
         tabs={tabs}
         title={t("Private transfers across Costa Rica", "Traslados privados por toda Costa Rica")}
         text={t(
-          "Fixed price per car. Free cancellation up to 24 h. Add sightseeing stops on the way.",
-          "Precio fijo por vehículo. Cancelación gratis hasta 24 h antes. Agregue paradas turísticas en el camino.",
+          "Fixed price per car. Cancel up to 24 h before for a refund. Add sightseeing stops on the way.",
+          "Precio fijo por vehículo. Reembolso si cancela hasta 24 h antes. Agregue paradas turísticas en el camino.",
         )}
       >
         <div className="grid grid-cols-2 gap-x-2 gap-y-2.5">

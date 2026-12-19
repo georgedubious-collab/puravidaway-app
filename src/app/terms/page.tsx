@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <LegalPage
-      updated="2026-12-08"
+      updated="2026-12-19"
       title="Terms of Service"
       intro={
         <p>
@@ -84,7 +84,7 @@ export default function TermsPage() {
             How and when to pay is shown before you book and in your confirmation. Card payments are
             handled by our payment provider; we never see or store your full card details.
             {CARD_CHECKOUT &&
-              " When you pay online by card, the amount is first held (authorised) on your card and charged once your driver is confirmed, at the latest 6 days after booking. If the booking is cancelled before the charge, the hold is released."}
+              " When you pay online by card, your card is charged in full when you book. If you cancel in time for a refund, the refund is what you paid minus the card processing fee, as set out in our Cancellation & Refund Policy; if we or your driver cancel, you are refunded in full."}
           </li>
           <li>
             Extra waiting time, extra stops or route changes you ask for on the day may cost extra; the

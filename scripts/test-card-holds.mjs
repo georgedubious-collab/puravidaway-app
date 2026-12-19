@@ -98,6 +98,37 @@ check("completed → 0", h.onlineDueCents({ status: "completed", payment_mode: "
 check("overpaid → 0", h.onlineDueCents({ status: "confirmed", payment_mode: "full_100", total_price: 100, amount_paid: 120 }) === 0);
 check("old deposit booking counts as online", h.onlineDueCents({ status: "confirmed", payment_mode: "deposit_20", total_price: 50, amount_paid: 10 }) === 4000);
 
+// The card fee of one payment, shared between its bookings (2026-12-19).
+{
+  const j = (a) => JSON.stringify(a);
+  check("fee: one booking gets it all", j(h.splitFeeCents(567, [18500])) === "[567]");
+  check("fee: two bookings, in proportion", j(h.splitFeeCents(900, [10000, 20000])) === "[300,600]");
+  check("fee: leftover cents are handed out, total kept", h.splitFeeCents(100, [3333, 3333, 3334]).reduce((a, b) => a + b, 0) === 100);
+  check("fee: a $0 line gets nothing", j(h.splitFeeCents(101, [0, 5000, 5000])) === "[0,51,50]");
+  check("fee: no lines → nothing", j(h.splitFeeCents(50, [])) === "[]");
+  check("fee: negative or broken fee → 0", j(h.splitFeeCents(-5, [100])) === "[0]" && j(h.splitFeeCents(NaN, [100])) === "[0]");
+  const row = (status, ref, raw) => ({ status, provider_ref: ref, raw_payload: raw });
+  check("booking fee: adds up charged card rows", j(h.cardFeeOf([row("succeeded", "pi_1", { fee_cents: 300 }), row("succeeded", "pi_2", { fee_cents: 45 })])) === j({ cents: 345, known: true }));
+  check("booking fee: released and held rows don't count", j(h.cardFeeOf([row("released", "pi_1", { fee_cents: 300 }), row("authorized", "pi_2", null)])) === j({ cents: 0, known: true }));
+  check("booking fee: a charged card row without a fee → not known", j(h.cardFeeOf([row("succeeded", "pi_1", { fee_cents: 300 }), row("succeeded", "pi_2", {})])) === j({ cents: 300, known: false }));
+  check("booking fee: the test checkout (no Stripe) has no fee", j(h.cardFeeOf([row("succeeded", "test-abc", null)])) === j({ cents: 0, known: true }));
+  check("booking fee: no payments → 0", j(h.cardFeeOf([])) === j({ cents: 0, known: true }));
+}
+
+// Does a finished payment still match the trip? (a second payment is given back, 2026-12-19)
+{
+  const bk = (id, o = {}) => ({ id, trip_id: "t1", status: "pending_payment", payment_mode: "full_100", total_price: 100, amount_paid: 0, amount_held: 0, ...o });
+  check("fits: pays exactly what is owed", h.paymentFits([{ bookingId: "a", cents: 10000 }], [bk("a")], "t1") === "fits");
+  check("already paid → covered (a second payment)", h.paymentFits([{ bookingId: "a", cents: 10000 }], [bk("a", { amount_paid: 100 })], "t1") === "covered");
+  check("already held → covered", h.paymentFits([{ bookingId: "a", cents: 10000 }], [bk("a", { amount_held: 100 })], "t1") === "covered");
+  check("price went down while paying → mismatch", h.paymentFits([{ bookingId: "a", cents: 10000 }], [bk("a", { total_price: 80 })], "t1") === "mismatch");
+  check("booking of another trip → never fits", h.paymentFits([{ bookingId: "a", cents: 10000 }], [bk("a", { trip_id: "t2" })], "t1") !== "fits");
+  check("booking cancelled meanwhile → covered, given back", h.paymentFits([{ bookingId: "a", cents: 10000 }], [bk("a", { status: "cancelled" })], "t1") === "covered");
+  check("two rides, one already paid → mismatch", h.paymentFits([{ bookingId: "a", cents: 10000 }, { bookingId: "b", cents: 10000 }], [bk("a", { amount_paid: 100 }), bk("b")], "t1") === "mismatch");
+  check("no lines → never fits", h.paymentFits([], [], "t1") !== "fits");
+  check("unknown booking → never fits", h.paymentFits([{ bookingId: "zz", cents: 100 }], [], "t1") !== "fits");
+}
+
 if (fail) {
   console.log(`${fail} failed, ${pass} passed`);
   process.exit(1);

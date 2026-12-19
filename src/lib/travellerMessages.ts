@@ -74,12 +74,12 @@ export function requestPaymentLine(
   p: { cashCents: number; onlineCents: number; feeTotalCents: number; feePercent: string; card?: boolean },
 ): string {
   // card: Stripe is on (src/lib/stripePayments.ts): the online part is paid by card on the last
-  // step, held, and charged once the driver is confirmed.
+  // step and charged at once (2026-12-19).
   if (p.card) {
     const online = t(
       lang,
-      `${money(p.onlineCents)} by card on our secure payment page. The amount is held first and charged once your driver is confirmed (6 days after booking at the latest). If you didn't finish paying, use "Pay" on your trip page`,
-      `${money(p.onlineCents)} con tarjeta en nuestra página de pago segura. El monto primero queda retenido y se cobra cuando su conductor esté confirmado (a más tardar 6 días después de reservar). Si no terminó el pago, use «Pagar» en la página de su viaje`,
+      `${money(p.onlineCents)} by card on our secure payment page, charged when you pay. If you didn't finish paying, use "Pay" on your trip page`,
+      `${money(p.onlineCents)} con tarjeta en nuestra página de pago segura, que se cobra al pagar. Si no terminó el pago, use «Pagar» en la página de su viaje`,
     );
     if (p.cashCents > 0) {
       return t(

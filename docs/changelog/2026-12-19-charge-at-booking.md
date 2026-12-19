@@ -1,0 +1,1 @@
+- 2026-12-19 — Claude — Card payments are charged in full at booking (no longer held until a driver is assigned); a traveller who cancels in time gets the refund minus the card processing fee, which the cancel form now shows and takes off; the site and the app say "Cancel up to 24 h before for a refund" instead of "Free cancellation".

@@ -2,7 +2,9 @@
  * The refund calculator on the booking page ("Cancelar reserva"), from the published
  * cancellation policy (/cancellation and /es/cancelacion, decided by Jorge 2026-11-08,
  * docs/PROJECT.md §9 #7):
- *   - Rides and day tours: the traveller cancels 24 hours or more before pickup → full refund.
+ *   - Rides and day tours: the traveller cancels 24 hours or more before pickup → refund of what
+ *     they paid, minus the card processing fee of a card payment (Jorge, 2026-12-19: the card is
+ *     charged at booking and Stripe keeps its fee when we refund). No card payment: nothing off.
  *   - Less than 24 hours before pickup, or no-show → no refund.
  *   - We or the driver cancel → full refund of what they paid us.
  *   - Weather, road or park closure → rebooking or a refund of the affected service. The
@@ -23,7 +25,7 @@ export const CANCELLED_BY: readonly CancelledBy[] = ["traveller", "team", "drive
 export const REFUND_METHODS = ["card", "sinpe", "transfer", "cash"] as const;
 export type RefundMethod = (typeof REFUND_METHODS)[number];
 
-/** Free cancellation limit, in hours before pickup ("24 hours or more"). */
+/** Refundable-cancellation limit, in hours before pickup ("24 hours or more"). */
 export const FREE_CANCEL_HOURS = 24;
 
 const HOUR_MS = 3_600_000;
@@ -38,6 +40,11 @@ export interface RefundInput {
   amountReceived: number;
   /** The traveller didn't show up (only for "traveller"). */
   noShow?: boolean;
+  /**
+   * The card processing fee on what they paid, USD (0 or left out: none). Only taken off when the
+   * traveller cancels in time; never when we, the driver or the weather cancel.
+   */
+  cardFee?: number;
 }
 
 export interface RefundResult {
@@ -68,7 +75,9 @@ export function refundByPolicy(i: RefundInput): RefundResult {
   const p = i.pickupAt ? Date.parse(i.pickupAt) : NaN;
   const a = Date.parse(i.askedAt);
   const early = !i.noShow && Number.isFinite(p) && Number.isFinite(a) && p - a >= FREE_CANCEL_HOURS * HOUR_MS;
-  return early ? { refund: received, rule: "free_24h", hoursBefore: h } : { refund: 0, rule: "late_or_no_show", hoursBefore: h };
+  const fee = Math.max(0, cents(i.cardFee ?? 0));
+  const back = Math.max(0, cents(received) - fee) / 100;
+  return early ? { refund: back, rule: "free_24h", hoursBefore: h } : { refund: 0, rule: "late_or_no_show", hoursBefore: h };
 }
 
 /** The rule that applied, in the team's language. */
@@ -77,8 +86,8 @@ export function ruleText(rule: RefundRule, lang: "es" | "en"): string {
   switch (rule) {
     case "free_24h":
       return es
-        ? "El viajero canceló 24 horas o más antes de la recogida: reembolso completo."
-        : "The traveller cancelled 24 hours or more before pickup: full refund.";
+        ? "El viajero canceló 24 horas o más antes de la recogida: reembolso de lo pagado, menos la comisión de la tarjeta si pagó con tarjeta."
+        : "The traveller cancelled 24 hours or more before pickup: refund of what they paid, minus the card processing fee if they paid by card.";
     case "late_or_no_show":
       return es
         ? "El viajero canceló con menos de 24 horas o no se presentó: sin reembolso (el cargo por reserva en efectivo tampoco se devuelve)."

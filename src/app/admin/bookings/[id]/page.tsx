@@ -29,6 +29,8 @@ import { localizeCatalog, placeNameFor } from "@/lib/catalogEs";
 import { formatScheduledAtFor } from "@/lib/dates";
 import { SITE_URL } from "@/lib/email";
 import { parsePublicLang } from "@/lib/publicLang";
+import { cardFeeOf } from "@/lib/cardHold";
+import { ensureCardFees } from "@/lib/stripePayments";
 import { REFUND_METHODS, cancelledByText, isoToCrLocal, refundMethodText, ruleText, type CancelledBy, type RefundRule } from "@/lib/refundPolicy";
 import { SIGN_MAX, shortName } from "@/lib/sign";
 import { WA_KINDS, vehicleText, waButtonLabel, waLink, waMessage, waUnavailable } from "@/lib/whatsappMessages";
@@ -92,6 +94,11 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
   // Payments from the pre-launch test checkout are not real money.
   const { data: testPays } = await supabase.from("payments").select("id").eq("booking_id", b.id).eq("provider", "test").limit(1);
   const testPaid = Boolean(testPays?.length);
+  // The card fee on what they paid: taken off a refund the traveller asks for in time
+  // (src/lib/refundPolicy.ts). A fee Stripe hadn't worked out at payment time is fetched now.
+  if (b.status !== "cancelled" && Number(b.amount_paid ?? 0) > 0) await ensureCardFees(b.id);
+  const { data: paidRows } = await supabase.from("payments").select("status, provider_ref, raw_payload").eq("booking_id", b.id).eq("status", "succeeded");
+  const cardFee = cardFeeOf(paidRows ?? []);
   // Drivers' offers from the job board, with who they are and how much work they've had.
   const { data: offers } = await supabase.from("bids").select("*").eq("booking_id", b.id).order("created_at").returns<OfferRow[]>();
   const offerDriverIds = [...new Set((offers ?? []).map((o) => o.driver_id))];
@@ -1033,6 +1040,8 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               pickupAt={b.scheduled_at}
               pickupText={formatScheduledAt(b.scheduled_at, lang)}
               amountReceived={Number(b.amount_paid ?? 0)}
+              cardFee={cardFee.cents / 100}
+              cardFeeKnown={cardFee.known}
               hasDriver={Boolean(b.assigned_driver_id)}
               testPaid={testPaid}
               nowLocal={isoToCrLocal(new Date().toISOString())}

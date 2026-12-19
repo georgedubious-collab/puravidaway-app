@@ -144,14 +144,14 @@ export function AboutPage({ lang }: { lang: PublicLang }) {
             ? [
                 "Precio fijo por vehículo, confirmado antes de pagar: sin recargos en la puerta del hotel.",
                 "Tiempos de viaje realistas para carreteras de montaña, no estimaciones en línea recta.",
-                "Cancelación gratuita hasta 24 horas antes de la recogida en traslados y tours de un día.",
+                "Reembolso si cancela hasta 24 horas antes de la recogida en traslados y tours de un día.",
                 "Su página privada del viaje con el perfil del conductor, el vehículo y el chat.",
                 "Atención por WhatsApp primero: escríbanos y le responde una persona.",
               ]
             : [
                 "A fixed price per vehicle, confirmed before you pay: nothing extra at the hotel door.",
                 "Realistic mountain-road drive times, never straight-line estimates.",
-                "Free cancellation up to 24 hours before pickup on rides and 1-day tours.",
+                "A refund if you cancel up to 24 hours before pickup on rides and 1-day tours.",
                 "Your private trip page with the driver's profile, the vehicle and a chat.",
                 "WhatsApp-first support: message us and a person answers.",
               ]

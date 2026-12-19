@@ -114,7 +114,7 @@ function HowItWorks({ lang }: { lang: PublicLang }) {
     lang,
     [
       ["Tell us your route", "Pickup, drop-off, date and travellers. You see a fixed price per car right away."],
-      ["Pick a vehicle, add stops", "Turn the drive into part of the trip with sightseeing stops, then send your request. Nothing is charged yet."],
+      ["Pick a vehicle, add stops", "Turn the drive into part of the trip with sightseeing stops, then send your request. You see the full price before you pay."],
       [
         "We confirm, you ride",
         "Our team confirms by email and in your trip chat. Pay online or in cash to the driver, and see your driver's name, photo and car before the trip.",
@@ -122,7 +122,7 @@ function HowItWorks({ lang }: { lang: PublicLang }) {
     ],
     [
       ["Díganos su ruta", "Recogida, destino, fecha y viajeros. Verá de inmediato un precio fijo por vehículo."],
-      ["Elija un vehículo y agregue paradas", "Convierta el trayecto en parte del viaje con paradas turísticas y envíe su solicitud. Todavía no se cobra nada."],
+      ["Elija un vehículo y agregue paradas", "Convierta el trayecto en parte del viaje con paradas turísticas y envíe su solicitud. Verá el precio total antes de pagar."],
       [
         "Confirmamos y usted viaja",
         "Nuestro equipo confirma por correo y en el chat de su viaje. Pague en línea o en efectivo al conductor, y vea el nombre, la foto y el vehículo de su conductor antes del viaje.",
