@@ -11,6 +11,7 @@ import { getTeamLang } from "@/lib/teamLangServer";
 import { categoryLabel, isVehicleCategory } from "@/lib/vehicleEligibility";
 import { driverDecisionNotice, firstCategoryNotice, vehicleDecisionNotice } from "@/lib/driverReviewNotices";
 import { notifyDriver } from "@/lib/driverReviewSend";
+import { alertDriverPaused } from "@/lib/driverPausedAlert";
 
 /** "Toyota Hiace (ABC-123)" for the driver's own notice. */
 function vehicleText(v: { make_model?: string | null; plate?: string | null } | null): string {
@@ -92,9 +93,23 @@ export async function reviewDriver(_prev: FormState, fd: FormData): Promise<Form
       if (p.error) throw p.error;
     }
     await notifyDriver(supabase, id, driverDecisionNotice((prior?.kyc_status as string | undefined) ?? null, decision, note));
+    // Suspended / rejected: the driver loses access to their trips at once (migration 0072), but
+    // they stay assigned. The team is alerted with the list to reassign, and it's shown here too.
+    let toReassign: string | undefined;
+    if (decision === "suspend" || decision === "reject") {
+      const trips = await alertDriverPaused(supabase, id, decision === "reject" ? "rejected" : "suspended", me.id);
+      if (trips.length) {
+        const refs = trips.map((b) => b.booking_ref).join(", ");
+        toReassign = t(
+          `Guardado. Este conductor ya no ve ${trips.length === 1 ? "su viaje" : `sus ${trips.length} viajes`}: reasigne ${refs}. Se avisó al equipo.`,
+          `Saved. This driver no longer sees ${trips.length === 1 ? "their trip" : `their ${trips.length} trips`}: reassign ${refs}. The team was alerted.`,
+        );
+      }
+    }
     revalidatePath("/admin/drivers");
     revalidatePath(`/admin/drivers/${id}`);
     revalidatePath("/admin");
+    return toReassign;
   }, t("No se pudo guardar la decisión. Intente de nuevo.", "Couldn't save the decision. Please try again."));
 }
 

@@ -4,7 +4,7 @@ import { ADMIN_EMAIL, SITE_URL } from "./email";
 import { trafficMinutes } from "./googleMaps";
 import { createSupabaseAdminClient } from "./supabase/admin";
 import { adminBookingPath, sendTeamAlert } from "./teamAlerts";
-import { alertText } from "./teamAlertRules";
+import { alertText, positionFor } from "./teamAlertRules";
 
 /**
  * Will the driver reach the pickup on time? (Jorge, 2026-11-09.)
@@ -110,12 +110,15 @@ export async function checkAllEtas(): Promise<{ trips: number; checked: number; 
     if (!upcoming.length) return out;
     const { data: locs } = await db
       .from("driver_locations")
-      .select("driver_id, booking_id")
+      .select("driver_id, booking_id, recorded_at")
       .in("driver_id", upcoming.map((b) => b.assigned_driver_id as string));
     for (const b of upcoming) {
       const driverId = b.assigned_driver_id as string;
-      const hasPosition = (locs ?? []).some((l) => l.driver_id === driverId && l.booking_id === b.id);
-      if (hasPosition) {
+      const position = positionFor(locs ?? [], driverId, b.id as string, new Date(now));
+      // The phone is sharing, but for another trip (usually one still marked "in progress"):
+      // not a "no location" case. The trip-not-ended alert covers a forgotten trip.
+      if (position === "other_trip") continue;
+      if (position === "this_trip") {
         const r = await checkDriverEta(driverId);
         if (r.checked) out.checked++;
         if (r.checked && (r.lateMin ?? 0) > LATE_ALERT_MIN && !b.late_alert_at) out.alerts++;
@@ -133,6 +136,70 @@ export async function checkAllEtas(): Promise<{ trips: number; checked: number; 
     console.error("[eta] sweep", e);
   }
   return out;
+}
+
+/**
+ * Trips left "in progress" (same 5-minute job): 4 hours after the expected arrival the database
+ * stops sharing the driver's location (tracking_window(), migration 0072). claim_overdue_trips()
+ * erases the stale position and claims each trip once (bookings.overdue_alert_at); the team gets
+ * one alert per trip to confirm with the driver and close it. Nothing is completed automatically.
+ */
+export async function alertOverdueTrips(): Promise<number> {
+  try {
+    const db = createSupabaseAdminClient();
+    if (!db) return 0;
+    const { data, error } = await db.rpc("claim_overdue_trips");
+    if (error) {
+      // Before migration 0072 the function isn't there: nothing to do yet.
+      if (error.code !== "PGRST202") console.error("[overdue trips]", error.message);
+      return 0;
+    }
+    type Row = {
+      id: string;
+      booking_ref: string;
+      service_type: string;
+      origin: string | null;
+      destination: string | null;
+      scheduled_at: string | null;
+      expected_end: string | null;
+      trip_id: string | null;
+      assigned_driver_id: string | null;
+    };
+    let sent = 0;
+    for (const b of (data ?? []) as Row[]) {
+      const [{ data: who }, { data: guest }] = await Promise.all([
+        b.assigned_driver_id
+          ? db.from("profiles").select("full_name, phone").eq("id", b.assigned_driver_id).maybeSingle()
+          : Promise.resolve({ data: null }),
+        b.trip_id ? db.from("trips").select("guest_name").eq("id", b.trip_id).maybeSingle() : Promise.resolve({ data: null }),
+      ]);
+      const route = b.service_type === "transfer" ? `${b.origin ?? "—"} → ${b.destination ?? "—"}` : b.origin ? `Tour · ${b.origin}` : "Tour";
+      const when = formatScheduledAt(b.scheduled_at, "es");
+      const push = alertText("trip_overdue", { ref: b.booking_ref, route, when, guestName: guest?.guest_name, driver: who?.full_name });
+      const r = await sendTeamAlert("trip_overdue", {
+        dedupeKey: b.id,
+        push: { ...push, url: adminBookingPath(b.id) },
+        email: ADMIN_EMAIL
+          ? {
+              to: ADMIN_EMAIL,
+              subject: `VIAJE SIN TERMINAR: ${b.booking_ref}`,
+              lines: [
+                `El viaje ${b.booking_ref} sigue «en curso» 4 horas después de la llegada prevista (${formatScheduledAt(b.expected_end, "es")}).`,
+                `Viaje: ${route}, recogida ${when} (hora de Costa Rica).`,
+                `Conductor: ${who?.full_name ?? "—"}${who?.phone ? `, ${who.phone}` : ""}.`,
+                "Ya no se comparte la ubicación del conductor con este viaje. Confirme con el conductor que terminó y marque el viaje como completado en la reserva. Este aviso se envía una sola vez por reserva.",
+              ],
+              button: { label: "Abrir la reserva", url: `${SITE_URL}${adminBookingPath(b.id)}` },
+            }
+          : null,
+      });
+      if (r.emailed || r.pushed) sent++;
+    }
+    return sent;
+  } catch (e) {
+    console.error("[overdue trips]", e);
+    return 0;
+  }
 }
 
 export interface EtaResult {

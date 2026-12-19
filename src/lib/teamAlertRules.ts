@@ -5,7 +5,19 @@
  */
 
 /** Every alert the team can get on their phones. The settings page shows them in this order. */
-export const ALERT_KINDS = ["late_driver", "no_location", "no_driver", "tonight", "driver_removed", "low_rating", "new_request", "driver_lead", "payment_problem"] as const;
+export const ALERT_KINDS = [
+  "late_driver",
+  "no_location",
+  "no_driver",
+  "tonight",
+  "driver_removed",
+  "low_rating",
+  "new_request",
+  "driver_lead",
+  "payment_problem",
+  "driver_paused",
+  "trip_overdue",
+] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 /** "test" is the button on the settings page: only the admin who pressed it, always. */
 export type SendKind = AlertKind | "test";
@@ -70,6 +82,18 @@ export const ALERT_KIND_LABELS: Record<AlertKind, { es: string; en: string; hint
     hintEs: "Un viajero pagó dos veces con tarjeta (el segundo pago se devuelve), o una retención venció antes de cobrarse.",
     hintEn: "A traveller paid twice by card (the second payment is refunded), or a card hold expired before it was charged.",
   },
+  driver_paused: {
+    es: "Conductor suspendido con viajes",
+    en: "Suspended driver with trips",
+    hintEs: "Se suspendió o rechazó a un conductor que tenía viajes asignados: ya no los ve y hay que reasignarlos.",
+    hintEn: "A driver with assigned trips was suspended or rejected: they no longer see them and the trips need a new driver.",
+  },
+  trip_overdue: {
+    es: "Viaje sin terminar",
+    en: "Trip not ended",
+    hintEs: "Un viaje sigue «en curso» 4 horas después de la llegada prevista: ya no se comparte la ubicación.",
+    hintEn: "A trip is still \"in progress\" 4 hours after its expected arrival: location sharing has stopped.",
+  },
 };
 
 export interface AlertPrefs {
@@ -130,6 +154,35 @@ export function pickupsWithoutDriver<T extends UnassignedRow>(rows: T[], now: Da
   );
 }
 
+/** A driver's last known position, as /api/cron/eta reads it (driver_locations). */
+export interface PositionRow {
+  driver_id: string;
+  booking_id: string | null;
+  recorded_at?: string | null;
+}
+
+/** A position this recent means the driver's phone is sharing right now. */
+export const FRESH_POSITION_MIN = 15;
+
+/**
+ * Where a driver's position stands for one upcoming pickup:
+ *   "this_trip"  — the position is attached to this booking (estimate the arrival);
+ *   "other_trip" — a fresh position attached to another of their trips (typically one still
+ *                  marked "in progress"): the phone IS sharing, so "no driver location" would be
+ *                  a false alarm; the stale-trip alert (trip_overdue) covers the forgotten trip;
+ *   "none"       — nothing usable: the "no driver location" alert may apply.
+ */
+export function positionFor(locs: readonly PositionRow[], driverId: string, bookingId: string, now: Date): "this_trip" | "other_trip" | "none" {
+  const mine = locs.filter((l) => l.driver_id === driverId);
+  if (mine.some((l) => l.booking_id === bookingId)) return "this_trip";
+  const fresh = mine.some((l) => {
+    if (!l.booking_id || !l.recorded_at) return false;
+    const age = now.getTime() - new Date(l.recorded_at).getTime();
+    return Number.isFinite(age) && age <= FRESH_POSITION_MIN * 60000;
+  });
+  return fresh ? "other_trip" : "none";
+}
+
 /** "M." from "María López": never the full name, never anything that looks like an email or phone. */
 export function guestInitial(name: string | null | undefined): string {
   const m = (name ?? "").trim().match(/\p{L}/u);
@@ -148,7 +201,7 @@ export interface AlertFacts {
   stars?: number;
   /** Items in one request. */
   count?: number;
-  reason?: "driver_dropped" | "team" | "double_refunded" | "double_refund_failed";
+  reason?: "driver_dropped" | "team" | "double_refunded" | "double_refund_failed" | "suspended" | "rejected";
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -211,6 +264,15 @@ export function alertText(kind: SendKind, f: AlertFacts): { title: string; body:
         title = `Pago con tarjeta vencido · ${f.ref}`;
         body = clip(`La retención de la tarjeta venció antes de cobrarse: no se cobró nada. Pida el pago al viajero antes del viaje.${f.route ? ` ${f.route}` : ""}`, 240);
       }
+      break;
+    case "driver_paused":
+      // ref = the refs of the driver's trips still to do; count = how many.
+      title = clip(`${f.reason === "rejected" ? "Conductor rechazado" : "Conductor suspendido"} con ${f.count ?? 0} ${f.count === 1 ? "viaje" : "viajes"}`, 80);
+      body = clip(`${d} ya no ve estos viajes: ${f.ref}. Reasígnelos.`, 240);
+      break;
+    case "trip_overdue":
+      title = `Viaje sin terminar · ${f.ref}`;
+      body = `Sigue «en curso» 4 h después de la llegada prevista; ya no se comparte la ubicación. Confirme con ${f.driver ? d : "el conductor"} y ciérrelo. ${trip}`;
       break;
     case "test":
       title = "Prueba de alertas";

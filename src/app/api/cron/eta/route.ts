@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { checkAllEtas } from "@/lib/eta";
+import { alertOverdueTrips, checkAllEtas } from "@/lib/eta";
 import { autoRepostJobs } from "@/lib/jobPosting";
 import { alertTripsWithoutDriver } from "@/lib/teamAlerts";
 
@@ -26,5 +26,8 @@ export async function GET(req: Request) {
   // And: bookings still without a driver 48 hours before pickup go back on the job board for
   // an hour, with the drivers' alerts (once per booking; not at night). src/lib/postingWindow.ts
   const autoReposted = await autoRepostJobs();
-  return NextResponse.json({ ...etas, noDriverAlerts, autoReposted });
+  // And: trips still "in progress" 4 hours after their expected arrival (once per booking). After
+  // the ETA check, so a phone still sharing on such a trip isn't taken for "no location" first.
+  const overdueAlerts = await alertOverdueTrips();
+  return NextResponse.json({ ...etas, noDriverAlerts, autoReposted, overdueAlerts });
 }

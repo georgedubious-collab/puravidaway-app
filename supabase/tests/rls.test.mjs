@@ -581,6 +581,10 @@ for (const m of ["We land 2026-10-20 or 21.10.2026 at 2pm", "Flight AA 1234 at 1
 }
 // The server's filter hides first and passes the original along: admins only.
 await as("server", `update public.chat_reads set last_read_at = null, last_emailed_at = null where party = 'client'`);
+// The driver was assigned well before these messages (migration 0072: drivers read from their assignment on).
+await db.exec(`alter table public.bookings disable trigger bookings_stamp_driver_assigned;
+  update public.bookings set driver_assigned_at = now() - interval '1 hour' where id = ${B};
+  alter table public.bookings enable trigger bookings_stamp_driver_assigned;`);
 await db.exec(`update public.trip_chats set sent_at = now() - interval '2 minutes' where booking_id = ${B}`);
 await expectOk("server posts a filtered message with its original", "server",
   `select public.post_chat_message(${B}, '${U.driver}', 'driver', 'call me on [hidden]', 'call me on ocho ocho ocho ocho 1234', '{phone}')`);
@@ -977,6 +981,101 @@ await expectBlocked("stranger cannot post", "client2", `
   values ('10000000-0000-0000-0000-000000000001', '${U.client2}', 'client', 'x')`);
 await expectRows("unassigned driver cannot read chat", "driver", "select * from public.trip_chats where booking_id <> '10000000-0000-0000-0000-000000000009'", 0);
 await expectRows("admin reads chat", "admin", "select * from public.trip_chats where booking_id <> '10000000-0000-0000-0000-000000000009'", 1);
+
+// --- 0072: driver access rules (suspended drivers, stale trips, chat from assignment) --------------
+{
+  const BU = "'10000000-0000-0000-0000-000000000721'"; // confirmed, pickup in 1 hour
+  const BA = "'10000000-0000-0000-0000-000000000722'"; // confirmed, pickup 2 hours ago, never started
+  const BP = "'10000000-0000-0000-0000-000000000723'"; // in progress, started 10 hours ago (2-hour ride)
+  const BT = "'10000000-0000-0000-0000-000000000724'"; // in progress day tour (8 h), started 10 hours ago
+  const BC = "'10000000-0000-0000-0000-000000000725'"; // completed cash trip
+  const BX = "'10000000-0000-0000-0000-000000000726'"; // chat: traveller wrote before the driver was assigned
+  const all = [BU, BA, BP, BT, BC, BX].join(", ");
+  const windowIs = (id) => `select 1 from public.tracking_window() where booking_id = ${id}`;
+  await expectOk("0072: driver agrees to share location", "driver", "select public.set_location_consent(true)");
+  await expectOk("0072: server adds the driver's trips", "server", `
+    insert into public.bookings (id, client_id, service_type, catalog_item_id, total_price, status, assigned_driver_id, scheduled_at, started_at, drive_minutes, payment_mode, cash_fee) values
+      (${BU}, '${U.client}', 'transfer', null, 100, 'confirmed',   '${U.driver}', now() + interval '1 hour',   null, 120, 'full_100', 0),
+      (${BA}, '${U.client}', 'transfer', null, 100, 'confirmed',   '${U.driver}', now() - interval '2 hours',  null, 120, 'full_100', 0),
+      (${BC}, '${U.client}', 'transfer', null, 100, 'completed',   '${U.driver}', now() - interval '3 days',   now() - interval '3 days', 120, 'cash_driver', 10)`);
+  await expectRows("0072: assigning a driver stamps driver_assigned_at", "admin",
+    `select 1 from public.bookings where id in (${BU}, ${BA}, ${BC}) and driver_assigned_at is not null`, 3);
+  // Nearest pickup wins among confirmed trips (before: the oldest one, which kept the passed trip).
+  await expectRows("0072: tracking follows the pickup nearest to now, not the oldest", "driver", windowIs(BU), 1);
+  await expectOk("0072: server marks the passed trip 'on my way'", "server", `update public.bookings set en_route_at = now() - interval '3 hours' where id = ${BA}`);
+  await expectRows("0072: a confirmed trip with 'on my way' comes first", "driver", windowIs(BA), 1);
+  await expectOk("0072: server clears it again", "server", `update public.bookings set en_route_at = null where id = ${BA}`);
+  // In progress: tracked until the expected arrival + 4 hours, then no more.
+  await expectOk("0072: server adds a ride left 'in progress' 10 hours ago", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, status, assigned_driver_id, scheduled_at, started_at, drive_minutes)
+    values (${BP}, '${U.client}', 'transfer', 100, 'in_progress', '${U.driver}', now() - interval '10 hours', now() - interval '10 hours', 120)`);
+  await expectRows("0072: a ride 8 hours past its arrival is no longer tracked", "driver", windowIs(BP), 0);
+  await expectRows("0072: the next pickup is tracked instead", "driver", windowIs(BU), 1);
+  await expectOk("0072: server moves the start to 3 hours ago", "server", `update public.bookings set started_at = now() - interval '3 hours' where id = ${BP}`);
+  await expectRows("0072: within arrival + 4 hours the ride in progress is tracked first", "driver", windowIs(BP), 1);
+  await expectRows("0072: and the position goes to that ride", "driver", "select 1 where public.report_location(9.9, -84.1)", 1);
+  await expectRows("0072: stored on the ride in progress", "admin", `select 1 from public.driver_locations where booking_id = ${BP}`, 1);
+  await expectOk("0072: server moves the start back to 10 hours ago", "server", `update public.bookings set started_at = now() - interval '10 hours' where id = ${BP}`);
+  await expectRows("0072: the next report goes to the upcoming pickup", "driver", "select 1 where public.report_location(9.9, -84.1)", 1);
+  await expectRows("0072: no position is stored for the stale ride any more", "admin", `select 1 from public.driver_locations where booking_id = ${BP}`, 0);
+  await expectOk("0072: server adds an 8-hour day tour started 10 hours ago", "server", `
+    insert into public.bookings (id, client_id, service_type, catalog_item_id, total_price, status, assigned_driver_id, scheduled_at, started_at)
+    values (${BT}, '${U.client}', 'day_tour', 'dt1', 100, 'in_progress', '${U.driver}', now() - interval '10 hours', now() - interval '10 hours')`);
+  await expectRows("0072: a day tour counts its catalog length (8 h + 4 h > 10 h)", "driver", windowIs(BT), 1);
+  await expectOk("0072: server ends the tour", "server", `update public.bookings set status = 'completed' where id = ${BT}`);
+  // The team is alerted once about the stale ride, and its last position is cleared.
+  await expectOk("0072: server stores a stale position on the stale ride", "server",
+    `update public.driver_locations set booking_id = ${BP} where driver_id = '${U.driver}'`);
+  await expectRows("0072: a driver calling the overdue check claims nothing", "driver", "select * from public.claim_overdue_trips()", 0);
+  await expectRows("0072: and the stale position is still there for the server's check", "admin", `select 1 from public.driver_locations where booking_id = ${BP}`, 1);
+  await expectRows("0072: the overdue ride is claimed for one alert", "server", `select 1 from public.claim_overdue_trips() where id = ${BP}`, 1);
+  await expectRows("0072: its stale position is erased", "admin", `select 1 from public.driver_locations where booking_id = ${BP}`, 0);
+  await expectRows("0072: and it is not claimed twice", "server", `select 1 from public.claim_overdue_trips() where id = ${BP}`, 0);
+  await expectRows("0072: a ride still within its window is not claimed", "server", `select 1 from public.claim_overdue_trips() where id = ${BU}`, 0);
+  // Chat: a newly assigned driver reads from the moment they were assigned.
+  await expectOk("0072: server adds a booking without a driver", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, status, scheduled_at)
+    values (${BX}, '${U.client}', 'transfer', 100, 'pending_bids', now() + interval '2 days')`);
+  await expectRows("0072: no driver, no assignment time", "admin", `select 1 from public.bookings where id = ${BX} and driver_assigned_at is null`, 1);
+  await expectOk("0072: the traveller asks the team before the assignment", "server",
+    `select public.post_chat_message(${BX}, null, 'client', 'Can I get a refund if we cancel?', null, null)`);
+  await expectOk("0072: the team answers", "server", `select public.post_chat_message(${BX}, '${U.admin}', 'admin', 'Yes, minus the card fee.', null, null)`);
+  await db.exec(`update public.trip_chats set sent_at = now() - interval '10 minutes' where booking_id = ${BX}`);
+  await expectOk("0072: the team assigns the driver", "admin", `update public.bookings set assigned_driver_id = '${U.driver}', status = 'confirmed' where id = ${BX}`);
+  await expectOk("0072: the traveller writes again", "server", `select public.post_chat_message(${BX}, null, 'client', 'See you at 2pm!', null, null)`);
+  await expectRows("0072: the new driver reads only messages from their assignment on", "driver", `select 1 from public.trip_chats where booking_id = ${BX}`, 1);
+  await expectRows("0072: and that is the new one", "driver", `select 1 from public.trip_chats where booking_id = ${BX} and message = 'See you at 2pm!'`, 1);
+  await expectRows("0072: unread badge counts only what the driver can read", "driver", `select 1 from public.my_chat_unread() where booking_id = ${BX} and unread = 1`, 1);
+  await expectRows("0072: the team still reads everything", "admin", `select 1 from public.trip_chats where booking_id = ${BX}`, 3);
+  await expectRows("0072: the traveller's account still reads everything", "client", `select 1 from public.trip_chats where booking_id = ${BX}`, 3);
+  await expectBlocked("0072: the driver cannot move their assignment time back", "driver",
+    `update public.bookings set driver_assigned_at = now() - interval '1 year' where id = ${BX}`, { affected: 0 });
+  await expectOk("0072: even a direct write by the team is ignored", "admin", `update public.bookings set driver_assigned_at = now() - interval '1 year' where id = ${BX}`);
+  await expectRows("0072: the assignment time stays as stamped", "driver", `select 1 from public.trip_chats where booking_id = ${BX}`, 1);
+  await expectOk("0072: unassigning clears the assignment time", "admin", `update public.bookings set assigned_driver_id = null, status = 'pending_bids' where id = ${BX}`);
+  await expectRows("0072: cleared", "admin", `select 1 from public.bookings where id = ${BX} and driver_assigned_at is null`, 1);
+  await expectOk("0072: the team assigns the driver again", "admin", `update public.bookings set assigned_driver_id = '${U.driver}', status = 'confirmed' where id = ${BX}`);
+  // Suspended (or rejected) drivers: no upcoming trips, no chat, no location; past trips stay.
+  await expectRows("0072: approved driver sees upcoming trips", "driver", `select 1 from public.my_trips() where id in (${BU}, ${BX})`, 2);
+  await expectOk("0072: the team suspends the driver", "admin", `update public.drivers set kyc_status = 'suspended' where id = '${U.driver}'`);
+  await expectRows("0072: suspended driver sees no confirmed or in-progress trips", "driver",
+    "select 1 from public.my_trips() where status in ('confirmed', 'in_progress', 'pending_bids', 'pending_payment')", 0);
+  await expectRows("0072: but still sees completed trips (settlement, cash)", "driver", `select 1 from public.my_trips() where id = ${BC} and cash_to_collect = 110`, 1);
+  await expectRows("0072: suspended driver has no tracking window", "driver", "select * from public.tracking_window()", 0);
+  await expectRows("0072: and their positions are refused", "driver", "select 1 where not public.report_location(9.9, -84.1)", 1);
+  await expectRows("0072: and the stored position is erased", "admin", `select 1 from public.driver_locations where driver_id = '${U.driver}'`, 0);
+  await expectRows("0072: suspended driver reads no chat", "driver", `select 1 from public.trip_chats where booking_id = ${BX}`, 0);
+  await expectRows("0072: and has no unread badges", "driver", "select * from public.my_chat_unread()", 0);
+  await expectOk("0072: the team rejects instead", "admin", `update public.drivers set kyc_status = 'rejected' where id = '${U.driver}'`);
+  await expectRows("0072: rejected driver sees no upcoming trips either", "driver", `select 1 from public.my_trips() where id in (${BU}, ${BX})`, 0);
+  await expectOk("0072: the team re-approves", "admin", `update public.drivers set kyc_status = 'approved' where id = '${U.driver}'`);
+  await expectRows("0072: re-approved: trips are back", "driver", `select 1 from public.my_trips() where id in (${BU}, ${BX})`, 2);
+  await expectRows("0072: re-approved: chat is back from the assignment", "driver", `select 1 from public.trip_chats where booking_id = ${BX}`, 0);
+  await expectOk("0072: the traveller writes once more", "server", `select public.post_chat_message(${BX}, null, 'client', 'Thanks!', null, null)`);
+  await expectRows("0072: the driver reads it", "driver", `select 1 from public.trip_chats where booking_id = ${BX}`, 1);
+  await expectOk("0072: driver withdraws consent", "driver", "select public.set_location_consent(false)");
+  await db.exec(`reset role; delete from public.trip_chats where booking_id in (${all}); delete from public.chat_reads where booking_id in (${all}); delete from public.contact_flags where booking_id in (${all}); delete from public.bookings where id in (${all});`);
+}
 
 // --- Payments -------------------------------------------------------------------------------
 await expectBlocked("client cannot record a payment", "client", `
