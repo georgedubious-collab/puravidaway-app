@@ -80,6 +80,20 @@ eq("bad time box", r.crLocalToIso("30/11/2026 9:00"), null);
 eq("refund equal to the policy needs no reason", r.refundProblem(120.5, 120.5, 120.5, "", "es"), null);
 ok("changed refund without a reason is refused (ES)", /motivo/.test(r.refundProblem(60, 120.5, 120.5, "", "es") ?? ""));
 eq("changed refund with a reason is fine", r.refundProblem(60, 120.5, 120.5, "Half the tour ran", "en"), null);
+// "Mark refund as paid" (2026-12-19): never more than was received; a different amount needs a reason.
+eq("refund paid = owed: fine, no reason", r.refundPaidProblem(100, 100, 120.5, "", "es"), null);
+ok("refund paid above what was received is refused (ES)", /mayor que lo recibido/.test(r.refundPaidProblem(130, 100, 120.5, "typo fix", "es") ?? ""));
+ok("…(EN)", /more than what was received/.test(r.refundPaidProblem(120.51, 120.5, 120.5, "", "en") ?? ""));
+ok("refund paid differs from owed without a reason is refused", /motivo/.test(r.refundPaidProblem(90, 100, 120.5, "", "es") ?? ""));
+eq("refund paid differs from owed with a reason is fine", r.refundPaidProblem(90, 100, 120.5, "Bank fee taken", "en"), null);
+ok("unreadable amount is refused", r.refundPaidProblem(null, 100, 120.5, "", "es") !== null);
+ok("zero is refused", r.refundPaidProblem(0, 100, 120.5, "", "es") !== null);
+{
+  const { readFileSync } = await import("node:fs");
+  const crm = readFileSync(new URL("../src/app/admin/bookings/crmActions.ts", import.meta.url), "utf8");
+  const mark = crm.slice(crm.indexOf("export async function markRefundPaid"));
+  ok("markRefundPaid checks refundPaidProblem before saving", mark.indexOf("refundPaidProblem(") > 0 && mark.indexOf("refundPaidProblem(") < mark.indexOf('.from("booking_refunds").update('));
+}
 ok("refund above what was received is refused", /more than/.test(r.refundProblem(130, 120.5, 120.5, "goodwill", "en") ?? ""));
 ok("unreadable amount is refused", Boolean(r.refundProblem(r.parseMoney("12,50"), 0, 20, "", "en")));
 ok("every rule has words in both languages", ["free_24h", "late_or_no_show", "we_cancelled", "weather"].every((x) => r.ruleText(x, "es") && r.ruleText(x, "en")));
@@ -178,6 +192,39 @@ const re = cm.driverReassignedEmail({ lang: "es", driverName: "Carlos Mora", ref
 ok("reassigned email: Spanish, neutral, says they don't need to do it", re.subject.startsWith("Viaje reasignado: CRPT-1") && re.lines[0] === "Hola Carlos:" && re.lines[1].includes("fue reasignado. Ya no tiene que hacerlo") && re.lines[1].includes("hora de Costa Rica"));
 ok("reassigned email: no reason, traveller details or money", !/Emily|Smith|@|\+506|\$|USD|precio|price|motivo|reason|canceló|equipo decidió/i.test(JSON.stringify(re).replace("https://x/driver/trips", "")));
 ok("reassigned email in English for drivers who use English", cm.driverReassignedEmail({ lang: "en", driverName: null, ref: "CRPT-1", route: "A → B", when: "x", tripsUrl: "u" }).lines[1].includes("was reassigned"));
+
+// --- Stale booking page (src/lib/bookingSave.ts, 2026-12-19) --------------------------------------
+// A page opened before a driver marked the trip completed, another admin assigned someone, or the
+// booking was cancelled must not write its old status / driver back.
+{
+  const { readFileSync } = await import("node:fs");
+  const ph = await import("../src/lib/adminPhone.ts");
+  const bs = await import("../src/lib/bookingSave.ts");
+  const now = { status: "confirmed", assigned_driver_id: "d1", assigned_vehicle_id: "v1" };
+  eq("assignment key", [bs.assignmentKey(now), bs.assignmentKey({ ...now, assigned_vehicle_id: null }), bs.assignmentKey({ ...now, assigned_driver_id: null, assigned_vehicle_id: null })], ["d1:v1", "d1:", ""]);
+  eq("nothing changed since the page opened → save", bs.changedSinceOpened({ statusWas: "confirmed", assignmentWas: "d1:v1" }, now), false);
+  eq("driver marked it completed meanwhile → refused", bs.changedSinceOpened({ statusWas: "confirmed", assignmentWas: "d1:v1" }, { ...now, status: "completed" }), true);
+  eq("booking cancelled meanwhile → refused (no un-cancel)", bs.changedSinceOpened({ statusWas: "confirmed", assignmentWas: "d1:v1" }, { ...now, status: "cancelled" }), true);
+  eq("another admin assigned a driver meanwhile → refused", bs.changedSinceOpened({ statusWas: "pending_bids", assignmentWas: "" }, { ...now, status: "pending_bids" }), true);
+  eq("vehicle swapped meanwhile → refused", bs.changedSinceOpened({ statusWas: "confirmed", assignmentWas: "d1:v1" }, { ...now, assigned_vehicle_id: "v2" }), true);
+  eq("booking gone → not a stale-page question", bs.changedSinceOpened({ statusWas: "confirmed", assignmentWas: "" }, null), false);
+  eq("a form without the fields (sent before this change) is not checked", bs.changedSinceOpened({ statusWas: null, assignmentWas: null }, { ...now, status: "completed" }), false);
+  eq("publish button sends what it saw", ph.publishFields("b1", { status: "confirmed", assigned_driver_id: null, assigned_vehicle_id: null }), [["id", "b1"], ["status", "pending_bids"], ["assignment", ""], ["status_was", "confirmed"], ["assignment_was", ""]]);
+
+  // The assigned driver / vehicle is always in the list, even when no longer approved (⚠).
+  const opts = [{ value: "d2:v2", label: "Ana — Hiace", problems: [] }];
+  eq("current pairing missing → added first, marked", bs.keepCurrentOption(opts, "d1:v1", "Carlos — Rav4", "no aprobado"), [{ value: "d1:v1", label: "Carlos — Rav4", problems: ["no aprobado"] }, ...opts]);
+  eq("current pairing already listed → unchanged", bs.keepCurrentOption(opts, "d2:v2", "x", "y"), opts);
+  eq("nobody assigned → unchanged", bs.keepCurrentOption(opts, "", "x", "y"), opts);
+
+  const actionsSrc = readFileSync(new URL("../src/app/admin/bookings/actions.ts", import.meta.url), "utf8");
+  ok("updateBooking refuses a stale save before writing", actionsSrc.indexOf("changedSinceOpened(") > 0 && actionsSrc.indexOf("changedSinceOpened(") < actionsSrc.indexOf('.from("bookings")\n      .update('));
+  const pageSrc = readFileSync(new URL("../src/app/admin/bookings/[id]/page.tsx", import.meta.url), "utf8");
+  ok("booking page sends status_was and assignment_was", pageSrc.includes('name="status_was"') && pageSrc.includes('name="assignment_was"'));
+  ok("booking page keeps the assigned driver in the list", pageSrc.includes("keepCurrentOption("));
+  const dispatchSrc = readFileSync(new URL("../src/app/admin/dispatch/page.tsx", import.meta.url), "utf8");
+  ok("dispatch Asignar sends status_was and assignment_was", dispatchSrc.includes('name="status_was"') && dispatchSrc.includes('name="assignment_was"'));
+}
 
 // --- Scorecard -----------------------------------------------------------------------------------
 const NOW = new Date("2026-11-12T18:00:00Z");
@@ -356,7 +403,30 @@ ok("typed place without a route is refused (never priced as a guess)", threw);
   eq("promo: traveller pays price − discount", Math.round(pm.total_price * 100), priced.totalCents - line.discountCents);
   eq("promo: driver gives up half", Math.round(pm.driver_payout * 100), split.payoutCents - line.driverCents);
   eq("deleted code: the old discount is kept", be.editPromoLine(promoBooking, item, null, catalog).discountCents, 1800);
-  ok("cash booking: the cash fee follows the new price", be.newMoney({ ...booking, payment_mode: "cash_driver" }, priced, noPromo, catalog, false).cash_fee > 0);
+  // A fixed-amount code (2026-12-19): an edit never gives more discount than the booking already had
+  // (a $30 code split over two rides gave this ride $10; re-applying it to one ride would give $30).
+  const fixed = { discount_type: "fixed", value: 30, applies_to: "both" };
+  const splitRide = { ...booking, promo_code: "WELCOME30", promo_discount: 10 };
+  eq("fixed code over two rides: the edit keeps this ride's $10, not the full $30", be.editPromoLine(splitRide, item, fixed, catalog).discountCents, 1000);
+  const fixedLine = be.editPromoLine(splitRide, item, fixed, catalog);
+  eq("…still split 50/50", [fixedLine.driverCents, fixedLine.platformCents], [500, 500]);
+  eq("fixed code on a cheaper new ride: capped by what the new ride allows", be.editPromoLine({ ...splitRide, promo_discount: 30 }, { ...item, totalCents: 2000 }, fixed, catalog).discountCents,
+    Math.min(3000, be.editPromoLine({ ...splitRide, promo_discount: 99999 }, { ...item, totalCents: 2000 }, fixed, catalog).discountCents));
+  eq("percent code: unchanged (follows the new price, even above the old discount)", be.editPromoLine({ ...promoBooking, promo_discount: 1 }, item, { discount_type: "percent", value: 10, applies_to: "both" }, catalog).discountCents, Math.round(priced.totalCents * 0.1));
+
+  // A job whose listed payout was kept (migration 0068): the edit moves it to the new usual split,
+  // so reopening the job later doesn't bring back the old (maybe higher than the new price) payout.
+  eq("listed payout follows the new suggested payout", be.listedPayoutPatch({ listed_payout: 160 }, m), { listed_payout: m.driver_payout });
+  eq("no listed payout: nothing", be.listedPayoutPatch({ listed_payout: null }, m), {});
+  eq("listed payout already right: nothing", be.listedPayoutPatch({ listed_payout: m.driver_payout }, m), {});
+  eq("price kept: nothing", be.listedPayoutPatch({ listed_payout: 160 }, null), {});
+  {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("../src/app/admin/bookings/editActions.ts", import.meta.url), "utf8");
+    ok("the save writes listedPayoutPatch from the usual-split price", src.includes("listedPayoutPatch(b, plan.price.update)"));
+    ok("the edit reads listed_payout", be.EDITABLE_BOOKING_COLS.includes("listed_payout"));
+  }
+  ok("cash booking: the cash fee follows the new price",be.newMoney({ ...booking, payment_mode: "cash_driver" }, priced, noPromo, catalog, false).cash_fee > 0);
 
   // Day tour: the pickup place is free text; only the date / time can move the price.
   const tour = { ...booking, service_type: "day_tour", catalog_item_id: catalog.dayTours[0].id, vehicle_class: null, origin: null, destination: null, origin_coords: null, destination_coords: null, pickup_place: "Hotel Uno" };
@@ -441,7 +511,7 @@ ok("typed place without a route is refused (never priced as a guess)", threw);
   eq("secondary: live trip → Ver en el mapa", ph.secondaryActions(soon, ctx), ["assign", "edit", "map"]);
   eq("secondary: cancelled → none", ph.secondaryActions({ ...base, status: "cancelled" }, ctx), []);
 
-  eq("publish = the status form with pending_bids and nobody", ph.publishFields("b1"), [["id", "b1"], ["status", "pending_bids"], ["assignment", ""]]);
+  eq("publish = the status form with pending_bids and nobody (+ what it saw)", ph.publishFields("b1", { status: "pending_payment", assigned_driver_id: null, assigned_vehicle_id: null }).slice(0, 3), [["id", "b1"], ["status", "pending_bids"], ["assignment", ""]]);
   eq("attention next steps", [ph.nextStep(base, 0, NOW), ph.nextStep(closed, 2, NOW), ph.nextStep(closed, 0, NOW), ph.nextStep(open, 0, NOW), ph.nextStep({ ...base, driver_payout: null }, 0, NOW)],
     ["publish", "choose_offer", "repost", "waiting", "assign"]);
   eq("next step words (Spanish first)", [ph.nextStepText("publish", "es"), ph.nextStepText("choose_offer", "es"), ph.nextStepText("repost", "en")],
@@ -451,7 +521,7 @@ ok("typed place without a route is refused (never priced as a guess)", threw);
   // (driver alerts when the status becomes pending_bids) and the database trigger (1-hour window).
   const page = readFileSync(new URL("../src/app/admin/bookings/[id]/page.tsx", import.meta.url), "utf8");
   const bar = page.slice(page.indexOf('primary === "publish"'), page.indexOf('primary === "repost"'));
-  ok("publish button sends updateBooking with publishFields", bar.includes("action={updateBooking}") && bar.includes("publishFields(b.id)"));
+  ok("publish button sends updateBooking with publishFields", bar.includes("action={updateBooking}") && bar.includes("publishFields(b.id, b)"));
   ok("publish asks first, in the page (no window.confirm)", bar.includes('kind: "always"') && !page.includes("window.confirm"));
   const actions = readFileSync(new URL("../src/app/admin/bookings/actions.ts", import.meta.url), "utf8");
   ok("updateBooking alerts the drivers when a booking is posted", /status === "pending_bids" && before && before\.status !== "pending_bids"\) \{\s*after\(\(\) => notifyDriversOfJobs\(\[id\]\)\)/.test(actions));

@@ -167,10 +167,12 @@ export interface EditableBooking {
   amount_paid: number | string | null;
   /** On a card still held (Stripe): charged later, at most the booking's price then. */
   amount_held: number | string | null;
+  /** The payout the job was listed at before an offer was accepted (migration 0068). */
+  listed_payout?: number | string | null;
 }
 
 export const EDITABLE_BOOKING_COLS =
-  "id, booking_ref, status, service_type, catalog_item_id, origin, destination, origin_coords, destination_coords, sightseeing_stops, vehicle_class, scheduled_at, passenger_count, flight_or_hotel_notes, driver_notes, pickup_place, preferences, sign_text, sign_hide_name, drive_minutes, total_price, night_premium, driver_payout, platform_fee, company_costs, pass_through, cash_fee, payment_mode, promo_code, promo_discount, claimed_at, assigned_driver_id, amount_paid, amount_held";
+  "id, booking_ref, status, service_type, catalog_item_id, origin, destination, origin_coords, destination_coords, sightseeing_stops, vehicle_class, scheduled_at, passenger_count, flight_or_hotel_notes, driver_notes, pickup_place, preferences, sign_text, sign_hide_name, drive_minutes, total_price, night_premium, driver_payout, platform_fee, company_costs, pass_through, cash_fee, payment_mode, promo_code, promo_discount, claimed_at, assigned_driver_id, amount_paid, amount_held, listed_payout";
 
 export type ChangeField = "origin" | "destination" | "scheduled_at" | "pickup_place" | "flight_or_hotel_notes" | "driver_notes";
 
@@ -297,6 +299,12 @@ export function editPromoLine(
   catalog?: Pick<CatalogData, "driverCommissionBps">,
 ): PromoLine {
   if (!b.promo_code) return { discountCents: 0, driverCents: 0, platformCents: 0 };
+  if (code?.discount_type === "fixed") {
+    // A fixed amount may have been shared over several rides of the trip: this ride only ever keeps
+    // what it already had (re-applying the whole code to one ride would give it all again).
+    const d = Math.max(0, Math.min(cents(b.promo_discount), applyPromo(code, [item], catalog).lines[0].discountCents));
+    return { discountCents: d, ...splitDiscount(d) };
+  }
   if (code) return applyPromo(code, [item], catalog).lines[0];
   const d = Math.max(0, Math.min(cents(b.promo_discount), maxDiscountCents(item, catalog)));
   return { discountCents: d, ...splitDiscount(d) };
@@ -338,6 +346,21 @@ export function newMoney(
     promo_discount: dollars(line.discountCents),
     cash_fee: b.payment_mode === "cash_driver" ? dollars(cashFeeCents(total, catalog.cashFeeBps)) : 0,
   };
+}
+
+/**
+ * The payout a job was listed at before an offer was accepted (bookings.listed_payout, migration
+ * 0068) comes back when the job reopens. After the team saves a new price it follows the new
+ * usual-split payout (`update`), so a reopened job never shows the old one (which could be more
+ * than the new price). Nothing when the booking has none or the price was kept (`update` null).
+ */
+export function listedPayoutPatch(
+  b: { listed_payout?: number | string | null },
+  update: Pick<Money, "driver_payout"> | null,
+): { listed_payout?: number } {
+  if (b.listed_payout == null || !update || update.driver_payout == null) return {};
+  if (cents(b.listed_payout) === cents(update.driver_payout)) return {};
+  return { listed_payout: update.driver_payout };
 }
 
 /** The accepted offer stays the payout unless the team asks to update it (Jorge's rule). */

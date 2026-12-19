@@ -141,6 +141,24 @@ export function parseMoney(raw: string): number | null {
 }
 
 /**
+ * "Mark refund as paid" (pre-launch review 2026-12-19): the amount sent back can't be more than
+ * what was received for the booking, and an amount different from the refund owed needs a reason
+ * (3+ characters, kept in the booking history). Returns a problem in the team's language, or null.
+ */
+export function refundPaidProblem(amount: number | null, owed: number, received: number, reason: string, lang: "es" | "en"): string | null {
+  const es = lang === "es";
+  if (amount === null || cents(amount) <= 0)
+    return es ? "Escriba el monto devuelto, por ejemplo 45.50." : "Enter the amount refunded, e.g. 45.50.";
+  if (cents(amount) > cents(received))
+    return es ? "El reembolso no puede ser mayor que lo recibido." : "The refund can't be more than what was received.";
+  if (cents(amount) !== cents(owed) && reason.trim().length < 3)
+    return es
+      ? "El monto es distinto al reembolso a deber: escriba el motivo."
+      : "The amount differs from the refund owed: write the reason.";
+  return null;
+}
+
+/**
  * Check what the team confirmed before cancelling: the refund owed can't be negative or more than
  * what was received, and a refund that differs from the policy needs a reason (3+ characters).
  * Returns a problem in the team's language, or null.

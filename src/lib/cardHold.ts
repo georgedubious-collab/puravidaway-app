@@ -199,3 +199,36 @@ export function paymentFits(
   });
   return covered ? "covered" : "mismatch";
 }
+
+/**
+ * `paymentFits` with the read results checked first (2026-12-19). `bookings` = null when reading
+ * them failed. A failed read, a booking row that isn't there, or a payment whose Stripe metadata
+ * names no booking is "error": nothing is saved or refunded, Stripe's webhook tries again later
+ * and the team is told. Never "covered": that would refund a payment the trip really owes.
+ */
+export function checkoutOutcome(
+  lines: { bookingId: string; cents: number }[],
+  bookings: PayableBooking[] | null,
+  tripId: string,
+): "fits" | "covered" | "mismatch" | "error" {
+  if (!bookings || lines.length === 0) return "error";
+  const found = new Set(bookings.map((b) => b.id));
+  if (lines.some((l) => !found.has(l.bookingId))) return "error";
+  return paymentFits(lines, bookings, tripId);
+}
+
+/**
+ * What a finished checkout means for the trip page (recordCheckout's answer):
+ *   - "paid" / "held": saved (held = an old card hold, before 2026-12-19);
+ *   - "refunded": a payment the trip didn't owe, refunded in full;
+ *   - "error": a charged payment that couldn't be checked, saved or refunded yet. Stripe's webhook
+ *     tries again; the page asks the traveller not to pay again;
+ *   - "none": nothing to report (no payment, or not this trip's).
+ */
+export type CheckoutState = "held" | "paid" | "refunded" | "none" | "error";
+
+/** The answer for a payment that was given back (`fit` covered or mismatch). */
+export function unowedState(fit: "covered" | "mismatch", held: boolean, refunded: boolean): CheckoutState {
+  if (held) return fit === "covered" ? "held" : "none";
+  return refunded ? "refunded" : "error";
+}

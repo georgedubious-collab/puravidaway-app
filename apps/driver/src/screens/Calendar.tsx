@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
+import { calendarErrorText } from "../appRules";
 import { useT } from "../i18n";
 import { supabase } from "../supabase";
 import { C, S } from "../theme";
@@ -55,10 +56,11 @@ export function Calendar({ trips, demoBlocked }: { trips: Trip[]; /** Sample blo
     const { error } = await supabase.rpc("set_unavailable", { p_day: day, p_blocked: block });
     setBusy("");
     if (error) {
-      const known = /^(You have a trip|Pick a day|Only drivers)/.test(error.message);
+      // The database's refusals are in English: shown in the app's language.
+      const known = calendarErrorText(error.message, lang);
       return setMsg({
         ok: false,
-        text: known ? error.message : t("No se pudo actualizar ese día. Revise su conexión e intente de nuevo.", "Couldn't update that day. Check your connection and try again."),
+        text: known ?? t("No se pudo actualizar ese día. Revise su conexión e intente de nuevo.", "Couldn't update that day. Check your connection and try again."),
       });
     }
     setMsg({

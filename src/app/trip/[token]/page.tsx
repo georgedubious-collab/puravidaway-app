@@ -282,7 +282,7 @@ export default async function TripPage({ params, searchParams }: Props) {
           <RateDriver action={rateDriver} token={token} bookingId={toRate.id} driverFirstName={toRateDriver.firstName} ride={itemName(toRate)} lang={lang} />
         )}
 
-        {justPaid !== "none" && (
+        {(justPaid === "paid" || justPaid === "held") && (
           <div role="status" className="flex gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
             <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
             <p>
@@ -296,7 +296,29 @@ export default async function TripPage({ params, searchParams }: Props) {
             </p>
           </div>
         )}
-        {STRIPE_ENABLED && payDueCents > 0 && (
+        {justPaid === "refunded" && (
+          <div role="status" className="flex gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-sky-600" />
+            <p>
+              <strong>{t("We refunded this payment in full.", "Le devolvimos este pago completo.")}</strong>{" "}
+              {t(
+                "This trip didn't owe it: it was already paid, or its price changed while you were paying. Your bank may take a few days to show the refund.",
+                "Este viaje no lo debía: ya estaba pagado, o su precio cambió mientras usted pagaba. Su banco puede tardar unos días en mostrar el reembolso.",
+              )}
+            </p>
+          </div>
+        )}
+        {justPaid === "error" && (
+          <div role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+            <strong>{t("We're still confirming your payment.", "Todavía estamos confirmando su pago.")}</strong>{" "}
+            {t(
+              "Please don't pay again. Reload this page in a few minutes; if it still doesn't show as paid, message us on WhatsApp and our team will check it.",
+              "Por favor no pague de nuevo. Vuelva a cargar esta página en unos minutos; si todavía no aparece como pagado, escríbanos por WhatsApp y nuestro equipo lo revisará.",
+            )}
+          </div>
+        )}
+        {/* Hidden while a payment that just came back is still being confirmed: no second payment. */}
+        {STRIPE_ENABLED && payDueCents > 0 && justPaid !== "error" && (
           <form action={startTripPayment} className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50 p-4">
             <input type="hidden" name="token" value={token} />
             {payNote === "cancelled" && (

@@ -30,6 +30,7 @@ import { getTeamLang } from "@/lib/teamLangServer";
 import { categoryLabel, isVehicleCategory, jobClassLabel, seatsFit, vehicleCanServe } from "@/lib/vehicleEligibility";
 import { AdminActionForm } from "@/components/admin/AdminActionForm";
 import { acceptOffer, repostJob, updateBooking } from "../bookings/actions";
+import { assignmentKey } from "@/lib/bookingSave";
 import { POSTING_WINDOW_MINUTES, canRepost, postingLabel, postingMinutesLeft, postingState } from "@/lib/postingWindow";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -871,6 +872,9 @@ function AssignPanel({
                             >
                               <input type="hidden" name="id" value={b.id} />
                               <input type="hidden" name="assignment" value={`${d.id}:${v.id}`} />
+                              {/* What the panel showed: refused if another admin changed the booking meanwhile (src/lib/bookingSave.ts). */}
+                              <input type="hidden" name="status_was" value={b.status} />
+                              <input type="hidden" name="assignment_was" value={assignmentKey(b)} />
                               <label className="text-xs font-bold text-[#33443C]">
                                 {t("Estado al asignar", "Status after assigning")}
                                 <select

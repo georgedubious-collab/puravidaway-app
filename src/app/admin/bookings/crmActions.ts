@@ -13,6 +13,7 @@ import {
   crLocalToIso,
   parseMoney,
   refundByPolicy,
+  refundPaidProblem,
   refundProblem,
   type CancelledBy,
   type RefundMethod,
@@ -115,25 +116,34 @@ export async function markRefundPaid(_prev: FormState, fd: FormData): Promise<Fo
   const lang = await getTeamLang();
   const t = makeT(lang);
   return runAction(async () => {
-    await requireRole("admin", "/admin/bookings");
+    const me = await requireRole("admin", "/admin/bookings");
     const id = String(fd.get("id") ?? "");
     if (!UUID.test(id)) throw new InputError(t("No se encontró la reserva.", "Booking not found."));
     const db = (await createSupabaseServerClient())!;
     let patch: Record<string, unknown>;
+    let reason = "";
     if (fd.get("undo") === "1") {
       patch = { refund_paid_amount: null, refund_paid_on: null, refund_method: null };
     } else {
       const amount = parseMoney(String(fd.get("amount") ?? ""));
       const on = String(fd.get("paid_on") ?? "");
       const method = String(fd.get("method") ?? "") as RefundMethod;
-      if (!amount || amount <= 0) throw new InputError(t("Escriba el monto devuelto, por ejemplo 45.50.", "Enter the amount refunded, e.g. 45.50."));
+      // The refund owed and what was received, as recorded when the booking was cancelled.
+      const { data: refund } = await db.from("booking_refunds").select("refund_due, amount_received").eq("booking_id", id).maybeSingle();
+      if (!refund) throw new InputError(t("Esta reserva no tiene un reembolso registrado.", "This booking has no refund recorded."));
+      reason = String(fd.get("paid_reason") ?? "").trim().slice(0, 500);
+      const problem = refundPaidProblem(amount, Number(refund.refund_due ?? 0), Number(refund.amount_received ?? 0), reason, lang);
+      if (problem) throw new InputError(problem);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(on)) throw new InputError(t("Elija la fecha del reembolso.", "Pick the refund date."));
       if (!REFUND_METHODS.includes(method)) throw new InputError(t("Elija cómo se devolvió.", "Pick how it was refunded."));
       patch = { refund_paid_amount: amount, refund_paid_on: on, refund_method: method };
+      if (amount !== null && Math.round(amount * 100) === Math.round(Number(refund.refund_due ?? 0) * 100)) reason = "";
     }
     const { data, error } = await db.from("booking_refunds").update(patch).eq("booking_id", id).select("booking_id");
     if (error) throw new Error(error.message);
     if (!data?.length) throw new InputError(t("Esta reserva no tiene un reembolso registrado.", "This booking has no refund recorded."));
+    // Why the amount paid differs from the refund owed: kept in the booking history.
+    if (reason) await logBookingEvent(id, me.id, "refund_paid", { reason });
     revalidatePath(`/admin/bookings/${id}`);
   }, t("No se pudo guardar el reembolso.", "Couldn't save the refund."));
 }

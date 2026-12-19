@@ -46,6 +46,7 @@ import { Icon, PhoneSectionTitle, SoftChip } from "@/components/admin/ui";
 import { statusView } from "@/lib/adminBookings";
 import { shortPlace } from "@/lib/adminDisplay";
 import { primaryAction, publishFields, secondaryActions } from "@/lib/adminPhone";
+import { assignmentKey, keepCurrentOption } from "@/lib/bookingSave";
 import { busySpan, durationText } from "@/lib/dispatch";
 import { liveMapHref } from "@/lib/liveTrips";
 
@@ -222,7 +223,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
   const tripDay = scheduledParts(b.scheduled_at)?.ymd;
   const { data: daysOff } = tripDay ? await supabase.from("driver_unavailable").select("driver_id").eq("day", tripDay) : { data: [] };
   const unavailable = new Set((daysOff ?? []).map((u) => u.driver_id as string));
-  const options = (drivers ?? []).flatMap((d) =>
+  const approvedOptions = (drivers ?? []).flatMap((d) =>
     d.driver_vehicles
       .filter((v) => v.status === "approved")
       .map((v) => {
@@ -244,6 +245,14 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
       }),
   );
   const current = b.assigned_driver_id && b.assigned_vehicle_id ? `${b.assigned_driver_id}:${b.assigned_vehicle_id}` : "";
+  // The driver already on the booking stays in the list even when suspended or the vehicle is no
+  // longer approved (⚠), so saving the page doesn't silently remove them (src/lib/bookingSave.ts).
+  const options = keepCurrentOption(
+    approvedOptions,
+    current,
+    `${waDriver?.full_name ?? t("Conductor", "Driver")} — ${waVehicle?.make_model ?? t("vehículo", "vehicle")} ${waVehicle?.plate ?? ""}`,
+    t("conductor o vehículo ya no aprobado", "driver or vehicle no longer approved"),
+  );
   // The assigned vehicle's category can't serve the booked class: a clear warning for the team.
   const assignedVehicle = (drivers ?? []).flatMap((d) => d.driver_vehicles).find((v) => v.id === b.assigned_vehicle_id);
   const categoryMismatch =
@@ -884,6 +893,9 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
             ]}
           >
             <input type="hidden" name="id" value={b.id} />
+            {/* What the page showed when it opened: a save is refused if someone changed the booking meanwhile (src/lib/bookingSave.ts). */}
+            <input type="hidden" name="status_was" value={b.status} />
+            <input type="hidden" name="assignment_was" value={assignmentKey(b)} />
             <div className="grid gap-4 sm:grid-cols-2">
               <label className={field.label}>
                 {t("Estado", "Status")}
@@ -941,7 +953,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               <textarea name="admin_notes" rows={3} defaultValue={note?.notes ?? ""} className={field.textarea} />
             </label>
           </AdminActionForm>
-          {options.length === 0 && (
+          {approvedOptions.length === 0 && (
             <p className="mt-3 text-sm text-[#5F6F67]">
               {t(
                 "Todavía no hay conductores aprobados con un vehículo aprobado. Apruébelos en",
@@ -1104,6 +1116,16 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                         </select>
                       </label>
                     </div>
+                    <label className={field.label}>
+                      {t("Si el monto es distinto al reembolso a deber: ¿por qué?", "If the amount differs from the refund owed: why?")}
+                      <input name="paid_reason" maxLength={500} className={field.input} />
+                      <span className={field.hint}>
+                        {t(
+                          `Como máximo lo recibido (${usd(refund.amount_received)}). Queda en el historial.`,
+                          `At most what was received (${usd(refund.amount_received)}). Recorded in the history.`,
+                        )}
+                      </span>
+                    </label>
                   </AdminActionForm>
                 )}
                 {refund.refund_paid_amount && (
@@ -1216,7 +1238,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                 },
               ]}
             >
-              {publishFields(b.id).map(([k, v]) => (
+              {publishFields(b.id, b).map(([k, v]) => (
                 <input key={k} type="hidden" name={k} value={v} />
               ))}
             </AdminActionForm>
