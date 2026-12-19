@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FlatList, RefreshControl, Text, TextInput, View } from "react-native";
 import { api } from "../api";
+import { chosenVehicleId } from "../appRules";
 import { crDateTime, plural, townName, usd } from "../format";
 import { useT } from "../i18n";
 import { supabase } from "../supabase";
@@ -177,6 +178,8 @@ function JobCard({
   const [custom, setCustom] = useState(false);
   const [amount, setAmount] = useState(String(open && job.my_offer != null ? Math.round(Number(job.my_offer)) : (payout ?? "")));
   const [vehicleId, setVehicleId] = useState(vehicles[0]?.id ?? "");
+  // Worked out on every draw: the vehicles can load after this job (the button then stayed greyed out).
+  const chosen = chosenVehicleId(vehicles, vehicleId);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -200,7 +203,7 @@ function JobCard({
   async function send(value: string) {
     setBusy(true);
     setMsg(null);
-    const res = await api("/driver/offers", { booking_id: job.id, vehicle_id: vehicleId, amount: value.trim(), note: note.trim() });
+    const res = await api("/driver/offers", { booking_id: job.id, vehicle_id: chosen, amount: value.trim(), note: note.trim() });
     setBusy(false);
     setMsg(
       res.ok
@@ -273,7 +276,7 @@ function JobCard({
                   <Chip
                     key={v.id}
                     label={(v.make_model ?? t("Vehículo", "Vehicle")) + " · " + (v.passenger_capacity ?? "?") + t(" asientos", " seats")}
-                    on={v.id === vehicleId}
+                    on={v.id === chosen}
                     onPress={() => setVehicleId(v.id)}
                   />
                 ))}
@@ -288,7 +291,7 @@ function JobCard({
               maxLength={300}
               style={S.input}
             />
-            <Btn label={t("Enviar oferta", "Send offer")} icon="paper-plane-outline" onPress={() => void send(amount)} busy={busy} disabled={!vehicleId || !amount.trim()} />
+            <Btn label={t("Enviar oferta", "Send offer")} icon="paper-plane-outline" onPress={() => void send(amount)} busy={busy} disabled={!chosen || !amount.trim()} />
             <View style={{ alignItems: "center" }}>
               <LinkBtn label={t("Cancelar", "Cancel")} onPress={() => setCustom(false)} color={C.muted} />
             </View>
@@ -306,7 +309,7 @@ function JobCard({
               onPress={() => void send(String(payout))}
               busy={busy}
               color={C.emerald}
-              disabled={!vehicleId}
+              disabled={!chosen}
             />
             <View style={{ alignItems: "center" }}>
               <LinkBtn
