@@ -127,6 +127,27 @@ check("old deposit booking counts as online", h.onlineDueCents({ status: "confir
   check("two rides, one already paid → mismatch", h.paymentFits([{ bookingId: "a", cents: 10000 }, { bookingId: "b", cents: 10000 }], [bk("a", { amount_paid: 100 }), bk("b")], "t1") === "mismatch");
   check("no lines → never fits", h.paymentFits([], [], "t1") !== "fits");
   check("unknown booking → never fits", h.paymentFits([{ bookingId: "zz", cents: 100 }], [], "t1") !== "fits");
+
+  // Before saving a charged payment (2026-12-19): a failed read or a missing booking is an error
+  // (retry later, tell the team), never "covered" — that would refund a payment the trip owes.
+  const one = [{ bookingId: "a", cents: 10000 }];
+  check("outcome: fits", h.checkoutOutcome(one, [bk("a")], "t1") === "fits");
+  check("outcome: second payment → covered", h.checkoutOutcome(one, [bk("a", { amount_paid: 100 })], "t1") === "covered");
+  check("outcome: price went down → mismatch", h.checkoutOutcome(one, [bk("a", { total_price: 80 })], "t1") === "mismatch");
+  check("outcome: bookings read failed → error", h.checkoutOutcome(one, null, "t1") === "error");
+  check("outcome: booking row missing → error, not covered", h.checkoutOutcome(one, [], "t1") === "error");
+  check(
+    "outcome: one of two booking rows missing → error",
+    h.checkoutOutcome([...one, { bookingId: "b", cents: 5000 }], [bk("a")], "t1") === "error",
+  );
+  check("outcome: no lines in Stripe's metadata → error", h.checkoutOutcome([], [bk("a")], "t1") === "error");
+
+  // What the trip page says about a payment that was given back.
+  check("given back, charged and refunded → refunded", h.unowedState("covered", false, true) === "refunded");
+  check("mismatch, refunded → refunded too", h.unowedState("mismatch", false, true) === "refunded");
+  check("charged but the refund failed → error (Stripe retries)", h.unowedState("covered", false, false) === "error");
+  check("old hold, covered → held", h.unowedState("covered", true, false) === "held");
+  check("old hold, mismatch → none", h.unowedState("mismatch", true, false) === "none");
 }
 
 if (fail) {

@@ -34,6 +34,7 @@
     "test:money": "node --no-warnings scripts/test-money-report.mjs",
     "test:pinned": "node --no-warnings scripts/test-pinned-prices.mjs",
     "test:card-holds": "node --no-warnings scripts/test-card-holds.mjs",
+    "test:stripe-record": "node --no-warnings scripts/test-stripe-record.mjs",
     "test:driver-leads": "node --no-warnings scripts/test-driver-leads.mjs",
     "test:dates": "node --no-warnings scripts/test-dates.mjs",
     "test:live-map": "node --no-warnings scripts/test-live-map.mjs",
