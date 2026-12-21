@@ -95,6 +95,24 @@ export async function reviewDriver(_prev: FormState, fd: FormData): Promise<Form
     revalidatePath("/admin/drivers");
     revalidatePath(`/admin/drivers/${id}`);
     revalidatePath("/admin");
+
+    // Say plainly what happened: the bare "Saved" was easy to miss on a phone.
+    if (decision === "approve") {
+      const pending = await supabase
+        .from("driver_vehicles")
+        .select("id", { count: "exact", head: true })
+        .eq("driver_id", id)
+        .neq("status", "approved");
+      return (pending.count ?? 0) > 0
+        ? t(
+            "✓ Aprobado: ya es conductor. Falta aprobar su vehículo abajo para que reciba trabajos.",
+            "✓ Approved: they're now a driver. Approve their vehicle below so they can get jobs.",
+          )
+        : t("✓ Aprobado: ya es conductor.", "✓ Approved: they're now a driver.");
+    }
+    if (decision === "checked") return t("✓ Cambios revisados, sigue aprobado.", "✓ Changes checked, still approved.");
+    if (decision === "reject") return t("✓ Rechazado. Se le muestra su mensaje.", "✓ Rejected. They see your message.");
+    return t("✓ Suspendido. Ya no recibe trabajos nuevos.", "✓ Suspended. No new jobs from now on.");
   }, t("No se pudo guardar la decisión. Intente de nuevo.", "Couldn't save the decision. Please try again."));
 }
 
