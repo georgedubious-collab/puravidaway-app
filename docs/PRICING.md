@@ -126,7 +126,35 @@ or a few dollars under, Daytrip's lowest published price**: base **$30 + $0.90/k
 minimum $120** (migration 0016). SJO → La Fortuna $162 (Daytrip $161), Manuel Antonio $202
 ($205), Tamarindo $324 ($338), LIR → Tamarindo $132 ($136), SJO → Santa Teresa $346 with the
 ferry for 2 ($356). Daytrip's seasonal swing (e.g. La Fortuna $161 → $185) is matched by our
-season multipliers (high season +15%, peak +25%).
+season multipliers (high season +15%, peak +25%). *(The minimum and the season surcharges were
+changed on 2026-12-30, see the next paragraph.)*
+
+**Revised 2026-12-30 (Jorge), after a price check against Daytrip, Viator, GetTransfer, Welcome
+Pickups and local companies.** Three changes, all made by hand in the live database at
+`/admin/pricing` (no migration; the built-in catalog in `src/lib/catalog.ts` and
+`src/lib/pinnedPrices.ts` was updated to match):
+
+1. **Minimum fare $60** (was $120). Short airport rides (SJO airport to San José and nearby)
+   were about double the market: Daytrip starts at $60–70 there. The rest of the formula is
+   unchanged (base $30 + $0.90/km + $10/hour); long routes were already 3–8% under Daytrip.
+2. **No season surcharge.** High season (Dec–Apr) went from ×1.15 to ×1.00 and peak holidays
+   (Christmas / New Year / Easter week) from ×1.25 to ×1.00, so every date costs the same. The
+   seasons, their dates and the multiplier boxes stay at `/admin/pricing`, and the code still
+   applies whatever multiplier is set there; with every season at 1.00 the website and the app
+   show one price and say nothing about seasons (`seasonsVary()` in `src/lib/catalogModel.ts`).
+   Day tours use the same multipliers, so they also cost the same all year.
+3. **La Fortuna ↔ Monteverde pinned** (§4.5): the formula ($148 Economy, $165 Standard) was about 25% under
+   Daytrip, which only lowered what the driver earns. Pinned about 4–5% under Daytrip's $197
+   low / $200 sedan, the same both ways:
+
+   | Economy | Standard Sedan | Minivan | 4x4 | Van |
+   | ---: | ---: | ---: | ---: | ---: |
+   | $187 | $192 | $230 | $250 | $259 |
+
+A database built only from the migrations (the test database of `npm run test:db` and
+`npm run e2e:full`) still has the earlier values: minimum $120, high ×1.15, peak ×1.25 and no
+La Fortuna ↔ Monteverde pin. Those tests check the rules with those numbers and were left as
+they are.
 
 **Puerto Jiménez (added 2026-11-12, for Jorge to review):** same formula, no special case. SJO →
 Puerto Jiménez 370 km / 6 h → Standard **$423** (Daytrip Sedan $530, Lite $518), back $486 with
@@ -172,8 +200,8 @@ formula covers everything, and fixed prices exist where marketing needs a round 
 - **What it replaces.** Only the formula's ride price for that pair and class, i.e. the amount
   after the vehicle factor and the area factor. So with a pin the area factor no longer makes
   "leaving" dearer than "arriving".
-- **What still applies on top, unchanged:** the season multiplier from the database (Standard
-  $499 → $573.85 in high season, $623.75 at peak), the night premium (+20% → $598.80), stops,
+- **What still applies on top, unchanged:** the season multiplier from the database (every
+  season is ×1.00 since 2026-12-30; with a ×1.15 season set, Standard $499 → $573.85), the night premium (+20% → $598.80), stops,
   ferries and the Drake Bay boat fee, the cash booking fee, promo codes (same 50/50 split and cap)
   and the driver's payout (80% of the shared part: $399.20 on $499).
 - **Classes.** A class left empty on a pinned route keeps the formula. The "4x4 + Sierpe boat"
@@ -285,7 +313,7 @@ used in the tests, the live site asks Google):
 | Ride La Fortuna → Manuel Antonio / Quepos | town table, formula §4 | $290 |
 | La Fortuna Waterfall, 1 h 30 | $30.00 waiting + 11 km × $0.90 = $9.90 + 24 min × $10/h = $4.00 → $43.90 | $44 |
 | Proyecto Asis, 2 h | $40.00 waiting + 24 km × $0.90 = $21.60 + 38 min × $10/h = $6.33 → $67.93 | $68 |
-| **Total** | green season ×1.00 (high season ×1.15 = $462.30) | **$402** |
+| **Total** | every season ×1.00 since 2026-12-30 (a ×1.15 season would make it $462.30) | **$402** |
 | Driver's payout | 80% | $321.60 |
 | Our share | 20% | $80.40 |
 
@@ -387,6 +415,10 @@ it moves to the driver side.
    are limited to 70–130% of the suggestion.
 9. **Waiting time: $20/hour** (Jorge, 2026-11-09; he first suggested $30, the market check
    showed ~1 h free then $10–20/h). The driver gets their usual share (80%). Built in step 5.
+
+10. **Price level check, 2026-12-30 (Jorge):** minimum fare $60 (was $120), no high-season or
+    peak-holiday surcharge (both ×1.00), La Fortuna ↔ Monteverde pinned at $187 / $192 / $230 /
+    $250 / $259. Reasons and details in the §4.2 note "Revised 2026-12-30".
 
 **Still open:** none for the job board. Drake Bay boat fares and 4x4-only areas (step 4b) are
 deferred by Jorge.

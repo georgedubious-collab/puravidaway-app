@@ -128,7 +128,16 @@ for (const p of ROUTE_PAGES) {
     const formula = pageFromPrices(p.origin, p.destination, noPins);
     ok(`${slug}: without the pin the formula price is back`, formula.fromCents === (p.origin === "SJO" ? 38100 : 43800), String(formula.fromCents));
   }
-  const other = ROUTE_PAGES.filter((p) => !(p.origin === "PuertoJimenez" || p.destination === "PuertoJimenez"));
+  // La Fortuna ↔ Monteverde is pinned too since 2026-12-30: from $187 (Economy), both ways.
+  const fortuna = ROUTE_PAGES.filter((p) => [p.origin, p.destination].sort().join(">") === "Arenal>Monteverde");
+  ok("La Fortuna ↔ Monteverde has a page in each direction", fortuna.length === 2, String(fortuna.length));
+  for (const p of fortuna) {
+    const pinned = pageFromPrices(p.origin, p.destination, BUILT_IN_CATALOG);
+    ok(`${p.slug}: "from" is the pinned Economy price`, pinned.fromCents === 18700 && pinned.cheapest.id === "economy", String(pinned.fromCents));
+    const table = pageVehiclePrices(p.origin, p.destination, BUILT_IN_CATALOG).map((c) => c.cents).join(",");
+    ok(`${p.slug}: class table is the pinned prices`, table === "18700,19200,23000,25000,25900", table);
+  }
+  const other = ROUTE_PAGES.filter((p) => !(p.origin === "PuertoJimenez" || p.destination === "PuertoJimenez") && !fortuna.includes(p));
   ok("every other route page keeps its formula price", other.every((p) => pageFromPrices(p.origin, p.destination, BUILT_IN_CATALOG).fromCents === pageFromPrices(p.origin, p.destination, noPins).fromCents));
 }
 

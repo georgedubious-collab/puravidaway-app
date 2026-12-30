@@ -2,7 +2,7 @@ import { ArrowRight, Backpack, Check, Clock, Info, MapPin, Minus, Users } from "
 import Link from "next/link";
 import { REGION_NAMES, type DayTour, type Region } from "@/lib/catalog";
 import { localizeCatalog, regionName } from "@/lib/catalogEs";
-import type { CatalogData } from "@/lib/catalogModel";
+import { seasonsVary, type CatalogData } from "@/lib/catalogModel";
 import { getCatalog } from "@/lib/catalogSource";
 import { BLOG_PATH, articlePath, articlesForHubs } from "@/lib/blog";
 import { airportGuideForHub, airportPath, destinationPath } from "@/lib/guides";
@@ -78,7 +78,10 @@ export async function TourDetailPage({ page, lang }: { page: TourPage; lang: Pub
   const bookHref = localizedHref(tourBookHref(tour.id), lang);
   const bps = defaultSeasonBps(catalog);
   const defaultSeason = catalog.seasons.find((s) => s.isDefault);
-  const seasons = [...catalog.seasons].sort((a, b) => a.priority - b.priority);
+  // The price table has one column per season that costs something different. While every season
+  // costs the same there is one "Price" column and the page names no season.
+  const varies = seasonsVary(catalog);
+  const seasons = [...catalog.seasons].sort((a, b) => a.priority - b.priority).filter((s, i) => varies || (defaultSeason ? s.isDefault : i === 0));
   const fromCents = tourPerPersonCents(tour, 4, bps);
   const soloCents = tourPerPersonCents(tour, 1, bps);
   const enRouteCents = applyMultiplier(tour.enRouteUpgradeCents ?? 0, bps);
@@ -147,7 +150,11 @@ export async function TourDetailPage({ page, lang }: { page: TourPage; lang: Pub
         >
           <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
             <table className="w-full text-left text-sm">
-              <caption className="sr-only">{t(lang, `Price per person of the ${tour.name} tour, by group size and season`, `Precio por persona del tour ${tour.name}, según el grupo y la temporada`)}</caption>
+              <caption className="sr-only">
+                {varies
+                  ? t(lang, `Price per person of the ${tour.name} tour, by group size and season`, `Precio por persona del tour ${tour.name}, según el grupo y la temporada`)
+                  : t(lang, `Price per person of the ${tour.name} tour, by group size`, `Precio por persona del tour ${tour.name}, según el grupo`)}
+              </caption>
               <thead className="bg-slate-50 text-xs text-slate-600 align-bottom">
                 <tr>
                   <th scope="col" className="px-2.5 sm:px-4 py-3 font-bold uppercase tracking-wide">
@@ -155,7 +162,7 @@ export async function TourDetailPage({ page, lang }: { page: TourPage; lang: Pub
                   </th>
                   {seasons.map((s) => {
                     // "High season (Dec–Apr)": the name on top, the dates in small type under it, so three seasons fit a phone.
-                    const [main, ...rest] = s.name.split(" (");
+                    const [main, ...rest] = varies ? s.name.split(" (") : [t(lang, "Price", "Precio")];
                     return (
                       <th key={s.id} scope="col" className="px-2.5 sm:px-4 py-3 font-normal">
                         <span className="block font-bold text-slate-800">{main}</span>
@@ -185,8 +192,8 @@ export async function TourDetailPage({ page, lang }: { page: TourPage; lang: Pub
             <p>
               {t(
                 lang,
-                `For example, in ${lower(season.name)}: 2 travellers pay ${formatUSDWhole(quoteDayTour(tour.id, false, 2, season, catalog))} in total, and 4 travellers ${formatUSDWhole(quoteDayTour(tour.id, false, 4, season, catalog))}. These are the same prices as in our trip builder; the exact price for your date is shown before you book.`,
-                `Por ejemplo, en ${lower(season.name)}: 2 viajeros pagan ${formatUSDWhole(quoteDayTour(tour.id, false, 2, season, catalog))} en total, y 4 viajeros ${formatUSDWhole(quoteDayTour(tour.id, false, 4, season, catalog))}. Son los mismos precios de nuestro planificador de viajes; el precio exacto para su fecha aparece antes de reservar.`,
+                `For example${varies ? `, in ${lower(season.name)}` : ""}: 2 travellers pay ${formatUSDWhole(quoteDayTour(tour.id, false, 2, season, catalog))} in total, and 4 travellers ${formatUSDWhole(quoteDayTour(tour.id, false, 4, season, catalog))}. These are the same prices as in our trip builder; the exact price for your date is shown before you book.`,
+                `Por ejemplo${varies ? `, en ${lower(season.name)}` : ""}: 2 viajeros pagan ${formatUSDWhole(quoteDayTour(tour.id, false, 2, season, catalog))} en total, y 4 viajeros ${formatUSDWhole(quoteDayTour(tour.id, false, 4, season, catalog))}. Son los mismos precios de nuestro planificador de viajes; el precio exacto para su fecha aparece antes de reservar.`,
               )}
             </p>
             <p>
@@ -429,8 +436,8 @@ export async function TourDetailPage({ page, lang }: { page: TourPage; lang: Pub
                 offerCount: 3,
                 description: t(
                   lang,
-                  `Price per person by group size (1, 2–3, 4 or more travellers), ${lower(season.name)}`,
-                  `Precio por persona según el grupo (1, 2–3, 4 o más viajeros), ${lower(season.name)}`,
+                  `Price per person by group size (1, 2–3, 4 or more travellers)${varies ? `, ${lower(season.name)}` : ""}`,
+                  `Precio por persona según el grupo (1, 2–3, 4 o más viajeros)${varies ? `, ${lower(season.name)}` : ""}`,
                 ),
                 url: `${SITE_URL}${bookHref}`,
               },

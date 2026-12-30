@@ -122,6 +122,15 @@ $25/45 min, Carara $55/90 min, Poás $68/2 h) are in the same range or richer be
 guided — keep that difference visible.
 
 ### Implications for Costa Rica Private Transfers
+**Price check, 2026-12-30 (Jorge; Daytrip, Viator, GetTransfer, Welcome Pickups, local
+companies).** Long routes were already 3–8% under Daytrip and stay as they are. Three things were
+out of line and were changed that day (details in `docs/PRICING.md` §4.2 "Revised 2026-12-30"):
+short airport rides were about double the market because of the $120 minimum (Daytrip from
+$60–70), so the **minimum fare is $60**; **La Fortuna ↔ Monteverde** was about 25% under Daytrip
+($197 low / $200 sedan), so it is pinned at $187 / $192 / $230 / $250 / $259 (4–5% under); and
+the **season surcharges are gone** (high +15% and peak +25% are both 0%), so every date costs the
+same.
+
 1. Transfer prices must be **per route × vehicle class**, never flat. Our flat $175 is ~$27 high
    on SJO→La Fortuna and ~$160 low on SJO→Tamarindo (vs Sedan).
 2. **Underserved corridors are where Daytrip is expensive:** Southern Pacific (MA→Uvita $317),

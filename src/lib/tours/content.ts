@@ -103,8 +103,8 @@ export const TOUR_CONTENT: TourPageContent[] = [
       q(
         "How much does the Arenal Volcano, waterfall and hot springs tour cost?",
         "¿Cuánto cuesta el tour del volcán Arenal, la catarata y las aguas termales?",
-        "In green season, {pp1} per person for one traveller, {pp2} each for 2 or 3 travellers and {pp4} each for 4 or more, with the guide, entrances and lunch included. Other seasons cost more (see the price table); the exact price for your date is shown before you book.",
-        "En temporada verde, {pp1} por persona para un viajero, {pp2} cada uno para 2 o 3 viajeros y {pp4} cada uno para 4 o más, con guía, entradas y almuerzo incluidos. Las otras temporadas cuestan más (vea la tabla de precios); el precio exacto para su fecha aparece antes de reservar.",
+        "In green season, {pp1} per person for one traveller, {pp2} each for 2 or 3 travellers and {pp4} each for 4 or more, with the guide, entrances and lunch included. The exact price for your date is shown before you book.",
+        "En temporada verde, {pp1} por persona para un viajero, {pp2} cada uno para 2 o 3 viajeros y {pp4} cada uno para 4 o más, con guía, entradas y almuerzo incluidos. El precio exacto para su fecha aparece antes de reservar.",
       ),
       q(
         "Is the tour private?",
@@ -185,8 +185,8 @@ export const TOUR_CONTENT: TourPageContent[] = [
       q(
         "How much does the Manuel Antonio park and catamaran tour cost?",
         "¿Cuánto cuesta el tour del parque Manuel Antonio y el catamarán?",
-        "In green season, {pp1} per person for one traveller, {pp2} each for 2 or 3 travellers and {pp4} each for 4 or more, with the guide, park entrance, catamaran and lunch included. Other seasons cost more (see the price table); the exact price for your date is shown before you book.",
-        "En temporada verde, {pp1} por persona para un viajero, {pp2} cada uno para 2 o 3 viajeros y {pp4} cada uno para 4 o más, con guía, entrada al parque, catamarán y almuerzo incluidos. Las otras temporadas cuestan más (vea la tabla de precios); el precio exacto para su fecha aparece antes de reservar.",
+        "In green season, {pp1} per person for one traveller, {pp2} each for 2 or 3 travellers and {pp4} each for 4 or more, with the guide, park entrance, catamaran and lunch included. The exact price for your date is shown before you book.",
+        "En temporada verde, {pp1} por persona para un viajero, {pp2} cada uno para 2 o 3 viajeros y {pp4} cada uno para 4 o más, con guía, entrada al parque, catamarán y almuerzo incluidos. El precio exacto para su fecha aparece antes de reservar.",
       ),
       q(
         "Can I do this tour on a Tuesday?",
@@ -274,8 +274,8 @@ export const TOUR_CONTENT: TourPageContent[] = [
       q(
         "How much does the Sierpe mangroves and Caño Island tour cost?",
         "¿Cuánto cuesta el tour de los manglares de Sierpe y la Isla del Caño?",
-        "In green season, {pp1} per person for one traveller, {pp2} each for 2 or 3 travellers and {pp4} each for 4 or more, with the guide, entrances and lunch included. Other seasons cost more (see the price table); the exact price for your date is shown before you book.",
-        "En temporada verde, {pp1} por persona para un viajero, {pp2} cada uno para 2 o 3 viajeros y {pp4} cada uno para 4 o más, con guía, entradas y almuerzo incluidos. Las otras temporadas cuestan más (vea la tabla de precios); el precio exacto para su fecha aparece antes de reservar.",
+        "In green season, {pp1} per person for one traveller, {pp2} each for 2 or 3 travellers and {pp4} each for 4 or more, with the guide, entrances and lunch included. The exact price for your date is shown before you book.",
+        "En temporada verde, {pp1} por persona para un viajero, {pp2} cada uno para 2 o 3 viajeros y {pp4} cada uno para 4 o más, con guía, entradas y almuerzo incluidos. El precio exacto para su fecha aparece antes de reservar.",
       ),
       q(
         "Does this tour go to Corcovado National Park?",
@@ -360,8 +360,8 @@ export const TOUR_CONTENT: TourPageContent[] = [
       q(
         "How much does the Monteverde hanging bridges, zipline and night walk tour cost?",
         "¿Cuánto cuesta el tour de puentes colgantes, canopy y caminata nocturna en Monteverde?",
-        "In green season, {pp1} per person for one traveller, {pp2} each for 2 or 3 travellers and {pp4} each for 4 or more, with the guide, entrances and lunch included. Other seasons cost more (see the price table); the exact price for your date is shown before you book.",
-        "En temporada verde, {pp1} por persona para un viajero, {pp2} cada uno para 2 o 3 viajeros y {pp4} cada uno para 4 o más, con guía, entradas y almuerzo incluidos. Las otras temporadas cuestan más (vea la tabla de precios); el precio exacto para su fecha aparece antes de reservar.",
+        "In green season, {pp1} per person for one traveller, {pp2} each for 2 or 3 travellers and {pp4} each for 4 or more, with the guide, entrances and lunch included. The exact price for your date is shown before you book.",
+        "En temporada verde, {pp1} por persona para un viajero, {pp2} cada uno para 2 o 3 viajeros y {pp4} cada uno para 4 o más, con guía, entradas y almuerzo incluidos. El precio exacto para su fecha aparece antes de reservar.",
       ),
       q(
         "Is it cold in Monteverde at night?",

@@ -95,7 +95,11 @@ check("23:30 is 05:30 UTC the next day", new Date(dates.costaRicaTimestamp("2027
 
 // --- 4. Prices. SJO → Manuel Antonio, Standard Sedan.
 const GREEN = "2027-06-15"; // green season, ×1.00
-const HIGH = "2027-02-10"; // high season, ×1.15
+const HIGH = "2027-02-10"; // high season: ×1.00 built in, ×1.15 in `seasoned`
+// Since 2026-12-30 no season costs more (every built-in multiplier is 1.00). The season rules stay
+// in the code and can be switched on again at /admin/pricing, so they are tested with the
+// multiplier the database had before: high season × 1.15.
+const seasoned = { ...catalog, seasons: catalog.seasons.map((s) => (s.id === "high" ? { ...s, multiplierBps: 11500 } : s)) };
 const ride = (time) => ({ kind: "transfer", origin: "SJO", destination: "ManuelAntonio", vehicleId: "sedan", stopIds: [], pax: 2, ...(time ? { pickupTime: time } : {}), pricing: "fixed" });
 const price = (raw, date = GREEN, cat = catalog) => priceItem(parseSpec(raw), date, cat);
 
@@ -113,8 +117,10 @@ check("old-style request without a time: no premium", old.totalCents, day.totalC
 check("old-style request without a time: premium 0", old.nightCents, 0);
 
 // Order of operations with a season: base → vehicle → season → night.
-const dayHigh = price(ride("09:00"), HIGH);
-const nightHigh = price(ride("23:30"), HIGH);
+check("no season surcharge (built-in): a high season date costs the same by day", price(ride("09:00"), HIGH).totalCents, day.totalCents);
+check("no season surcharge (built-in): …and at night", price(ride("23:30"), HIGH).totalCents, Math.round(day.totalCents * 1.2));
+const dayHigh = price(ride("09:00"), HIGH, seasoned);
+const nightHigh = price(ride("23:30"), HIGH, seasoned);
 check("high season by day = green × 1.15", dayHigh.totalCents, Math.round(day.totalCents * 1.15));
 check("high season at night = green × 1.15 × 1.20", nightHigh.totalCents, Math.round(Math.round(day.totalCents * 1.15) * 1.2));
 
@@ -156,11 +162,11 @@ check("boat: the premium is 20% of the ride without the boat fee", boatNight.nig
 check("boat: total = day + premium", boatNight.totalCents, boatDay.totalCents + boatNight.nightCents);
 
 // A pinned route price (docs/PRICING.md §4.5) is marked up like the formula's: +20% of the pin, after the season.
-const pinned = (time, date = GREEN) => price({ ...ride(time), destination: "PuertoJimenez" }, date);
+const pinned = (time, date = GREEN, cat = catalog) => price({ ...ride(time), destination: "PuertoJimenez" }, date, cat);
 check("pinned route by day (SJO → Puerto Jiménez, Standard)", pinned("09:00").totalCents, 49900);
 check("pinned route at night: +20% of the pinned price", pinned("23:30").nightCents, 9980);
 check("pinned route at night: total", pinned("23:30").totalCents, 59880);
-check("pinned route, high season at night: pin × season × 1.2", pinned("23:30", HIGH).totalCents, Math.round(49900 * 1.15 * 1.2));
+check("pinned route, high season at night: pin × season × 1.2", pinned("23:30", HIGH, seasoned).totalCents, Math.round(49900 * 1.15 * 1.2));
 check("pinned route: payout rises by 80% of the premium",
   splitPayout(pinned("23:30").totalCents, 0, catalog, 0).payoutCents - splitPayout(pinned("09:00").totalCents, 0, catalog, 0).payoutCents, Math.round(9980 * 0.8));
 
@@ -185,7 +191,7 @@ check("premium switched off: 23:30 costs the day price", price(ride("23:30"), GR
 
 console.log(`SJO → Manuel Antonio, Standard Sedan, green season: ${lines.join(" · ")}`);
 console.log(`Driver payout: ${usd(payDay.payoutCents)} by day → ${usd(payNight.payoutCents)} at 23:30 (+${usd(payNight.payoutCents - payDay.payoutCents)})`);
-console.log(`High season: ${usd(dayHigh.totalCents)} by day → ${usd(nightHigh.totalCents)} at 23:30`);
+console.log(`High season with a 15% surcharge set: ${usd(dayHigh.totalCents)} by day → ${usd(nightHigh.totalCents)} at 23:30`);
 console.log(`Ferry route: ${usd(ferryDay.totalCents)} → ${usd(ferryNight.totalCents)} (ferry ${usd(ferryDay.ferryCents)} both); Drake Bay boat: ${usd(boatDay.totalCents)} → ${usd(boatNight.totalCents)} (boat ${usd(boat.extraFeeCents)} both)`);
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);

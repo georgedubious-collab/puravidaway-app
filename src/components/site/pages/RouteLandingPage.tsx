@@ -12,6 +12,7 @@ import { DriverStandards } from "@/components/trust/DriverStandards";
 import { Reviews } from "@/components/trust/Reviews";
 import { AIRPORT_HUBS, DRAKE_BOAT_MINUTES, HUB_IDS, HUB_REGION, HUBS, orSimilar, routeKm, routeMinutes, stopFitsRoute } from "@/lib/catalog";
 import { entranceLabel, hubName, localizeCatalog, regionName } from "@/lib/catalogEs";
+import { seasonsVary } from "@/lib/catalogModel";
 import { getCatalog } from "@/lib/catalogSource";
 import { articlePath, articlesForPair } from "@/lib/blog";
 import { airportGuideForHub, airportPath, destinationGuideForHub, destinationPath, fillGuideText } from "@/lib/guides";
@@ -62,6 +63,8 @@ export async function RouteLandingPage({ page, lang }: { page: RoutePage; lang: 
   };
   const highPct = pct("high");
   const peakPct = pct("peak");
+  // With no season costing more or less, the page shows one price and names no season.
+  const varies = seasonsVary(catalog);
   const seasonName = (defaultSeason?.name ?? t(lang, "Green season", "Temporada verde")).replace(/^./, (c) => c.toLowerCase());
   const href = localizedHref(builderHref(origin, destination), lang);
   const from = shortHubName(origin, lang);
@@ -250,17 +253,29 @@ export async function RouteLandingPage({ page, lang }: { page: RoutePage; lang: 
             <div className="mt-4 max-w-3xl space-y-2 text-sm leading-relaxed text-slate-600">
               {lang === "es" ? (
                 <p>
-                  Precios de {seasonName} por el vehículo completo, no por persona, los mismos de nuestro planificador de viajes; el precio exacto para
-                  su fecha aparece antes de reservar.
-                  {highPct > 0 ? ` De diciembre a abril se suma un ${highPct}%` : ""}
-                  {peakPct > 0 ? `; en Navidad–Año Nuevo y Semana Santa, un ${peakPct}%.` : highPct > 0 ? "." : ""} {nightSentence(catalog.nightPremium, lang)}
+                  {varies ? `Precios de ${seasonName} por el vehículo completo` : "Precios por el vehículo completo"}, no por persona, los mismos de nuestro
+                  planificador de viajes; el precio exacto para su fecha aparece antes de reservar.
+                  {highPct > 0 && peakPct > 0
+                    ? ` De diciembre a abril se suma un ${highPct}%; en Navidad–Año Nuevo y Semana Santa, un ${peakPct}%.`
+                    : highPct > 0
+                      ? ` De diciembre a abril se suma un ${highPct}%.`
+                      : peakPct > 0
+                        ? ` En Navidad–Año Nuevo y Semana Santa se suma un ${peakPct}%.`
+                        : ""}{" "}
+                  {nightSentence(catalog.nightPremium, lang)}
                 </p>
               ) : (
                 <p>
-                  {seasonName.replace(/^./, (c) => c.toUpperCase())} prices for the whole vehicle, not per person, the same as in our trip builder; the
-                  exact price for your date is shown before you book.
-                  {highPct > 0 ? ` December to April adds ${highPct}%` : ""}
-                  {peakPct > 0 ? `; Christmas–New Year and Easter week add ${peakPct}%.` : highPct > 0 ? "." : ""} {nightSentence(catalog.nightPremium, lang)}
+                  {varies ? `${seasonName.replace(/^./, (c) => c.toUpperCase())} prices for the whole vehicle` : "Prices are for the whole vehicle"}, not per
+                  person, the same as in our trip builder; the exact price for your date is shown before you book.
+                  {highPct > 0 && peakPct > 0
+                    ? ` December to April adds ${highPct}%; Christmas–New Year and Easter week add ${peakPct}%.`
+                    : highPct > 0
+                      ? ` December to April adds ${highPct}%.`
+                      : peakPct > 0
+                        ? ` Christmas–New Year and Easter week add ${peakPct}%.`
+                        : ""}{" "}
+                  {nightSentence(catalog.nightPremium, lang)}
                 </p>
               )}
               <p>

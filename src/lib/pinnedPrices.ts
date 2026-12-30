@@ -34,19 +34,21 @@ export interface PinnedPrice {
 }
 
 /**
- * Built-in copy of the seeded pins (migration 0058), used only when the database isn't
- * connected or the table can't be read, like the other built-in pricing numbers.
- * SJO ↔ Puerto Jiménez, about 5% under Daytrip's matching class (Jorge, 2026-11-12).
+ * Built-in copy of the live pins, used only when the database isn't connected or the table
+ * can't be read, like the other built-in pricing numbers.
+ *   - SJO ↔ Puerto Jiménez, about 5% under Daytrip's matching class (Jorge, 2026-11-12;
+ *     seeded by migration 0058).
+ *   - La Fortuna (Arenal) ↔ Monteverde, about 4–5% under Daytrip's $197 low / $200 sedan
+ *     (Jorge, 2026-12-30; the formula was 25% under). Added to the live table by hand at
+ *     /admin/pricing, so no migration seeds it.
  */
-export const PINNED_PRICES_DEFAULT: PinnedPrice[] = (
-  [
-    ["economy", 48900],
-    ["sedan", 49900],
-    ["suv", 54900],
-    ["4x4", 58500],
-    ["van", 60500],
-  ] as const
-).map(([vehicleId, cents]) => ({ origin: "SJO", destination: "PuertoJimenez", vehicleId, cents, bothWays: true }));
+const PINNED_ROUTES: readonly (readonly [HubId, HubId, readonly (readonly [string, number])[]])[] = [
+  ["SJO", "PuertoJimenez", [["economy", 48900], ["sedan", 49900], ["suv", 54900], ["4x4", 58500], ["van", 60500]]],
+  ["Arenal", "Monteverde", [["economy", 18700], ["sedan", 19200], ["suv", 23000], ["4x4", 25000], ["van", 25900]]],
+];
+export const PINNED_PRICES_DEFAULT: PinnedPrice[] = PINNED_ROUTES.flatMap(([origin, destination, classes]) =>
+  classes.map(([vehicleId, cents]) => ({ origin, destination, vehicleId, cents, bothWays: true })),
+);
 
 /**
  * Classes that are another class plus a fixed extra: the "4x4 + Sierpe boat" combo is the 4x4

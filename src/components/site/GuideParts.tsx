@@ -3,7 +3,7 @@ import Link from "next/link";
 import { whatsAppLink } from "@/lib/cart";
 import { routeMinutes, type HubId } from "@/lib/catalog";
 import { hubName } from "@/lib/catalogEs";
-import type { CatalogData } from "@/lib/catalogModel";
+import { seasonsVary, type CatalogData } from "@/lib/catalogModel";
 import { fillGuideText, guideRidePrice, type GuideFaq, type L, type OtherWay } from "@/lib/guides";
 import { formatDuration, formatUSD } from "@/lib/pricing";
 import { localizedHref, t, type PublicLang } from "@/lib/publicLang";
@@ -57,7 +57,9 @@ export function RidesTable({
   caption: string;
   updated: string;
 }) {
-  const seasonName = catalog.seasons.find((s) => s.isDefault)?.name ?? t(lang, "Green season", "Temporada verde");
+  const seasonName = (catalog.seasons.find((s) => s.isDefault)?.name ?? t(lang, "Green season", "Temporada verde")).replace(/^./, (c) => c.toLowerCase());
+  // Named only while some season costs more or less than the default one.
+  const inSeason = seasonsVary(catalog) ? t(lang, ` in ${seasonName}`, ` en ${seasonName}`) : "";
   return (
     <div>
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
@@ -111,8 +113,8 @@ export function RidesTable({
       </div>
       <p className="mt-3 text-sm text-slate-600">
         {lang === "es"
-          ? `Tiempos de puerta a puerta, realistas para las carreteras de Costa Rica; el tráfico y la lluvia pueden sumar tiempo. Precios por el vehículo completo en ${seasonName.replace(/^./, (c) => c.toLowerCase())}, los mismos de nuestro planificador de viajes; el precio exacto para su fecha aparece antes de reservar. Texto revisado el ${formatGuideDate(updated, lang)}.`
-          : `Door-to-door times, realistic for Costa Rica's roads; traffic and rain can add time. Prices are for the whole vehicle in ${seasonName.replace(/^./, (c) => c.toLowerCase())}, the same as in our trip builder; the exact price for your date is shown before you book. Text reviewed on ${formatGuideDate(updated, lang)}.`}
+          ? `Tiempos de puerta a puerta, realistas para las carreteras de Costa Rica; el tráfico y la lluvia pueden sumar tiempo. Precios por el vehículo completo${inSeason}, los mismos de nuestro planificador de viajes; el precio exacto para su fecha aparece antes de reservar. Texto revisado el ${formatGuideDate(updated, lang)}.`
+          : `Door-to-door times, realistic for Costa Rica's roads; traffic and rain can add time. Prices are for the whole vehicle${inSeason}, the same as in our trip builder; the exact price for your date is shown before you book. Text reviewed on ${formatGuideDate(updated, lang)}.`}
       </p>
     </div>
   );

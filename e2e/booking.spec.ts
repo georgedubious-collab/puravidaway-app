@@ -14,6 +14,14 @@ const dollars = (text: string | null): number => {
   return Number(m[1].replace(/,/g, ""));
 };
 
+/**
+ * A price as the site writes it (formatUSD): "$182" for whole dollars, "$218.40" otherwise.
+ * Until 2026-12-30 these tests ran with a season surcharge and every price had cents; with no
+ * surcharge a daytime ride is a whole-dollar amount, which the site shows without ".00".
+ */
+const shown = (amount: number): string =>
+  new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 }).format(amount);
+
 /** The total at the bottom of the ride builder ("Total private ride $202"), in either language. */
 const rideTotal = async (page: Page) =>
   dollars(await page.getByText(/^(Total private ride|Total del traslado privado)$/).first().locator("..").textContent());
@@ -70,7 +78,7 @@ test("the button under the form says what 'from $X' means", async ({ page }) => 
   const from = dollars(await page.getByRole("button", { name: /^See prices · from \$/ }).textContent());
   // The cheapest vehicle that fits 2 travellers, with its real capacity, per car.
   expect(await cardPrice(page, /Economy Sedan/)).toBe(from);
-  await expect(page.getByText(`From $${from.toFixed(2)} · Economy Sedan, up to 3 travellers, per car`)).toBeVisible();
+  await expect(page.getByText(`From ${shown(from)} · Economy Sedan, up to 3 travellers, per car`)).toBeVisible();
   // The short cancellation promise says the card fee is kept.
   await expect(page.getByText("Cancel up to 24 h before for a refund (minus card fee).").first()).toBeVisible();
 });
@@ -84,8 +92,8 @@ test("choosing a vehicle sets the total to that vehicle's price", async ({ page 
     const price = await cardPrice(page, name);
     await expect.poll(() => rideTotal(page)).toBe(price);
     // The same total right under the cards, on the Continue button and in the pinned bar.
-    await expect(continueButton(page)).toHaveText(`Continue · $${price.toFixed(2)}`);
-    await expect(bottomBar(page)).toContainText(`$${price.toFixed(2)}`);
+    await expect(continueButton(page)).toHaveText(`Continue · ${shown(price)}`);
+    await expect(bottomBar(page)).toContainText(shown(price));
   }
 });
 
@@ -97,7 +105,7 @@ test("Continue puts the ride in the trip once and opens the checkout", async ({ 
   await expect(card).toHaveAttribute("aria-pressed", "true");
   await expect(card).toContainText("Selected");
   const price = await cardPrice(page, /Economy Sedan/);
-  await expect(continueButton(page)).toHaveText(`Continue · $${price.toFixed(2)}`);
+  await expect(continueButton(page)).toHaveText(`Continue · ${shown(price)}`);
 
   await continueButton(page).click();
   // One tap: the ride is in the trip and the checkout is open, at the price on the card.
@@ -255,7 +263,7 @@ test("the Spanish site shows the same ride at the same price", async ({ page }) 
   const english = await rideTotal(page);
   await page.goto(`/es${ROUTE}`);
   await expect(page.locator("html")).toHaveAttribute("lang", /^es/);
-  await expect(continueButton(page)).toHaveText(`Continuar · $${english.toFixed(2)}`);
+  await expect(continueButton(page)).toHaveText(`Continuar · ${shown(english)}`);
   await expect(page.getByText("Reembolso si cancela hasta 24 h antes (menos la comisión de la tarjeta).").first()).toBeVisible();
   expect(await rideTotal(page)).toBe(english);
 });

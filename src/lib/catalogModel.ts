@@ -65,6 +65,15 @@ export interface CatalogData {
   customStopLimits: CustomStopLimits;
 }
 
+/**
+ * Does any season cost more or less than the default one? When none does (every multiplier the
+ * same, as since 2026-12-30), public pages show one price and say nothing about seasons.
+ */
+export function seasonsVary(catalog: Pick<CatalogData, "seasons">): boolean {
+  const base = (catalog.seasons.find((s) => s.isDefault) ?? catalog.seasons[0])?.multiplierBps;
+  return catalog.seasons.some((s) => s.multiplierBps !== base);
+}
+
 /** Season for a travel date: highest-priority range that contains it, else the default season. */
 export function seasonForYmd(ymd: string, catalog: CatalogData): Season {
   let best: (CatalogData["seasons"][number]) | undefined;

@@ -24,7 +24,7 @@ const warn = console.warn;
 console.warn = () => {};
 const pins = await import("../src/lib/pinnedPrices.ts");
 const pricing = await import("../src/lib/pricing.ts");
-const { BUILT_IN_CATALOG, seasonForYmd } = await import("../src/lib/catalogModel.ts");
+const { BUILT_IN_CATALOG, seasonForYmd, seasonsVary } = await import("../src/lib/catalogModel.ts");
 const { HUB_IDS, HUBS } = await import("../src/lib/catalog.ts");
 const { parseSpec, priceItem } = await import("../src/lib/tripRequest.ts");
 const { splitPayout } = await import("../src/lib/payout.ts");
@@ -45,8 +45,14 @@ const usd = (c) => `$${(c / 100).toFixed(2)}`;
 const GREEN = "2027-06-15";
 const HIGH = "2027-01-20";
 const PEAK = "2026-12-27";
-const catalog = BUILT_IN_CATALOG; // carries the seeded SJO ↔ Puerto Jiménez pins
+const catalog = BUILT_IN_CATALOG; // carries the SJO ↔ Puerto Jiménez and La Fortuna ↔ Monteverde pins
 const formulaOnly = { ...catalog, pinnedPrices: [] };
+// Since 2026-12-30 no season costs more (every built-in multiplier is 1.00). The season rules are
+// still in the code and can be switched on again at /admin/pricing, so they are tested with the
+// multipliers the database had before: high 1.15, peak 1.25.
+const SURCHARGE = { high: 11500, peak: 12500 };
+const withSeasons = (cat) => ({ ...cat, seasons: cat.seasons.map((s) => ({ ...s, multiplierBps: SURCHARGE[s.id] ?? s.multiplierBps })) });
+const seasoned = withSeasons(catalog);
 const ride = (origin, destination, vehicleId = "sedan", extra = {}) => ({ kind: "transfer", origin, destination, vehicleId, stopIds: [], pax: 2, pickupTime: "09:00", ...extra });
 const price = (spec, date = GREEN, cat = catalog, route) => priceItem(parseSpec(spec), date, cat, route);
 
@@ -69,12 +75,27 @@ check("classes keep their order: Economy < Standard < Minivan < 4x4 < Van", Obje
 // The 4x4 sits between the Minivan and the Van as its factor does (1.20 / 1.30 / 1.35 → two thirds of the way).
 check("4x4 keeps its place between Minivan and Van", Math.abs((SEED["4x4"] - SEED.suv) / (SEED.van - SEED.suv) - (1.3 - 1.2) / (1.35 - 1.2)) < 0.05, true);
 
+// --- 1b. La Fortuna (Arenal) ↔ Monteverde, pinned on 2026-12-30, the same both ways --------------
+const FORTUNA = { economy: 18700, sedan: 19200, suv: 23000, "4x4": 25000, van: 25900 };
+for (const [id, cents] of Object.entries(FORTUNA)) {
+  check(`La Fortuna → Monteverde, ${id}: the pinned price`, price(ride("Arenal", "Monteverde", id)).totalCents, cents);
+  check(`Monteverde → La Fortuna, ${id}: the same`, price(ride("Monteverde", "Arenal", id)).totalCents, cents);
+  check(`…the pin is above the formula price it replaces, ${id}`, price(ride("Arenal", "Monteverde", id), GREEN, formulaOnly).totalCents < cents, true);
+}
+// Daytrip: $197 lowest class, $200 sedan.
+for (const [id, daytrip] of [["economy", 19700], ["sedan", 20000]]) {
+  const under = 1 - FORTUNA[id] / daytrip;
+  check(`La Fortuna ↔ Monteverde, ${id}: 4–6% under Daytrip`, under >= 0.04 && under <= 0.06, true);
+}
+check("La Fortuna ↔ Monteverde: classes keep their order", Object.values(FORTUNA).every((c, i, a) => i === 0 || c > a[i - 1]), true);
+
 // --- 2. Other routes are untouched -------------------------------------------------------------
 let same = 0;
 let pairs = 0;
 for (const a of HUB_IDS) {
   for (const b of HUB_IDS) {
-    if (a === b || (a === "SJO" && b === "PuertoJimenez") || (a === "PuertoJimenez" && b === "SJO")) continue;
+    const pinned = (x, y) => (a === x && b === y) || (a === y && b === x);
+    if (a === b || pinned("SJO", "PuertoJimenez") || pinned("Arenal", "Monteverde")) continue;
     for (const v of catalog.vehicles) {
       pairs++;
       if (pricing.rideCents(a, b, v, catalog) === pricing.rideCents(a, b, v, formulaOnly)) same++;
@@ -86,17 +107,32 @@ check("…e.g. SJO → Manuel Antonio, Standard", price(ride("SJO", "ManuelAnton
 check("…e.g. Manuel Antonio → Puerto Jiménez, Standard", price(ride("ManuelAntonio", "PuertoJimenez")).totalCents, 26900);
 check("…e.g. Sierpe → Puerto Jiménez, Standard", price(ride("Sierpe", "PuertoJimenez")).totalCents, 19700);
 
+// --- 2b. Minimum fare: $60 since 2026-12-30 (was $120) -----------------------------------------
+{
+  const sedan = catalog.vehicles.find((v) => v.id === "sedan");
+  const short = (km, drivingMinutes) => pricing.rideDriveCents("SJO", "SJO", sedan, catalog, { km, drivingMinutes, totalMinutes: drivingMinutes, ferries: 0 });
+  check("built-in minimum fare is $60", catalog.rideFormula.minimumFareCents, 6000);
+  check("a short airport ride (17 km, 25 min: formula $49.47) costs the $60 minimum", short(17, 25), 6000);
+  check("a 40 km, 45 min ride is above the minimum: the formula's $74 (was the $120 minimum)", short(40, 45), 7400);
+  check("with the old $120 minimum set, that ride is $120 again (the setting is followed)",
+    pricing.rideDriveCents("SJO", "SJO", sedan, { ...catalog, rideFormula: { ...catalog.rideFormula, minimumFareCents: 12000 } }, { km: 40, drivingMinutes: 45, totalMinutes: 45, ferries: 0 }), 12000);
+}
+
 // --- 3. Season and night still apply on top -------------------------------------------------
 const high = seasonForYmd(HIGH, catalog);
 const peak = seasonForYmd(PEAK, catalog);
-check("high season is +15%, peak +25% (built-in)", [high.multiplierBps, peak.multiplierBps], [11500, 12500]);
-check("high season: pinned × 1.15", price(ride("SJO", "PuertoJimenez"), HIGH).totalCents, Math.round(49900 * 1.15));
-check("peak season: pinned × 1.25", price(ride("SJO", "PuertoJimenez"), PEAK).totalCents, Math.round(49900 * 1.25));
+check("the dates still fall in the high and the peak season", [high.id, peak.id], ["high", "peak"]);
+check("no season surcharge (built-in): high and peak are 1.00", [high.multiplierBps, peak.multiplierBps], [10000, 10000]);
+check("high season date: the pinned price, nothing added", price(ride("SJO", "PuertoJimenez"), HIGH).totalCents, 49900);
+check("peak season date: the pinned price, nothing added", price(ride("SJO", "PuertoJimenez"), PEAK).totalCents, 49900);
+check("with a surcharge set — high season: pinned × 1.15", price(ride("SJO", "PuertoJimenez"), HIGH, seasoned).totalCents, Math.round(49900 * 1.15));
+check("with a surcharge set — peak season: pinned × 1.25", price(ride("SJO", "PuertoJimenez"), PEAK, seasoned).totalCents, Math.round(49900 * 1.25));
+check("seasonsVary: false while every season costs the same, true once one has a surcharge", [seasonsVary(catalog), seasonsVary(seasoned)], [false, true]);
 check("a season multiplier changed in the database is followed",
   price(ride("SJO", "PuertoJimenez"), HIGH, { ...catalog, seasons: catalog.seasons.map((s) => (s.id === "high" ? { ...s, multiplierBps: 12000 } : s)) }).totalCents, 59880);
 const night = price(ride("SJO", "PuertoJimenez", "sedan", { pickupTime: "23:30" }));
 check("night pickup: +20% of the pinned price", [night.totalCents, night.nightCents], [59880, 9980]);
-const nightHigh = price(ride("PuertoJimenez", "SJO", "van", { pickupTime: "03:30" }), HIGH);
+const nightHigh = price(ride("PuertoJimenez", "SJO", "van", { pickupTime: "03:30" }), HIGH, seasoned);
 check("night + high season, van, the other direction", [nightHigh.totalCents, nightHigh.nightCents], [Math.round(60500 * 1.15 * 1.2), Math.round(60500 * 1.15 * 0.2)]);
 check("04:00 is day again", price(ride("SJO", "PuertoJimenez", "sedan", { pickupTime: "04:00" })).nightCents, 0);
 
@@ -133,7 +169,7 @@ check("a class with no pin on that route keeps the formula", price(ride("SJO", "
   const formulaOwn = ownPrice(ownSpec("SJO", "PuertoJimenez"), GREEN, formulaOnly);
   check("pinned route + own stop = the pin + the stop", pinnedOwn.totalCents, 49900 + ownCents);
   check("…the stop costs the same as on the formula price", pinnedOwn.totalCents - 49900, formulaOwn.totalCents - 42300);
-  check("…in high season both carry the season", ownPrice(ownSpec("SJO", "PuertoJimenez"), HIGH, catalog).totalCents, Math.round((49900 + ownCents) * 1.15));
+  check("…in high season both carry the season", ownPrice(ownSpec("SJO", "PuertoJimenez"), HIGH, seasoned).totalCents, Math.round((49900 + ownCents) * 1.15));
   const ownNight = ownPrice(ownSpec("SJO", "PuertoJimenez", { pickupTime: "23:00" }), GREEN, catalog);
   check("…at night only the pinned ride is marked up", [ownNight.nightCents, ownNight.totalCents], [9980, 49900 + ownCents + 9980]);
   const ownPay = splitPayout(pinnedOwn.totalCents, pinnedOwn.passThroughCents, catalog, pinnedOwn.companyCostCents);
@@ -157,7 +193,7 @@ check("…without a pin the combo is still the formula 4x4 + boat",
 check("on SJO ↔ Puerto Jiménez the combo (if it were offered) is the 4x4 pin + the boat", pricing.rideCents("SJO", "PuertoJimenez", combo, catalog), 58500 + combo.extraFeeCents);
 
 // A ferry on a pinned route is added after the season and passed through to the driver in full.
-const ferryPins = { ...catalog, pinnedPrices: [{ origin: "SJO", destination: "Tamarindo", vehicleId: "sedan", cents: 30000, bothWays: true }] };
+const ferryPins = { ...seasoned, pinnedPrices: [{ origin: "SJO", destination: "Tamarindo", vehicleId: "sedan", cents: 30000, bothWays: true }] };
 const ferryRoute = { km: 280, drivingMinutes: 300, totalMinutes: 390, ferries: 1, zones: true };
 const ferrySpec = ride("SJO", "Tamarindo", "sedan", { destinationPlace: { id: "ChIJ_test_place_0001", label: "Hotel Test" } });
 const ferry = price(ferrySpec, HIGH, ferryPins, ferryRoute);
@@ -265,10 +301,16 @@ check("rows → pins; unknown towns, same town and bad amounts are dropped", pin
   { origin: "SJO", destination: "PuertoJimenez", vehicleId: "sedan", cents: 49900, bothWays: true },
   { origin: "SJO", destination: "Arenal", vehicleId: "van", cents: 21950, bothWays: false },
 ]);
-check("the built-in pins are the ones the migration seeds", (() => {
+// SJO ↔ Puerto Jiménez is seeded by migration 0058. La Fortuna ↔ Monteverde was added to the live
+// table by hand on 2026-12-30 (no migration), so it is checked against the decided prices instead.
+const seededPins = pins.PINNED_PRICES_DEFAULT.filter((p) => p.origin === "SJO" && p.destination === "PuertoJimenez");
+check("the built-in SJO ↔ Puerto Jiménez pins are the ones the migration seeds", (() => {
   const sql = readFileSync(new URL("../supabase/migrations/20261112000058_pinned_route_prices.sql", import.meta.url), "utf8");
-  return pins.PINNED_PRICES_DEFAULT.every((p) => sql.includes(`('${p.vehicleId}', ${p.cents / 100})`)) && sql.includes("select 'SJO', 'PuertoJimenez', p.class_id, p.price, true");
+  return seededPins.length === 5 && seededPins.every((p) => sql.includes(`('${p.vehicleId}', ${p.cents / 100})`)) && sql.includes("select 'SJO', 'PuertoJimenez', p.class_id, p.price, true");
 })(), true);
+check("the other built-in pins are La Fortuna ↔ Monteverde, both ways, at the prices decided on 2026-12-30",
+  pins.PINNED_PRICES_DEFAULT.filter((p) => !seededPins.includes(p)).map((p) => [p.origin, p.destination, p.vehicleId, p.cents, p.bothWays]),
+  Object.entries(FORTUNA).map(([id, cents]) => ["Arenal", "Monteverde", id, cents, true]));
 check("every built-in pin names a real town and class", pins.PINNED_PRICES_DEFAULT.every((p) => HUBS.some((h) => h.id === p.origin) && HUBS.some((h) => h.id === p.destination) && catalog.vehicles.some((v) => v.id === p.vehicleId)), true);
 
 // --- 11. Every screen uses the same function ----------------------------------------------------
@@ -297,7 +339,8 @@ const quote = pricing.quoteTransfer({ origin: "SJO", destination: "PuertoJimenez
 check("quoteTransfer: base, total and drive time", [quote.baseCents, quote.totalCents, quote.driveMinutes], [49900, 49900, 360]);
 
 console.log(`SJO ↔ Puerto Jiménez (green season): ${Object.entries(SEED).map(([id, c]) => `${id} ${usd(c)}`).join(" · ")}`);
-console.log(`Standard: high season ${usd(price(ride("SJO", "PuertoJimenez"), HIGH).totalCents)} · night ${usd(night.totalCents)} · payout ${usd(pay.payoutCents)} · promo 10% → ${usd(tenMoney.totalCents)}`);
+console.log(`La Fortuna ↔ Monteverde: ${Object.entries(FORTUNA).map(([id, c]) => `${id} ${usd(c)}`).join(" · ")}`);
+console.log(`Standard: high season ${usd(price(ride("SJO", "PuertoJimenez"), HIGH).totalCents)} (with a 15% surcharge set: ${usd(price(ride("SJO", "PuertoJimenez"), HIGH, seasoned).totalCents)}) · night ${usd(night.totalCents)} · payout ${usd(pay.payoutCents)} · promo 10% → ${usd(tenMoney.totalCents)}`);
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);
 process.exit(failures.length ? 1 : 0);
