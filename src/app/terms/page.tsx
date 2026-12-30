@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <LegalPage
-      updated="2026-12-19"
+      updated="2026-12-30"
       title="Terms of Service"
       intro={
         <p>
@@ -219,11 +219,23 @@ export default function TermsPage() {
 
       <LegalSection id="chat" title="11. Trip chat and reviews">
         <p>
-          Your trip page includes a chat with our team and, once assigned, your driver. Please keep it
-          polite and about your trip. For your safety, phone numbers, emails and links can’t be shared
-          between travellers and drivers in the chat; our team can share contact details when needed.
-          If you post a review, it must be about your own trip and honest.
+          Your trip page and our apps include a chat with our team and, once assigned, your driver.
+          Please keep it polite and about your trip. For your safety, phone numbers, emails and links
+          can’t be shared between travellers and drivers in the chat; our team can share contact
+          details when needed.
         </p>
+        <p>
+          In the chat, travellers and drivers must not send abusive, threatening, harassing, hateful
+          or sexual content, and must not share contact details or ask for payment to move the booking
+          outside our platform. Before your first message you are asked to accept these rules.
+        </p>
+        <p>
+          Anyone in the chat can report it to our team (from the chat’s menu) or block it. A blocked
+          chat stops messages between the traveller and the driver; our team can still write, will
+          help with the trip on WhatsApp or by phone, and can lift the block. We review reports and may
+          suspend or close the account of anyone who breaks these rules.
+        </p>
+        <p>If you post a review, it must be about your own trip and honest.</p>
       </LegalSection>
 
       <LegalSection id="law" title="12. Governing law">

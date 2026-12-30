@@ -137,7 +137,20 @@ eq("500 → failed (kept)", wp.pushOutcome(500), "failed");
 // --- Rules ----------------------------------------------------------------------------------------
 {
   const { wantsAlert, inQuietHours, isTonight, pickupsWithoutDriver, alertText, parsePrefsForm, ALERT_KINDS } = rules;
-  eq("six kinds of alert plus new requests, driver requests, card payment problems, suspended drivers and trips not ended", ALERT_KINDS.length, 11);
+  eq("six kinds of alert plus new requests, driver requests, card payment problems, suspended drivers, trips not ended and chat reports", ALERT_KINDS.length, 12);
+  {
+    // Chat reported or blocked (migration 0073): ref, who and why; never the traveller's name, contact details or the note.
+    const r = alertText("chat_report", { ref: "CRPT-7", route: "", when: "", guestName: "María López", chat: { action: "report", by: "client", reason: "Acoso o insultos" } });
+    ok("chat report: ref in the title", r.title === "Chat reportado · CRPT-7");
+    ok("chat report: who and the reason, in Spanish", r.body.startsWith("El viajero reportó el chat: Acoso o insultos") && r.body.includes("Mensajes marcados"));
+    ok("chat report: never the traveller's name", !r.body.includes("María") && !r.body.includes("López") && !r.title.includes("María"));
+    const d = alertText("chat_report", { ref: "CRPT-8", route: "", when: "", chat: { action: "report", by: "driver", reason: "Otro motivo" } });
+    ok("chat report by the driver", d.body.startsWith("El conductor reportó el chat: Otro motivo"));
+    const k = alertText("chat_report", { ref: "CRPT-9", route: "", when: "", chat: { action: "block", by: "client" } });
+    ok("chat block: title and what to do", k.title === "Chat bloqueado · CRPT-9" && k.body.includes("ya no pueden escribirse") && k.body.includes("desbloquearlo"));
+    ok("chat alerts fit a lock screen", r.title.length <= 80 && r.body.length <= 240 && k.body.length <= 240);
+    ok("chat report has a settings label", rules.ALERT_KIND_LABELS.chat_report?.es === "Chat reportado o bloqueado");
+  }
   {
     const p = alertText("driver_paused", { ref: "CRPT-1, CRPT-2", route: "", when: "", driver: "Juan Pérez", count: 2, reason: "suspended" });
     ok("suspended driver: title says suspended and how many trips", p.title === "Conductor suspendido con 2 viajes");

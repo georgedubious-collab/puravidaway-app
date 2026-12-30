@@ -255,6 +255,11 @@ const SCREENS: Record<string, Setup> = {
   "chat-closed-es": { routes: [tabs("Trips", "b4"), { name: "Chat", params: { id: "b4" } }], demo: { chat: chatEs, chatClosed: true } },
   "chat-closed": { routes: [tabs("Trips", "b4"), { name: "Chat", params: { id: "b4" } }], demo: { chat, chatClosed: true } },
   "chat-empty": { routes: [tabs("Trips", "b3"), { name: "Chat", params: { id: "b3" } }], demo: { chat: [] } },
+  "chat-rules": { routes: [tabs("Trips", "b1"), { name: "Chat", params: { id: "b1" } }], demo: { chat: [], chatRules: true } },
+  "chat-menu": { routes: [tabs("Trips", "b1"), { name: "Chat", params: { id: "b1" } }], demo: { chat, chatPanel: "menu" } },
+  "chat-report": { routes: [tabs("Trips", "b1"), { name: "Chat", params: { id: "b1" } }], demo: { chat, chatPanel: "report" } },
+  "chat-block": { routes: [tabs("Trips", "b1"), { name: "Chat", params: { id: "b1" } }], demo: { chat, chatPanel: "block" } },
+  "chat-blocked": { routes: [tabs("Trips", "b1"), { name: "Chat", params: { id: "b1" } }], demo: { chat, chatBlocked: true } },
   // Account
   account: { routes: [tabs("Account")] },
   "account-out": { routes: [tabs("Account")], email: null },

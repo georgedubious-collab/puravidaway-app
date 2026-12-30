@@ -466,7 +466,9 @@ Legal pages (`/terms`, `/privacy`, `/cancellation`) are linked from every footer
 6. **Trip chat oversight** — every traveller ↔ driver thread is readable (and writable) on the
    booking page; **"Mensajes marcados" / Flagged messages** (`/admin/flagged`) lists every message
    or booking note where contact details were hidden, with the original text (admins only), a
-   "N times" mark for repeat senders and "Mark reviewed". See §4.5.
+   "N times" mark for repeat senders and "Mark reviewed"; above them, chats a traveller or driver
+   **reported** ("Marcar como atendido") or **blocked** ("Desbloquear", also on the booking's chat;
+   migration 0073). See §4.5.
 
 **Built today (redesign approved 2026-11-12, Spanish by default with ES | EN).** Every admin page
 shares one look (`src/components/admin/*`: page header, cards, status / payment chips, tables, empty
@@ -792,6 +794,34 @@ Bookings, payment status and balance due, trip chat (Phase 4).
   their trip page (`src/lib/chatEmails.ts`, `/api/cron/chat-unread`, run every 5 minutes by the
   "Driver ETA check" GitHub Action). Drivers get an email only if no push reached a phone; the team
   is emailed as before.
+- **Report, block and the chat rules** (Google Play rule for 1:1 chat, Jorge 2026-12-29, migration
+  0073, `src/lib/chatSafety.ts`, cases in `npm run test:chat-safety`). Travellers and drivers have a
+  **"⋯" menu** in the chat (customer app: the chat screen's header; driver app: next to the chat
+  title; website trip page and driver portal: the top of the chat box) with:
+  - **Report / Reportar**: a reason from a fixed list (harassment or abuse, threats, sexual or
+    inappropriate content, asking for contact details or payment outside the app, something else)
+    and an optional note (≤ 500 characters, only our team reads it, so it's kept as written). Stored
+    in `chat_reports`, listed on `/admin/flagged` ("Mensajes marcados") with who reported, the
+    booking ref, reason, note, time and the last 5 messages before the report; "Marcar como
+    atendido". The team gets one alert per report (`chat_report`, below). At most 5 reports per
+    booking per person a day.
+  - **Block / Bloquear** (after an in-screen confirmation): while the block is active neither the
+    traveller nor the driver can write (`sendChat()` refuses and the database's
+    `post_chat_message()` too); both see a banner telling them to contact our team on WhatsApp or by
+    phone. **Our team can always write.** Travellers can block once a driver is assigned. A block is
+    between the traveller and that driver: a newly assigned driver starts with an open chat. The
+    team is alerted (`chat_report`) and lifts it with **"Desbloquear"** on `/admin/flagged` or on the
+    booking's chat.
+  - **Chat rules before the first message:** a short text (no abuse, threats, harassment, hateful or
+    sexual content, no contact details or payment outside the app; reports, blocks and suspensions)
+    with a link to Terms §11 and "I agree / Acepto las reglas". Recorded in `chat_rules_acceptances`:
+    **drivers once per account, travellers once per trip** (they use their private trip link, often
+    without an account, so the trip is what we can recognise). `sendChat()` refuses without it; the
+    team needs none. Changing the wording enough to ask again = new `CHAT_RULES_VERSION`.
+  - Before the migration has run (the minutes after a deploy) the chat works as before.
+- **Chat notifications skip a suspended or rejected driver** (2026-12-29): no push with the message
+  text and no "new message" email unless the driver's `kyc_status` is `approved`
+  (`notifyDriver()` in `src/lib/chatRules.ts`); the traveller and the team are notified as before.
 - **"Call our team" / "Llamar a nuestro equipo"** (phone + WhatsApp, `NEXT_PUBLIC_WHATSAPP_NUMBER`)
   under every chat and on the driver app trip screen. Later PRs: masked "Llamar al cliente" calling
   (Twilio; the contact row is ready for it) and optional translation.
@@ -935,6 +965,7 @@ notification, a tap opens the admin page it points to). No new dependency: the e
   | Problema con un pago con tarjeta (`payment_problem`) | a card hold expired before it was charged (§6.4): nothing was collected, the booking shows "to pay" again; booking refs, opens the booking (migration 0064). Also (2026-12-30) a refund made in Stripe on a booking still active here, or one that couldn't be recorded by itself (§6.4) | Stripe payment (refunds: charge + refunded total) |
   | Conductor suspendido con viajes (`driver_paused`) | the team suspends or rejects a driver who still has trips to do: the email lists each trip (ref, date, route) to reassign; the page shows the same list to the admin who decided, who gets no push; opens `/admin/dispatch` (migration 0072, `src/lib/driverPausedAlert.ts`) | decision |
   | Viaje sin terminar (`trip_overdue`) | a trip still "in progress" 4 h after its expected arrival: location sharing has stopped; confirm with the driver and complete it by hand (nothing is completed automatically). 5-minute run of `/api/cron/eta`, `claim_overdue_trips()` (migration 0072) | booking (`overdue_alert_at`) |
+  | Chat reportado o bloqueado (`chat_report`) | a traveller or driver reports the trip chat (reason in Spanish; the email adds the note) or blocks it (contact both and coordinate the trip; "Desbloquear" lifts it). Never the traveller's name or contact details, never the note in the push. Opens `/admin/flagged` (migration 0073, `src/app/chat/actions.ts`) | report / block |
   Requests the team enters by hand send no alert. Without VAPID keys only the email goes.
 - **Per admin** (`/admin/alerts`, link "Alertas en este teléfono" at the bottom of the side menu):
   switch on / off for this phone, "Enviar una prueba" (only to the phones of the admin who pressed
@@ -1749,6 +1780,20 @@ text · `kinds` text[] (`phone`, `email`, `link`, `handle`) · `created_at` · `
 `reviewed_by`. `profiles.app_lang` (`es` | `en`, migration 0034): the language a driver last used,
 for their pushes.
 
+**`chat_reports`** (migration 0073, admins only): `id` · `booking_id` · `reporter_role` (`client` |
+`driver`) · `reporter_id` (the driver's account; null for a traveller) · `driver_id` (the booking's
+driver at the time) · `reason` (`harassment` | `threats` | `inappropriate` | `off_platform` |
+`other`) · `note` (≤ 500) · `created_at` · `handled_at` · `handled_by`.
+
+**`chat_blocks`** (migration 0073, admins only): `id` · `booking_id` · `driver_id` (the driver on the
+other side; the block applies only while they are the booking's driver) · `blocked_by_role`
+(`client` | `driver`) · `blocked_by` · `created_at` · `lifted_at` · `lifted_by`. One active block per
+booking and driver.
+
+**`chat_rules_acceptances`** (migration 0073, admins only): `id` · `party` (`client` | `driver`) ·
+`user_id` (drivers) · `trip_id` (travellers) · `version` · `accepted_at`. Unique per driver and
+version, and per trip and version.
+
 ### 7.6 Catalog & pricing tables (new — needed for the admin pricing manager)
 Implemented in `supabase/migrations/`. Catalog ids are short text slugs (`suv`, `tarcoles`)
 matching `src/lib/catalog.ts`; seasons use `season_ranges` (start/end dates) plus a `priority`,
@@ -1849,7 +1894,12 @@ and `season_for_date(date)` returns the season for a travel date.
   0034): the server posts every message through `post_chat_message()` after hiding contact details.
   **driver_leads** (migration 0063): admins read, add and update; nobody else. The public form
   writes through the server (service role).
-  **contact_flags:** admins read and mark reviewed; only the server writes. **Drivers never get the
+  **contact_flags:** admins read and mark reviewed; only the server writes.
+  **chat_reports**, **chat_blocks** (migration 0073): admins read, mark reports handled and lift
+  blocks; only the server writes, after `authorize()` has confirmed the person is the booking's
+  traveller (trip code) or its approved, assigned driver. **chat_rules_acceptances:** admins read;
+  only the server writes. `post_chat_message()` refuses a traveller's or driver's message while a
+  block is active. **Drivers never get the
   traveller's phone or email** (§4.5). `chat_reads`,
   `request_log` and the rate-limit functions are server-only. Approved drivers see **open** jobs
   (`pending_bids`) only through `driver_jobs()` (the earlier `open_trip_requests()` was dropped in

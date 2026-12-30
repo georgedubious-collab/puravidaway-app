@@ -24,3 +24,12 @@ export function chatClosesAt(a: Parameters<typeof tripEndsAt>[0]): Date | null {
   const end = tripEndsAt(a);
   return end ? new Date(end.getTime() + CHAT_OPEN_AFTER_END_MS) : null;
 }
+
+/**
+ * Whether a new chat message is pushed / emailed to the booking's driver: not their own message,
+ * and only while their account is approved. A suspended or rejected driver no longer sees the
+ * trip, so the message text must not reach their phone or inbox either (2026-12-29).
+ */
+export function notifyDriver(a: { senderParty: ChatParty; assignedDriverId: string | null; kycStatus: string | null | undefined }): boolean {
+  return a.senderParty !== "driver" && Boolean(a.assignedDriverId) && a.kycStatus === "approved";
+}

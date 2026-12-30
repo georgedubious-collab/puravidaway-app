@@ -333,7 +333,9 @@ export function Preview() {
         : "trips";
   // Chat states: `chat` (trip scrolled to the chat), `chat-hidden` (notice after a number was hidden),
   // `chat-draft` (warning before sending), `chat-closed` (read-only 48 h after the trip).
-  const chatShot = s === "chat" || s === "chat-hidden" || s === "chat-draft" || s === "chat-closed";
+  // `chat-rules` (rules to accept before the first message), `chat-menu` / `chat-report` / `chat-block`
+  // (the "⋯" menu and its steps), `chat-blocked` (blocked: write to our team instead).
+  const chatShot = ["chat", "chat-hidden", "chat-draft", "chat-closed", "chat-rules", "chat-menu", "chat-report", "chat-block", "chat-blocked"].includes(s);
   const openTrip = s === "trip" || chatShot ? trips[0] : s === "trip2" ? trips[1] : s === "trip3" ? trips[2] : undefined;
   const segment: Segment = segOverride ?? (s === "today" ? "today" : s === "past" ? "past" : "upcoming");
   const title = openTrip ? crDateTime(openTrip.scheduled_at, lang) : section === "trips" ? t(...SEGMENT_TITLE[segment]) : t(...SECTION_TITLE[section]);
@@ -349,7 +351,14 @@ export function Preview() {
               names={names}
               onChanged={done}
               demoChat={s === "chat-hidden" ? chatHidden : s === "trip" || chatShot ? chat : []}
-              demoChatState={{ closed: s === "chat-closed", notice: s === "chat-hidden", draft: s === "chat-draft" ? "Mi número es 8888 1234" : undefined }}
+              demoChatState={{
+                closed: s === "chat-closed",
+                notice: s === "chat-hidden",
+                draft: s === "chat-draft" ? "Mi número es 8888 1234" : undefined,
+                rules: s === "chat-rules",
+                blocked: s === "chat-blocked",
+                panel: s === "chat-menu" ? "menu" : s === "chat-report" ? "report" : s === "chat-block" ? "block" : undefined,
+              }}
               demoSupport="50665000000"
             />
           ) : section === "trips" ? (

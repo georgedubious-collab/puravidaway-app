@@ -32,6 +32,7 @@
     "test:dispatch": "node --no-warnings scripts/test-dispatch.mjs",
     "test:crm": "node --no-warnings scripts/test-crm.mjs",
     "test:alerts": "node --no-warnings scripts/test-team-alerts.mjs",
+    "test:chat-safety": "node --no-warnings scripts/test-chat-safety.mjs",
     "test:money": "node --no-warnings scripts/test-money-report.mjs",
     "test:pinned": "node --no-warnings scripts/test-pinned-prices.mjs",
     "test:card-holds": "node --no-warnings scripts/test-card-holds.mjs",

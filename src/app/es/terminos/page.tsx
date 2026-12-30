@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 export default function TerminosPage() {
   return (
     <LegalPage
-      updated="2026-12-19"
+      updated="2026-12-30"
       lang="es"
       title="Términos del servicio"
       intro={
@@ -253,12 +253,25 @@ export default function TerminosPage() {
 
       <LegalSection id="chat" title="11. Chat de su viaje y reseñas">
         <p>
-          La página de su viaje incluye un chat con nuestro equipo y, una vez asignado, con su conductor.
-          Por favor manténgalo respetuoso y dedicado a su viaje. Por su seguridad, en el chat no se
-          pueden compartir números de teléfono, correos electrónicos ni enlaces entre viajeros y
-          conductores; nuestro equipo puede compartir los datos de contacto cuando sea necesario. Si
-          usted publica una reseña, debe tratar sobre su propio viaje y ser honesta.
+          La página de su viaje y nuestras apps incluyen un chat con nuestro equipo y, una vez asignado,
+          con su conductor. Por favor manténgalo respetuoso y dedicado a su viaje. Por su seguridad, en
+          el chat no se pueden compartir números de teléfono, correos electrónicos ni enlaces entre
+          viajeros y conductores; nuestro equipo puede compartir los datos de contacto cuando sea
+          necesario.
         </p>
+        <p>
+          En el chat, viajeros y conductores no pueden enviar contenido ofensivo, amenazante, de acoso,
+          de odio o sexual, ni compartir datos de contacto o pedir pagos para llevar la reserva fuera de
+          nuestra plataforma. Antes de su primer mensaje se le pide aceptar estas reglas.
+        </p>
+        <p>
+          Cualquier persona en el chat puede reportarlo a nuestro equipo (desde el menú del chat) o
+          bloquearlo. Un chat bloqueado detiene los mensajes entre el viajero y el conductor; nuestro
+          equipo sí puede escribir, le ayuda con el viaje por WhatsApp o por teléfono y puede quitar el
+          bloqueo. Revisamos los reportes y podemos suspender o cerrar la cuenta de quien no cumpla estas
+          reglas.
+        </p>
+        <p>Si usted publica una reseña, debe tratar sobre su propio viaje y ser honesta.</p>
       </LegalSection>
 
       <LegalSection id="law" title="12. Ley aplicable">
