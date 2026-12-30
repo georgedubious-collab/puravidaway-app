@@ -1131,8 +1131,19 @@ into the app: it is read from the server's price answer for one ordinary ride (S
 one traveller, in the app's language; `vehicleClasses()` in `apps/client/src/prices.ts`) and kept
 on the phone for 12 hours, so a change in `/admin/pricing` reaches the app without an update. The
 4x4 + Sierpe boat combo is only offered on Sierpe / Drake Bay routes, so it is not in this list.
-Tapping a type remembers it and opens "Plan your ride"; "Choose your vehicle" then opens with it
+Tapping a type remembers it and opens "Plan your ride" (or, once a drop-off is chosen, the
+vehicles with the date panel on top, below); "Choose your vehicle" then opens with it
 selected when the route offers it for that group size, and with the first vehicle otherwise.
+
+**Explore skips "Plan your ride" once the drop-off is known (Jorge, 2026-12-30).** Tapping "To"
+("Where to?") with no drop-off opens the drop-off search directly; picking a place opens the
+vehicles ("Choose your vehicle") with "Date, time and travellers" on top, so the traveller sets
+the day first and sees the vehicles when they tap Done. With a drop-off already chosen, tapping
+"To" or a vehicle type does the same. "Plan your ride" (pickup, drop-off, stops, "Popular from
+SJO") opens only from the From field, the small "Change route" link under the card (shown once
+a drop-off is chosen), or a vehicle type before any drop-off. The pickup keeps its default (SJO
+Airport); with no pickup the app opens "Plan your ride" to set it. Back from the vehicles returns
+to Explore. Prices, route, stops and the quote are unchanged (`apps/client/src/exploreFlow.ts`).
 
 **The 4-traveller class is a minivan, not an SUV (Jorge, 2026-11-11).** A compact SUV (Aion V,
 RAV4) has a sedan-size boot, so it cannot honestly carry 4 travellers + 4 suitcases; on Daytrip

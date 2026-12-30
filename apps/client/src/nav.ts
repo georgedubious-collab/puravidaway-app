@@ -39,8 +39,11 @@ export type RootParams = {
   Sent: Sent;
   Chat: { id: string };
   Menu: undefined;
-  /** "stop": search a place to add as the traveller's own stop. */
-  PlaceSearch: { field: "from" | "to" | "stop" };
+  /**
+   * "stop": search a place to add as the traveller's own stop. `then: "when"` (from Explore):
+   * after the drop-off is picked, go on to the vehicles with the date panel on top instead of back.
+   */
+  PlaceSearch: { field: "from" | "to" | "stop"; then?: "when" };
   TimePicker: undefined;
   TourWhen: undefined;
   Code: undefined;
@@ -58,6 +61,15 @@ export const navigationRef = createNavigationContainerRef<RootParams>();
 export function openTrip(id: string): void {
   if (!navigationRef.isReady()) return;
   navigationRef.navigate("Tabs", { screen: "Trips", params: { screen: "TripDetail", params: { id }, initial: false } });
+}
+
+/**
+ * The vehicles (BookRide) with "Date, time and travellers" (BookWhen) on top: Done shows the
+ * vehicles, and Back from the vehicles returns to where the traveller came from (Explore).
+ */
+export function openRideWithWhen(nav: Nav): void {
+  nav.navigate("BookRide");
+  nav.navigate("BookWhen");
 }
 
 /** A tapped chat notification: the trip, then its chat on top (back returns to the trip). */

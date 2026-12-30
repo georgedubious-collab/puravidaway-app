@@ -10,7 +10,8 @@ import { SITE_URL } from "../../config";
 import { useDemo } from "../../demo";
 import { pick } from "../../haptics";
 import { useT } from "../../i18n";
-import { useNav, type RootParams } from "../../nav";
+import { nextAfterDropOff } from "../../exploreFlow";
+import { openRideWithWhen, useNav, type RootParams } from "../../nav";
 import { HUBS } from "../../prices";
 import { C, R, S, SP, T, fontFor } from "../../theme";
 import type { Place } from "../../types";
@@ -37,7 +38,7 @@ export function PlaceSearch() {
   const insets = useSafeAreaInsets();
   const header = useHeaderHeight();
   const demo = useDemo();
-  const { field } = useRoute<RouteProp<RootParams, "PlaceSearch">>().params;
+  const { field, then } = useRoute<RouteProp<RootParams, "PlaceSearch">>().params;
   const { state, set } = useBooking();
   const isStop = field === "stop";
   const current = isStop ? null : state[field];
@@ -91,6 +92,11 @@ export function PlaceSearch() {
       AsyncStorage.setItem(RECENT_KEY, JSON.stringify(next)).catch(() => {});
     }
     nav.goBack();
+    // From Explore's "Where to?": skip "Plan your ride" and go on to the date panel over the vehicles.
+    if (then === "when" && field === "to") {
+      if (nextAfterDropOff({ from: state.from, to: place }) === "ride-when") openRideWithWhen(nav);
+      else nav.navigate("BookWhere");
+    }
   }
 
   async function pickGoogle(s: Suggestion) {

@@ -93,7 +93,9 @@ Without the key nothing breaks: Android shows the app's own drawn map.
   promises in `Promises.tsx`). The vehicle types come from the server's price answer for one
   ordinary ride, in the app's language, kept 12 hours (`vehicleClasses()` in `src/prices.ts`,
   `useVehicleClasses()` in `src/usePopular.ts`); tapping one sets `vehicleId` in the booking store
-  and opens "Plan your ride". Day tours is the photo list (`Tours.tsx`). The ☰ button opens a
+  and opens "Plan your ride", or once a drop-off is chosen the vehicles with "Date, time and
+  travellers" on top. "Where to?" opens the drop-off search, then that same date panel; "Plan
+  your ride" opens from the From field or "Change route" (`src/exploreFlow.ts`). Day tours is the photo list (`Tours.tsx`). The ☰ button opens a
   small menu panel (`Menu.tsx`).
 - **Booking a ride** (no map while booking since 2026-11-11; the map is only on the trip screen once a driver is close) — in `src/screens/book/`: `Where.tsx` (pickup and
   drop-off, "Add a stop", our towns with drive times) → `Ride.tsx` (a route summary card
@@ -166,7 +168,7 @@ Every screen can be shown in a browser with made-up data, without signing in:
     EXPO_PUBLIC_PREVIEW=1 npx expo start --web
 
 Then open the address it prints and add `?s=<screen>`; add `&lang=es` to see it in Spanish.
-Screens: `home` (rides), `home-in`, `home-route`, `home-loading`, `menu`, `places`,
+Screens: `home` (rides), `home-in`, `home-route`, `home-new` (no drop-off, sample prices: tap "Where to?"), `home-loading`, `menu`, `places`,
 `where-empty`, `where`, `search`, `search-found`, `map-pick` (now opens the place search), `when`, `time`, `choose` (same as
 `ride`), `ride-new`, `ride-bid` (now opens `ride`), `ride-loading`, `stops`, `extras`, `extras-empty`, `confirm`, `confirm-electric`
 (`review` and `guest` are the same screen with other data), `code`, `tours` (with the switch),
