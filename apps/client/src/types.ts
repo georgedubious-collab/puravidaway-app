@@ -1,3 +1,4 @@
+import type { BookingState } from "./booking";
 import type { Lang } from "./i18n";
 
 /** What GET /api/v1/client/trips returns (see src/lib/travellerTrips.ts on the website). */
@@ -197,4 +198,9 @@ export interface Sent {
   cardCheckout?: boolean;
   /** Stripe's page, already opened by the server for this request. */
   checkoutUrl?: string | null;
+  /**
+   * The choices the request was sent with (2026-12-29): "Change trip" withdraws the unpaid
+   * request and reopens the booking steps with them. Not sent by the server; the app adds it.
+   */
+  draft?: BookingState;
 }

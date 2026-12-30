@@ -244,3 +244,25 @@ export function unowedState(fit: "covered" | "mismatch", held: boolean, refunded
   if (held) return fit === "covered" ? "held" : "none";
   return refunded ? "refunded" : "error";
 }
+
+/**
+ * Can the traveller change or cancel this trip's request themselves, from the "Request sent"
+ * screen or the trip (Jorge, 2026-12-29)? Only while no money has moved: every booking still
+ * waits for its online payment (pending_payment, paid in full by card), nothing paid or held,
+ * and no payment row saved yet (`paymentRows`, so a payment the webhook is still applying
+ * counts). Anything else (cash bookings, a confirmed ride, money received) goes through the
+ * team and the Cancellation & Refund Policy.
+ */
+export function unpaidRequestCancellable(
+  bookings: { status: string; payment_mode: string | null; amount_paid?: number | string | null; amount_held?: number | string | null }[],
+  paymentRows: number,
+): boolean {
+  if (bookings.length === 0 || paymentRows > 0) return false;
+  return bookings.every(
+    (b) =>
+      b.status === "pending_payment" &&
+      b.payment_mode === "full_100" &&
+      Math.round(Number(b.amount_paid ?? 0) * 100) === 0 &&
+      Math.round(Number(b.amount_held ?? 0) * 100) === 0,
+  );
+}

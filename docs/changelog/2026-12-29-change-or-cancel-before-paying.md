@@ -1,0 +1,1 @@
+- 2026-12-29 — Claude — Traveller app: the "Request sent" screen has **Change trip** (withdraws the unpaid request and reopens the booking steps with the same choices) and **Cancel request**, only while nothing is paid or held (`POST /api/v1/client/cancel-request`, `unpaidRequestCancellable`, `npm run test:card-holds`).

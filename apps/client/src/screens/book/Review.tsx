@@ -23,13 +23,14 @@ import { NoSuggestions, PromoField } from "./parts";
  */
 export function useSendRequest(): () => Promise<string | null> {
   const nav = useNav();
-  const { submit, reset } = useBooking();
+  const { submit, reset, state } = useBooking();
   const { reload } = useSession();
   return async () => {
+    const draft = state;
     const res = await submit();
     if (!res.ok) return res.error;
     success();
-    nav.reset({ index: 1, routes: [{ name: "Tabs" }, { name: "Sent", params: res.sent }] });
+    nav.reset({ index: 1, routes: [{ name: "Tabs" }, { name: "Sent", params: { ...res.sent, draft } }] });
     // Once the steps are off screen, start the next plan from scratch.
     setTimeout(() => reset(), 600);
     void reload();

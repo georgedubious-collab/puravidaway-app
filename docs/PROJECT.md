@@ -1383,6 +1383,12 @@ Decided by Jorge 2026-11-08 (replaces the 100% / 20% deposit rule):
   which includes Apple Pay / Google Pay; Jorge, 2026-11-22; **US dollars only**, Stripe's Adaptive Pricing off in the
   dashboard and per session, Jorge, 2026-12-29). The card is **charged in full at once**
   and the booking shows as paid as soon as Stripe confirms it (return page or webhook):
+  - **Change or cancel before paying** (Jorge, 2026-12-29): on the app's "Request sent" screen the
+    traveller can tap **Change trip** (the unpaid request is cancelled and the booking steps reopen
+    with the same choices) or **Cancel request**. Only while nothing is paid or held
+    (`unpaidRequestCancellable`, `POST /api/v1/client/cancel-request`); a Stripe page paid after that
+    is refunded at once and the team alerted (recordCheckout). Cash bookings and anything paid go
+    through the team.
   - **Refund minus the card fee** (Jorge, 2026-12-19): Stripe keeps its fee (~2.9% + $0.30, plus
     ~1.5% on foreign cards) when we refund. A traveller who cancels 24 h or more before pickup
     gets back what they paid **minus that fee**; when we or the driver cancel, the refund is full
