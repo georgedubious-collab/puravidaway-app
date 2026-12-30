@@ -2,12 +2,14 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { formatBpsPercent } from "@/lib/pricing";
 import { localizedHref, t, type PublicLang } from "@/lib/publicLang";
+import { CARD_CHECKOUT } from "@/lib/trust";
 import { PageSection, PublicPage } from "../PublicPage";
 
 /*
  * Must match how the product works today (docs/PROJECT.md §4.1, §6.4,
- * src/lib/trust.ts, /cancellation). Online payment: the team sends a secure
- * link after confirming; never "pay now".
+ * src/lib/trust.ts, /cancellation). Online payment: by card when booking, charged
+ * at once (CARD_CHECKOUT, since 2026-12-19); with cards off, the team sends a
+ * secure link after confirming.
  */
 
 export const HOW_PATH = "/how-it-works";
@@ -38,7 +40,7 @@ export function HowItWorksPage({ lang, cashFeeBps }: { lang: PublicLang; cashFee
       },
       {
         title: "Send your request and choose how to pay",
-        text: `Send your name, email and WhatsApp number; you get your private trip page by email. Pay online in full (we send a secure payment link once our team confirms the trip), or pay your driver in cash on rides and 1-day tours, plus a ${fee} cash booking fee shown in your total.`,
+        text: `Send your name, email and WhatsApp number; you get your private trip page by email. Pay online in full (${CARD_CHECKOUT ? "by card when you book: your card is charged then, and if we can't serve your trip we refund you in full" : "we send a secure payment link once our team confirms the trip"}), or pay your driver in cash on rides and 1-day tours, plus a ${fee} cash booking fee shown in your total.`,
       },
       {
         title: "Meet your driver before the trip",
@@ -64,7 +66,7 @@ export function HowItWorksPage({ lang, cashFeeBps }: { lang: PublicLang; cashFee
       },
       {
         title: "Envíe su solicitud y elija cómo pagar",
-        text: `Envíe su nombre, correo y número de WhatsApp; recibirá por correo la página privada de su viaje. Pague en línea completo (le enviamos un enlace de pago seguro cuando nuestro equipo confirma el viaje), o pague al conductor en efectivo en traslados y tours de un día, más un cargo por reserva en efectivo del ${fee} que se muestra en su total.`,
+        text: `Envíe su nombre, correo y número de WhatsApp; recibirá por correo la página privada de su viaje. Pague en línea completo (${CARD_CHECKOUT ? "con tarjeta al reservar: su tarjeta se cobra en ese momento y, si no podemos atender su viaje, le devolvemos todo" : "le enviamos un enlace de pago seguro cuando nuestro equipo confirma el viaje"}), o pague al conductor en efectivo en traslados y tours de un día, más un cargo por reserva en efectivo del ${fee} que se muestra en su total.`,
       },
       {
         title: "Conozca a su conductor antes del viaje",

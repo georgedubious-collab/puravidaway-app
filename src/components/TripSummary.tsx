@@ -104,6 +104,9 @@ export function TripSummary({ trip }: { trip: TripState }) {
   // A promo only counts for the exact items it was checked for (Storefront checks again on a change).
   const promo = trip.promo && trip.promo.key === promoItemsKey(items) ? trip.promo : null;
   const totals = cartTotals(items, mode, cashFeeBps, promo?.perItem);
+  // The note under the button. Cards on: the card sentence whenever something is paid online, and
+  // on an empty trip too (never "nothing is charged now … payment link" while cards are charged at booking).
+  const cardNote = CARD_CHECKOUT && (totals.onlineCents > 0 || items.length === 0);
   const anyCashable = items.some((i) => cashAllowed(i.kind));
   const legs = [...items].sort((a, b) => legKey(a).localeCompare(legKey(b)));
   const [pending, startTransition] = useTransition();
@@ -454,7 +457,7 @@ export function TripSummary({ trip }: { trip: TripState }) {
           <Link href={localizedHref("/cancellation", lang)} target="_blank" className="inline-flex min-h-11 items-center font-semibold text-emerald-700 underline">{t("Cancellation policy", "la Política de cancelación")}</Link>.
         </p>
         <p className="text-xs text-slate-500 text-center">
-          {CARD_CHECKOUT && totals.onlineCents > 0
+          {cardNote
             ? t(
                 "Next you pay by card on Stripe's secure page; your card is charged now. Cancel 24 hours or more before pickup and we refund what you paid minus the card processing fee (usually about 3% to 6%). If we can't serve your trip, we refund you in full.",
                 "Luego paga con tarjeta en la página segura de Stripe; su tarjeta se cobra ahora. Si cancela 24 horas o más antes de la recogida, le reembolsamos lo que pagó menos la comisión de procesamiento de la tarjeta (por lo general entre el 3% y el 6%). Si no podemos atender su viaje, le devolvemos todo.",
@@ -463,7 +466,7 @@ export function TripSummary({ trip }: { trip: TripState }) {
                 "Nothing is charged now. Our team confirms availability and your pickup times by email and in your trip chat",
                 "No se cobra nada ahora. Nuestro equipo confirma la disponibilidad y sus horas de recogida por correo y en el chat de su viaje",
               )}
-          {CARD_CHECKOUT && totals.onlineCents > 0
+          {cardNote
             ? null
             : totals.onlineCents > 0 || items.length === 0
               ? t(", then sends your secure payment link.", ", y luego le envía su enlace de pago seguro.")

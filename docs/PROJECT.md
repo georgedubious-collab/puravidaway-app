@@ -1470,9 +1470,15 @@ Decided by Jorge 2026-11-08 (replaces the 100% / 20% deposit rule):
     `npm run test:traveller-app` keeps "free cancellation" and the old 3%–5% out of customer text.
   - **Refunds are made by hand in Stripe's dashboard and recorded by themselves** (2026-12-30):
     Stripe's `charge.refunded` webhook event sets "refund paid" on each cancelled booking of that
-    payment (its share of Stripe's refunded total, in proportion to the booking amounts; today's
-    Costa Rica date; method card) and keeps the refunded cents on the payment row
-    (`raw_payload.refunded_cents`; status `refunded` once the whole payment is refunded, still
+    payment (its share of Stripe's refunded total; today's Costa Rica date; method card). **The
+    cancelled bookings come first** (2026-12-30 audit fix, `shareRefundCents` in
+    `src/lib/cardHold.ts`): the refund goes to the bookings cancelled here up to what each is owed
+    ("refund due", less what its other card payments already refunded; a refund smaller than that
+    is shared in proportion to what each is owed), then up to what each paid on that payment, and
+    only what is still left is shared by price between the bookings **not** cancelled here. So
+    when one checkout paid two rides and only one is cancelled and refunded, the whole refund is
+    recorded on that ride and the ride still on raises no alert. The webhook keeps the refunded cents
+    on the payment row (`raw_payload.refunded_cents`; status `refunded` once the whole payment is refunded, still
     `succeeded` while partly refunded). The same event twice, or a second partial refund, ends
     with Stripe's total, never double. A refund the team already recorded by hand with another
     amount, or one larger than the booking received, is left alone and the team gets a

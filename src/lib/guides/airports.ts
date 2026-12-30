@@ -6,6 +6,7 @@
  * is confirmed: the driver meets you at arrivals holding a sign with your name (Jorge,
  * 2026-11-11; the traveller chooses what it says, src/lib/sign.ts), the trip page and the chat.
  */
+import { CARD_CHECKOUT } from "../trust";
 import type { AirportGuide, L, OtherWay } from "./types";
 
 const UPDATED = "2026-11-11";
@@ -109,8 +110,12 @@ const FAQ_CHILD_SEATS = {
 const FAQ_PAY = {
   q: { en: "How do I pay for an airport transfer?", es: "¿Cómo se paga un traslado desde el aeropuerto?" },
   a: {
-    en: "Two ways. Pay online in full: once our team confirms your ride, we send you a secure payment link. Or pay your driver in cash on the day, plus a {cashFee} cash booking fee shown in your trip total.",
-    es: "De dos formas. Pague en línea el total: cuando nuestro equipo confirma su traslado, le enviamos un enlace de pago seguro. O pague a su conductor en efectivo el día del viaje, más un cargo por reserva en efectivo del {cashFee} que aparece en el total de su viaje.",
+    en: CARD_CHECKOUT
+      ? "Two ways. Pay online in full by card (Apple Pay and Google Pay too) when you book: your card is charged then. If we can't serve your ride, you get a full refund. Or pay your driver in cash on the day, plus a {cashFee} cash booking fee shown in your trip total."
+      : "Two ways. Pay online in full: once our team confirms your ride, we send you a secure payment link. Or pay your driver in cash on the day, plus a {cashFee} cash booking fee shown in your trip total.",
+    es: CARD_CHECKOUT
+      ? "De dos formas. Pague en línea el total con tarjeta (también Apple Pay y Google Pay) al reservar: su tarjeta se cobra en ese momento. Si no podemos atender su traslado, le devolvemos todo. O pague a su conductor en efectivo el día del viaje, más un cargo por reserva en efectivo del {cashFee} que aparece en el total de su viaje."
+      : "De dos formas. Pague en línea el total: cuando nuestro equipo confirma su traslado, le enviamos un enlace de pago seguro. O pague a su conductor en efectivo el día del viaje, más un cargo por reserva en efectivo del {cashFee} que aparece en el total de su viaje.",
   },
 };
 

@@ -126,6 +126,19 @@ check("old deposit booking counts as online", h.onlineDueCents({ status: "confir
   check("refund: leftover cents are handed out, total kept", h.splitRefundCents(100, [3333, 3333, 3334]).reduce((a, b) => a + b, 0) === 100);
   check("refund: never more than the payment (Stripe can't, but just in case)", j(h.splitRefundCents(99999, [10000, 5000])) === "[10000,5000]");
   check("refund: negative or broken → 0", j(h.splitRefundCents(-5, [100])) === "[0]" && j(h.splitRefundCents(NaN, [100])) === "[0]");
+  // Cancelled bookings first (2026-12-30 audit): owedCents = what a cancelled booking is owed, null = not cancelled here.
+  const L = (cents, owedCents) => ({ cents, owedCents });
+  check("refund: one ride of two cancelled → all of it to that ride", j(h.shareRefundCents(4845, [L(10000, null), L(5000, 4845)])) === "[0,4845]");
+  check("refund: both cancelled, exactly what each is owed", j(h.shareRefundCents(14535, [L(10000, 9690), L(5000, 4845)])) === "[9690,4845]");
+  check("refund: both cancelled, less than owed → in proportion to what each is owed", j(h.shareRefundCents(7000, [L(10000, 9690), L(5000, 4845)])) === "[4667,2333]");
+  check("refund: only one cancelled ride is owed anything → it gets the refund", j(h.shareRefundCents(4845, [L(10000, 0), L(5000, 4845)])) === "[0,4845]");
+  check("refund: more than owed → the cancelled rides, up to their payments", j(h.shareRefundCents(15000, [L(10000, 9690), L(5000, 4845)])) === "[10000,5000]");
+  check("refund: more than owed stays on the cancelled ride before an active one", j(h.shareRefundCents(5000, [L(10000, null), L(5000, 4845)])) === "[0,5000]");
+  check("refund: more than the cancelled ride's payment → the rest to the active one", j(h.shareRefundCents(6000, [L(10000, null), L(5000, 4845)])) === "[1000,5000]");
+  check("refund: cancelled rides owed nothing → by price", j(h.shareRefundCents(3000, [L(10000, 0), L(5000, 0)])) === "[2000,1000]");
+  check("refund: owed more than the payment → capped at the payment", j(h.shareRefundCents(9000, [L(6000, 10000), L(5000, null)])) === "[6000,3000]");
+  check("refund: nobody cancelled → by price, as before", j(h.shareRefundCents(14550, [L(10000, null), L(5000, null)])) === "[9700,4850]");
+  check("refund: never more than the payment, broken → 0", j(h.shareRefundCents(99999, [L(10000, null), L(5000, 4845)])) === "[10000,5000]" && j(h.shareRefundCents(NaN, [L(100, 50)])) === "[0]");
 }
 
 // Does a finished payment still match the trip? (a second payment is given back, 2026-12-19)
