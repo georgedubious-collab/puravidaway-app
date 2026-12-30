@@ -53,6 +53,10 @@ export interface MapSkin {
   halo: string;
   /** Behind the tiles while they load. */
   background: string;
+  /** The road the car is on now (to the pickup, then to the drop-off). */
+  line: string;
+  /** The part after the pickup, while the car is still on its way there. */
+  lineNext: string;
   styles: { featureType?: string; elementType?: string; stylers: Record<string, string | number>[] }[];
 }
 
@@ -64,6 +68,8 @@ export const DAY_SKIN: MapSkin = {
   pin: "#14231C",
   halo: "#FFFFFF",
   background: "#F3F5F1",
+  line: "#047857",
+  lineNext: "#8FB8A4",
   styles: [
     { elementType: "geometry", stylers: [{ color: "#F3F5F1" }] },
     { elementType: "labels.text.fill", stylers: [{ color: "#33443C" }] },
@@ -98,6 +104,8 @@ export const NIGHT_SKIN: MapSkin = {
   pin: "#F1F6F3",
   halo: "#16221D",
   background: "#16221D",
+  line: "#34D399",
+  lineNext: "#3E6B55",
   styles: [
     { elementType: "geometry", stylers: [{ color: "#16221D" }] },
     { elementType: "labels.text.fill", stylers: [{ color: "#A9BBB1" }] },
@@ -143,4 +151,97 @@ export function osmFallbackSrc(at: LatLng, delta = 0.02): string {
 export function googleMapsScriptSrc(key: string, lang: "en" | "es", callback: string): string {
   const q = new URLSearchParams({ key, v: "weekly", loading: "async", language: lang, region: "CR", callback });
   return `https://maps.googleapis.com/maps/api/js?${q.toString()}`;
+}
+
+/**
+ * The road line (Jorge, 2026-12-30): the road from the car to the pickup comes from the arrival
+ * check Google already answers (src/lib/eta.ts, same request, same price), the road from the
+ * pickup to the drop-off is worked out once per booking (src/lib/liveRoute.ts). Live-traffic
+ * colours on the line itself are left out: Google bills them at its top (Enterprise) rate on every
+ * check; the team's "Tráfico" button colours the roads instead.
+ */
+export interface StoredRoute {
+  /** Google's encoded polyline (overview quality). */
+  polyline: string;
+  /** Where the road ends, to tell a stale line from the current one. */
+  to: LatLng;
+  /** Where it starts, when that is fixed (the pickup); the car's start is not checked. */
+  from?: LatLng;
+}
+
+/** Longest line we accept (about 5,000 points), so a bad value can't stall the page. */
+export const MAX_POLYLINE_CHARS = 20000;
+/** Two ends closer than this are the same place. */
+const SAME_PLACE_M = 60;
+
+const closeTo = (a: LatLng, b: LatLng) => {
+  const dLat = (a.lat - b.lat) * 111320;
+  const dLng = (a.lng - b.lng) * 111320 * Math.cos((a.lat * Math.PI) / 180);
+  return Math.hypot(dLat, dLng) <= SAME_PLACE_M;
+};
+
+/**
+ * The stored line, only when it still leads to `to` (and starts at `from`, when given). Anything
+ * else (nothing saved, a failed lookup, a line for an older pickup or drop-off) is null.
+ */
+export function storedLine(raw: unknown, to: LatLng | null, from?: LatLng | null): string | null {
+  if (!raw || typeof raw !== "object" || !to) return null;
+  const r = raw as { polyline?: unknown; to?: unknown; from?: unknown };
+  if (typeof r.polyline !== "string" || !r.polyline || r.polyline.length > MAX_POLYLINE_CHARS) return null;
+  const end = coordsOf(r.to);
+  if (!end || !closeTo(end, to)) return null;
+  if (from !== undefined) {
+    const start = coordsOf(r.from);
+    if (!from || !start || !closeTo(start, from)) return null;
+  }
+  return r.polyline;
+}
+
+/** Google's encoded polyline as points. Garbage gives [] (no line is drawn), never an error. */
+export function decodePolyline(encoded: string): LatLng[] {
+  if (typeof encoded !== "string" || encoded.length > MAX_POLYLINE_CHARS) return [];
+  const out: LatLng[] = [];
+  let i = 0;
+  let lat = 0;
+  let lng = 0;
+  const next = (): number | null => {
+    let result = 0;
+    let shift = 0;
+    for (;;) {
+      if (i >= encoded.length || shift > 30) return null;
+      const b = encoded.charCodeAt(i++) - 63;
+      if (b < 0 || b > 63) return null;
+      result |= (b & 0x1f) << shift;
+      shift += 5;
+      if (b < 0x20) break;
+    }
+    return result & 1 ? ~(result >> 1) : result >> 1;
+  };
+  while (i < encoded.length) {
+    const dLat = next();
+    const dLng = next();
+    if (dLat === null || dLng === null) return [];
+    lat += dLat;
+    lng += dLng;
+    const p = { lat: lat / 1e5, lng: lng / 1e5 };
+    if (Math.abs(p.lat) > 90 || Math.abs(p.lng) > 180) return [];
+    out.push(p);
+  }
+  return out.length >= 2 ? out : [];
+}
+
+/**
+ * Which lines to draw. Before the pickup: the road to the pickup in full colour and the road on to
+ * the drop-off faint; once the driver is at the pickup, only the faint road ahead; on the road
+ * (in_progress), the road to the drop-off in full colour. Missing lines are simply not drawn.
+ */
+export function routeLines(
+  status: string,
+  arrived: boolean,
+  toPickup: string | null,
+  toDropoff: string | null,
+): { now: string | null; next: string | null } {
+  if (status === "in_progress") return { now: toDropoff, next: null };
+  if (status !== "confirmed") return { now: null, next: null };
+  return arrived ? { now: null, next: toDropoff } : { now: toPickup, next: toDropoff };
 }

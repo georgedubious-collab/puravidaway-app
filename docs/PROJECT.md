@@ -673,8 +673,15 @@ and error states, `AdminActionForm`).
     driver's heading, a dot at the pickup (until the traveller is on board), a pin at the drop-off,
     and a "Tráfico" button for live traffic (team only). The first view fits the car and where it
     is heading; after that only the car moves. The same map, without the traffic button, is on the
-    traveller's trip page. No route line yet (planned next: the road route, with slow stretches
-    marked). Without `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`, or if Google refuses it, both pages
+    traveller's trip page. **Road line (2026-12-30, migration 0076):** the road the car will take,
+    to the pickup in full colour and on to the drop-off faint (only the road to the drop-off once
+    the traveller is on board, or once the driver has been at the pickup). The road to the pickup
+    comes from the arrival check Google already answers every 5–10 minutes (`src/lib/eta.ts`, same
+    request and rate, kept in `driver_locations.eta_route`); the pickup → drop-off road is looked
+    up once per booking at Google's cheapest rate (`bookings.road_route`, `src/lib/liveRoute.ts`;
+    looked up again when either place changes, retried after 6 h when Google gives none). No
+    live-traffic colours on the line: Google bills those at its Enterprise rate on every check, so
+    the team's "Tráfico" button covers it (Jorge, 2026-12-30). Without `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`, or if Google refuses it, both pages
     show the OpenStreetMap embed as before.
   - **"Solicitud nueva · pagada"** (green) replaces "Esperando pago" on a new request whose amount
     received covers the price + cash fee (`statusView()` / `isPaidRequest()`, test checkouts count),

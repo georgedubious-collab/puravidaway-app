@@ -12,7 +12,8 @@ import { getTeamLang } from "@/lib/teamLangServer";
 import { getCatalog } from "@/lib/catalogSource";
 import { bookedItemName } from "@/lib/catalog";
 import { formatTime12h, scheduledParts } from "@/lib/dates";
-import { coordsOf } from "@/lib/liveMap";
+import { coordsOf, storedLine } from "@/lib/liveMap";
+import { pickupToDropoffLines } from "@/lib/liveRoute";
 import { agoText, driverWhatsAppHref, isLiveTrip, isStaleLocation, liveFocusId } from "@/lib/liveTrips";
 import { distanceMeters, pickupProgress } from "@/lib/pickupArrival";
 
@@ -33,6 +34,8 @@ interface Row {
   catalog_item_id?: string | null;
   origin_coords?: unknown;
   destination_coords?: unknown;
+  /** The pickup → drop-off road for the map's line (migration 0076). */
+  road_route?: unknown;
 }
 interface Loc {
   driver_id: string;
@@ -45,6 +48,8 @@ interface Loc {
   recorded_at: string;
   eta_at?: string | null;
   late_min?: number | null;
+  /** The road to the pickup from the last arrival check (migration 0076). */
+  eta_route?: unknown;
 }
 
 const ago = (iso: string, now: number, lang: TeamLang) => agoText(iso, now, lang);
@@ -85,6 +90,13 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
   const catalog = active.some((b) => b.service_type !== "transfer") ? await getCatalog() : null;
   const whoOf = (b: Row) => names.data?.find((p) => p.id === b.assigned_driver_id);
   const locOf = (b: Row) => (locs.data as Loc[] | null)?.find((l) => l.driver_id === b.assigned_driver_id);
+  // The road lines (2026-12-30): only for trips whose driver is on the map.
+  const dropLines = await pickupToDropoffLines(active.filter((b) => locOf(b)), now);
+  const linesOf = (b: Row, l: Loc) => ({
+    toPickup: l.booking_id === b.id ? storedLine(l.eta_route, coordsOf(b.origin_coords)) : null,
+    toDropoff: dropLines.get(b.id) ?? null,
+    arrived: Boolean(b.arrived_at),
+  });
   const what = (b: Row) =>
     b.service_type === "transfer"
       ? `${(b.origin ?? "—").split(",")[0]} → ${(b.destination ?? "—").split(",")[0]}`
@@ -123,6 +135,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
               pickup={coordsOf(focused!.origin_coords)}
               dropoff={coordsOf(focused!.destination_coords)}
               status={focused!.status}
+              {...linesOf(focused!, fLoc)}
               lang={lang}
               title={`${t("Mapa", "Map")}: ${fWho?.full_name ?? t("conductor", "driver")}`}
               className="absolute inset-0 h-full w-full border-0"
@@ -337,6 +350,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
                     pickup={coordsOf(b.origin_coords)}
                     dropoff={coordsOf(b.destination_coords)}
                     status={b.status}
+                    {...linesOf(b, loc)}
                     lang={lang}
                     title={`${t("Mapa", "Map")}: ${who?.full_name ?? t("conductor", "driver")}`}
                     className="relative mt-2 h-72 w-full rounded-lg border border-[#E3E8E5]"

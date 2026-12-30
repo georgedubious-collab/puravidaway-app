@@ -5,9 +5,11 @@ import {
   CAR_PATH,
   PIN_PATH,
   carRotation,
+  decodePolyline,
   googleMapsScriptSrc,
   liveTarget,
   osmFallbackSrc,
+  routeLines,
   skinFor,
   viewPoints,
   type LatLng,
@@ -17,7 +19,8 @@ import {
 /**
  * The live-trip map (Jorge, 2026-12-18): Google Maps in our own skin, light by day and dark at
  * night (Costa Rica time), with a car that points where the driver is heading and pins for the
- * pickup and the drop-off. Rules and colours: src/lib/liveMap.ts.
+ * pickup and the drop-off, and the road the car will take (2026-12-30): to the pickup in full
+ * colour, on to the drop-off faint. Rules and colours: src/lib/liveMap.ts.
  *
  * It needs NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY. Without it, or when Google refuses the key or its
  * script is blocked, this shows the OpenStreetMap embed the pages used before, so there is always a map.
@@ -51,10 +54,16 @@ interface GMarker {
 interface GLayer {
   setMap(m: GMap | null): void;
 }
+interface GPolyline {
+  setPath(p: LatLng[]): void;
+  setOptions(o: Record<string, unknown>): void;
+  setMap(m: GMap | null): void;
+}
 interface GMaps {
   Map: new (el: HTMLElement, o: Record<string, unknown>) => GMap;
   Marker: new (o: Record<string, unknown>) => GMarker;
   TrafficLayer: new () => GLayer;
+  Polyline: new (o: Record<string, unknown>) => GPolyline;
   LatLngBounds: new () => GBounds;
   Point: new (x: number, y: number) => GPoint;
   SymbolPath: { CIRCLE: number };
@@ -121,6 +130,9 @@ export function LiveMap({
   className,
   osmDelta = 0.02,
   trafficToggle = false,
+  toPickup = null,
+  toDropoff = null,
+  arrived = false,
 }: {
   driver: LatLng & { heading?: number | null };
   pickup: LatLng | null;
@@ -135,9 +147,26 @@ export function LiveMap({
   osmDelta?: number;
   /** The team's map: a "Traffic" button that colours the roads by current traffic. */
   trafficToggle?: boolean;
+  /** The road from the car to the pickup (Google's encoded polyline), when known. */
+  toPickup?: string | null;
+  /** The road from the pickup to the drop-off, when known. */
+  toDropoff?: string | null;
+  /** The driver has been at the pickup (bookings.arrived_at): the road to it is no longer drawn. */
+  arrived?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const live = useRef<{ g: GMaps; map: GMap; car: GMarker; pick: GMarker | null; drop: GMarker | null; traffic: GLayer | null; skin: MapSkin; fitted: string } | null>(null);
+  const live = useRef<{
+    g: GMaps;
+    map: GMap;
+    car: GMarker;
+    pick: GMarker | null;
+    drop: GMarker | null;
+    traffic: GLayer | null;
+    lineNow: GPolyline | null;
+    lineNext: GPolyline | null;
+    skin: MapSkin;
+    fitted: string;
+  } | null>(null);
   const [useOsm, setUseOsm] = useState(!KEY);
   const [ready, setReady] = useState(false);
   const [traffic, setTraffic] = useState(false);
@@ -167,7 +196,7 @@ export function LiveMap({
           maxZoom: 18,
         });
         const car = new g.Marker({ map, position: { lat: driver.lat, lng: driver.lng }, icon: carIcon(g, skin, driver.heading), zIndex: 30 });
-        live.current = { g, map, car, pick: null, drop: null, traffic: null, skin, fitted: "" };
+        live.current = { g, map, car, pick: null, drop: null, traffic: null, lineNow: null, lineNext: null, skin, fitted: "" };
         setReady(true);
       })
       .catch(fallBack);
@@ -211,6 +240,22 @@ export function LiveMap({
       m.drop = null;
     }
 
+    // The road lines: under the pins and the car, redrawn only when Google's answer changes.
+    const lines = routeLines(status, arrived, toPickup, toDropoff);
+    const draw = (slot: "lineNow" | "lineNext", encoded: string | null, color: string, weight: number, z: number) => {
+      const path = encoded ? decodePolyline(encoded) : [];
+      if (!path.length) {
+        m[slot]?.setMap(null);
+        m[slot] = null;
+        return;
+      }
+      if (!m[slot]) m[slot] = new g.Polyline({ map, clickable: false, geodesic: false, zIndex: z });
+      m[slot]!.setOptions({ strokeColor: color, strokeOpacity: 0.9, strokeWeight: weight });
+      m[slot]!.setPath(path);
+    };
+    draw("lineNow", lines.now, skin.line, 5, 2);
+    draw("lineNext", lines.next, skin.lineNext, 4, 1);
+
     if (m.fitted !== targetKey) {
       // First view, or the car now heads somewhere else: show the car and where it is going.
       m.fitted = targetKey;
@@ -230,7 +275,7 @@ export function LiveMap({
       // The car drove off the visible map: follow it, keeping the zoom the person chose.
       map.panTo(at);
     }
-  }, [ready, driver.lat, driver.lng, driver.heading, pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng, status, targetKey, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, driver.lat, driver.lng, driver.heading, pickup?.lat, pickup?.lng, dropoff?.lat, dropoff?.lng, status, targetKey, lang, toPickup, toDropoff, arrived]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const m = live.current;
