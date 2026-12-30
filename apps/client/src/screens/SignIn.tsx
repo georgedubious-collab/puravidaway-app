@@ -3,6 +3,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { SITE_URL } from "../config";
 import { useT } from "../i18n";
+import { cleanCode, codeReady, isReviewEmail, PASSWORD_MAX, REVIEW_EMAIL } from "../reviewLogin";
 import { supabase } from "../supabase";
 import { C, T } from "../theme";
 import { Btn, Card, Input, LinkBtn, Text } from "../ui";
@@ -12,7 +13,8 @@ import { Btn, Card, Input, LinkBtn, Text } from "../ui";
  * 6-digit code we send to it. Used when they send their first trip request
  * (the "Confirm your email" panel) and when they come back to see their trips
  * on another phone. The code only reaches the inbox's owner, can't be reused
- * and expires quickly.
+ * and expires quickly. The one exception is the app-store reviewer address
+ * (src/reviewLogin.ts): its code box takes the reviewer's password instead.
  */
 export const validEmail = (e: string) => /^\S+@\S+\.\S+$/.test(e.trim());
 
@@ -52,20 +54,46 @@ export async function sendCode(
   }
 }
 
-/** Check the code; on success the app is signed in as that email. Returns an error message, or null. */
+/** True when this email signs in with a password (the app-store reviewer only). */
+export const usesPassword = (email: string) => isReviewEmail(email, REVIEW_EMAIL);
+
+/**
+ * Check the code (for the reviewer address: the password); on success the app is signed in as
+ * that email. Returns an error message, or null.
+ */
 export async function verifyCode(email: string, code: string, t: (en: string, es: string) => string): Promise<string | null> {
-  const { error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.trim(), type: "email" });
+  const e = email.trim().toLowerCase();
+  const { error } = usesPassword(e)
+    ? await supabase.auth.signInWithPassword({ email: e, password: code })
+    : await supabase.auth.verifyOtp({ email: e, token: code.trim(), type: "email" });
   return error ? t("That code didn't work. Check it, or send a new one.", "Ese código no funcionó. Revíselo o pida uno nuevo.") : null;
 }
 
-/** The 6-digit code box. */
-export function CodeInput({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+/** The 6-digit code box; for the reviewer address (`password`), a normal password box. */
+export function CodeInput({ value, onChange, autoFocus, password }: { value: string; onChange: (v: string) => void; autoFocus?: boolean; password?: boolean }) {
   const { t } = useT();
+  if (password) {
+    return (
+      <Input
+        accessibilityLabel={t("Password", "Contraseña")}
+        value={value}
+        onChangeText={(v) => onChange(cleanCode(v, true))}
+        placeholder={t("Password", "Contraseña")}
+        secureTextEntry
+        autoCapitalize="none"
+        autoCorrect={false}
+        maxLength={PASSWORD_MAX}
+        textContentType="password"
+        autoComplete="password"
+        autoFocus={autoFocus}
+      />
+    );
+  }
   return (
     <Input
       accessibilityLabel={t("6-digit code", "Código de 6 dígitos")}
       value={value}
-      onChangeText={(v) => onChange(v.replace(/\D/g, "").slice(0, 6))}
+      onChangeText={(v) => onChange(cleanCode(v, false))}
       placeholder="••••••"
       keyboardType="number-pad"
       textContentType="oneTimeCode"
@@ -88,6 +116,7 @@ export function SignInCard({ demoSent }: { demoSent?: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [neutral, setNeutral] = useState("");
+  const reviewer = usesPassword(email);
 
   async function send() {
     setBusy(true);
@@ -112,9 +141,13 @@ export function SignInCard({ demoSent }: { demoSent?: string }) {
       <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: C.emeraldTint, alignItems: "center", justifyContent: "center" }}>
         <Ionicons name={sent ? "keypad-outline" : "mail-outline"} size={24} color={C.emerald} />
       </View>
-      <Text style={T.h2}>{sent ? t("Enter your code", "Escriba su código") : t("Already booked?", "¿Ya reservó?")}</Text>
+      <Text style={T.h2}>
+        {sent ? (reviewer ? t("Enter your password", "Escriba su contraseña") : t("Enter your code", "Escriba su código")) : t("Already booked?", "¿Ya reservó?")}
+      </Text>
       <Text style={T.body}>
-        {sent
+        {sent && reviewer
+          ? email.trim().toLowerCase()
+          : sent
           ? neutral
             ? neutral + " (" + email.trim().toLowerCase() + ")"
             : t("We emailed a 6-digit code to ", "Enviamos un código de 6 dígitos a ") + email.trim().toLowerCase() + "."
@@ -136,14 +169,14 @@ export function SignInCard({ demoSent }: { demoSent?: string }) {
           autoComplete="email"
         />
       ) : (
-        <CodeInput value={code} onChange={setCode} />
+        <CodeInput value={code} onChange={setCode} password={reviewer} />
       )}
       {error ? <Text style={{ color: C.red, fontWeight: "600", fontSize: 15, lineHeight: 21 }}>{error}</Text> : null}
       {!sent ? (
         <Btn label={t("Email me a code", "Enviarme un código")} icon="mail-outline" onPress={() => void send()} busy={busy} alt />
       ) : (
         <>
-          <Btn label={t("See my trips", "Ver mis viajes")} onPress={() => void verify()} busy={busy} disabled={code.length !== 6} />
+          <Btn label={t("See my trips", "Ver mis viajes")} onPress={() => void verify()} busy={busy} disabled={!codeReady(code, reviewer)} />
           <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap" }}>
             <LinkBtn label={t("Send a new code", "Enviar otro código")} onPress={() => void send()} disabled={busy} />
             <LinkBtn

@@ -103,6 +103,18 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   public sign-ups **off** (Supabase → Authentication → Sign In / Providers → "Allow new users to
   sign up" off; `docs/SETUP-SUPABASE.md` §4b). The code itself still proves the inbox is theirs.
   Migration 0051 deleted the junk accounts made on 10–12 Nov 2026 (13 on the live database).
+- **App-store reviewer sign-in (2026-12-30):** Google Play and App Store reviewers can't read our
+  emails, so ONE address (review@costaricaprivatetransfers.com, used in both apps) signs in with a
+  password instead of the code. Server: when the email equals `REVIEW_EMAIL` (server-only, Vercel
+  Production), `/api/v1/auth/send-code` and `/api/auth/send-code` give the normal "code sent" reply
+  without sending an email, creating an account, the Turnstile check or the rate limits
+  (`handleCodeRequest`, `src/lib/authCode.ts`). Apps: when the email equals `EXPO_PUBLIC_REVIEW_EMAIL`
+  (EAS environment variable, production, both projects; read at build and update time,
+  `apps/*/src/reviewLogin.ts`), the code box becomes a password box and the app calls Supabase's
+  `signInWithPassword`. Either variable unset or empty = no reviewer path, and every other email
+  works exactly as before. The account itself is a TEST approved driver with the TEST car and
+  access to the TEST trips; its password is set by Jorge in Supabase (Authentication → Users) and
+  given only to the stores' review forms, never stored in the repo, the apps or a chat.
 - `supabase/migrations/` — database schema, row-level security and catalog seed (Phase 2b);
   `supabase/tests/rls.test.mjs` checks the security rules (`npm run test:db`). Setup steps for
   Jorge: `docs/SETUP-SUPABASE.md`.

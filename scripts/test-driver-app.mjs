@@ -70,6 +70,28 @@ check("tracking.ts stops on a signed-out refusal", /isSignedOutError\(err\)\)\s*
 const app = src("apps/driver/App.tsx");
 check("App.tsx stops tracking when the session ends", /onAuthStateChange\([\s\S]{0,300}if \(!s\) void stopTracking\(\)/.test(app), true);
 
+// --- Store reviewer sign-in (apps/driver/src/reviewLogin.ts): one address, password instead of the code.
+const review = await import("../apps/driver/src/reviewLogin.ts");
+check("review: case and spaces ignored", review.isReviewEmail(" Review@Example.COM ", "review@example.com "), true);
+check("review: unset never matches", review.isReviewEmail("review@example.com", undefined), false);
+check("review: empty never matches", review.isReviewEmail("review@example.com", " "), false);
+check("review: empty email, empty setting", review.isReviewEmail("", ""), false);
+check("review: another email", review.isReviewEmail("ana@example.com", "review@example.com"), false);
+check("review: look-alike", review.isReviewEmail("review@example.com.evil.io", "review@example.com"), false);
+check("code box: digits only, 6 at most", review.cleanCode("12a3 4567", false), "123456");
+check("password box: any characters", review.cleanCode("Pa ss!word-é", true), "Pa ss!word-é");
+check("password box: 128 at most", review.cleanCode("x".repeat(200), true).length, 128);
+check("code: 5 digits not ready", review.codeReady("12345", false), false);
+check("code: 6 digits ready", review.codeReady("123456", false), true);
+check("password: empty not ready", review.codeReady("", true), false);
+check("password: any length ready", review.codeReady("a", true), true);
+
+{
+  const signIn = readFileSync(join(root, "apps/driver/src/screens/SignIn.tsx"), "utf8");
+  check("sign-in: password only on the reviewer path", /\?\s*await supabase\.auth\.signInWithPassword\(\{ email: e, password: code \}\)\s*:\s*await supabase\.auth\.verifyOtp\(/.test(signIn), true);
+  check("sign-in: the reviewer comes from EXPO_PUBLIC_REVIEW_EMAIL", /REVIEW_EMAIL/.test(signIn) && !/@costaricaprivatetransfers\.com/.test(signIn), true);
+}
+
 if (failures.length) {
   console.error(failures.join("\n"));
   console.error(`\n${failures.length} failed, ${passed} passed`);

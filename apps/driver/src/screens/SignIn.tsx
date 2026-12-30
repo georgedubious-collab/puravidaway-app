@@ -4,11 +4,15 @@ import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } fr
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SITE_URL } from "../config";
 import { useT, type Lang } from "../i18n";
+import { cleanCode, codeReady, isReviewEmail, PASSWORD_MAX, REVIEW_EMAIL } from "../reviewLogin";
 import { supabase } from "../supabase";
 import { C, R, S } from "../theme";
 import { Btn, LinkBtn } from "../ui";
 
-/** Sign in, or start as a new driver, with an emailed 6-digit code. No passwords. */
+/**
+ * Sign in, or start as a new driver, with an emailed 6-digit code. No passwords, except for the
+ * one app-store reviewer address (src/reviewLogin.ts), whose code box takes its password.
+ */
 export function SignIn() {
   const { t } = useT();
   const insets = useSafeAreaInsets();
@@ -17,6 +21,7 @@ export function SignIn() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const reviewer = isReviewEmail(email, REVIEW_EMAIL);
 
   async function sendCode() {
     const e = email.trim().toLowerCase();
@@ -49,7 +54,10 @@ export function SignIn() {
   async function verify() {
     setBusy(true);
     setError("");
-    const { error: err } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.trim(), type: "email" });
+    const e = email.trim().toLowerCase();
+    const { error: err } = reviewer
+      ? await supabase.auth.signInWithPassword({ email: e, password: code })
+      : await supabase.auth.verifyOtp({ email: e, token: code.trim(), type: "email" });
     setBusy(false);
     if (err) setError(t("Ese código no funcionó. Revíselo o pida uno nuevo.", "That code didn't work. Check it, or send a new one."));
   }
@@ -79,9 +87,13 @@ export function SignIn() {
           </View>
         </View>
         <View style={{ backgroundColor: "#fff", borderRadius: 24, padding: 20, gap: 12 }}>
-          <Text style={S.h2}>{sent ? t("Escriba su código", "Enter your code") : t("Iniciar sesión", "Sign in")}</Text>
+          <Text style={S.h2}>
+            {sent ? (reviewer ? t("Escriba su contraseña", "Enter your password") : t("Escriba su código", "Enter your code")) : t("Iniciar sesión", "Sign in")}
+          </Text>
           <Text style={S.muted}>
-            {sent
+            {sent && reviewer
+              ? email.trim().toLowerCase()
+              : sent
               ? t("Le enviamos un código de 6 dígitos a ", "We emailed a 6-digit code to ") + email.trim().toLowerCase() + "."
               : t(
                   "Le enviaremos un código de 6 dígitos por correo. No necesita contraseña. ¿Es nuevo? Use su correo para postularse como conductor.",
@@ -101,11 +113,25 @@ export function SignIn() {
               textContentType="emailAddress"
               style={S.input}
             />
+          ) : reviewer ? (
+            <TextInput
+              accessibilityLabel={t("Contraseña", "Password")}
+              value={code}
+              onChangeText={(x) => setCode(cleanCode(x, true))}
+              placeholder={t("Contraseña", "Password")}
+              placeholderTextColor={C.faint}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={PASSWORD_MAX}
+              textContentType="password"
+              style={S.input}
+            />
           ) : (
             <TextInput
               accessibilityLabel={t("Código de 6 dígitos", "6-digit code")}
               value={code}
-              onChangeText={(x) => setCode(x.replace(/\D/g, "").slice(0, 6))}
+              onChangeText={(x) => setCode(cleanCode(x, false))}
               placeholder="••••••"
               placeholderTextColor={C.faint}
               keyboardType="number-pad"
@@ -118,7 +144,7 @@ export function SignIn() {
             <Btn label={t("Enviarme un código", "Email me a code")} icon="mail-outline" onPress={sendCode} busy={busy} color={C.emerald} />
           ) : (
             <>
-              <Btn label={t("Iniciar sesión", "Sign in")} onPress={verify} busy={busy} disabled={code.length !== 6} color={C.emerald} />
+              <Btn label={t("Iniciar sesión", "Sign in")} onPress={verify} busy={busy} disabled={!codeReady(code, reviewer)} color={C.emerald} />
               <View style={{ alignItems: "center" }}>
                 <LinkBtn
                   label={t("Usar otro correo", "Use a different email")}

@@ -103,7 +103,7 @@ export async function sendCodeRoute(req: Request, channel: CodeChannel): Promise
   };
 
   try {
-    const out = await handleCodeRequest({ email: body.email, purpose: body.purpose, lang: body.lang, turnstileToken: body.turnstileToken, ip, channel }, deps);
+    const out = await handleCodeRequest({ email: body.email, purpose: body.purpose, lang: body.lang, turnstileToken: body.turnstileToken, ip, channel, reviewEmail: process.env.REVIEW_EMAIL }, deps);
     if (!out.ok) {
       if (out.status === 429 || out.reason === "turnstile") console.warn(`[send-code] refused (${out.reason}) channel=${channel}`);
       return reply({ ok: false, error: out.error }, out.status);

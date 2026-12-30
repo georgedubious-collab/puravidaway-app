@@ -13,7 +13,8 @@ import { Photo } from "../../Photo";
 import { useSession } from "../../session";
 import { C, S, SP, T } from "../../theme";
 import { Bar, BottomBar, Btn, Card, Choice, Divider, FieldLabel, IconLine, Input, LinkBtn, Page, Text, type IconName } from "../../ui";
-import { CodeInput, sendCode, validEmail, verifyCode } from "../SignIn";
+import { codeReady } from "../../reviewLogin";
+import { CodeInput, sendCode, usesPassword, validEmail, verifyCode } from "../SignIn";
 import { hasContactDetails } from "../../contact";
 import { NoSuggestions, PromoField } from "./parts";
 
@@ -246,6 +247,7 @@ export function CodeSheet() {
   // The email is confirmed but the request didn't go through: only the sending is retried.
   const [verified, setVerified] = useState(false);
   const email = (demo?.codeSentTo ?? state.guestEmail).trim().toLowerCase();
+  const reviewer = usesPassword(email);
 
   async function confirmAndSend() {
     setBusy(true);
@@ -285,12 +287,20 @@ export function CodeSheet() {
         <Text style={T.body}>{t("Your email is confirmed. Send your request again.", "Su correo está confirmado. Envíe su solicitud de nuevo.")}</Text>
       ) : (
         <>
-          <Text style={T.body}>
-            {t("We emailed a 6-digit code to ", "Enviamos un código de 6 dígitos a ")}
-            <Text style={{ fontWeight: "700", color: C.text }}>{email}</Text>
-            {t(". Enter it to send your request. It also lets you follow your trip and your driver in the app.", ". Escríbalo para enviar su solicitud. También le permite seguir su viaje y su conductor en la app.")}
-          </Text>
-          <CodeInput value={code} onChange={setCode} autoFocus={!demo} />
+          {reviewer ? (
+            <Text style={T.body}>
+              {t("Enter the password for ", "Escriba la contraseña de ")}
+              <Text style={{ fontWeight: "700", color: C.text }}>{email}</Text>
+              {t(" to send your request.", " para enviar su solicitud.")}
+            </Text>
+          ) : (
+            <Text style={T.body}>
+              {t("We emailed a 6-digit code to ", "Enviamos un código de 6 dígitos a ")}
+              <Text style={{ fontWeight: "700", color: C.text }}>{email}</Text>
+              {t(". Enter it to send your request. It also lets you follow your trip and your driver in the app.", ". Escríbalo para enviar su solicitud. También le permite seguir su viaje y su conductor en la app.")}
+            </Text>
+          )}
+          <CodeInput value={code} onChange={setCode} autoFocus={!demo} password={reviewer} />
         </>
       )}
       {error ? (
@@ -303,7 +313,7 @@ export function CodeSheet() {
         icon="checkmark-circle-outline"
         onPress={() => void confirmAndSend()}
         busy={busy}
-        disabled={!verified && code.length !== 6}
+        disabled={!verified && !codeReady(code, reviewer)}
       />
       {verified ? null : (
         <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap" }}>

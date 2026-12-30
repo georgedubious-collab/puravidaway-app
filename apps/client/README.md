@@ -148,6 +148,17 @@ Every card, hero and list that shows that name then uses the photo. Names: desti
 stops `stop:<id>` (e.g. `stop:poas`); and `hero`. Added photos reach phones with an over-the-air
 update (or a new build).
 
+## Store reviewer sign-in
+
+Google Play / App Store reviewers can't receive our email codes. When the EAS environment
+variable **`EXPO_PUBLIC_REVIEW_EMAIL`** (production environment, this project) is set, that one
+address gets a password box instead of the code box and signs in with Supabase's password sign-in
+(`src/reviewLogin.ts`). It is read when a build or an over-the-air update is made
+(`scripts/app-update.sh` uses `--environment production`), so set it before publishing. The
+password is set in Supabase and given only to the store's review form; never put it in the repo.
+Unset = no reviewer sign-in; every other email always uses the 6-digit code. The server side is
+`REVIEW_EMAIL` on Vercel (docs/PROJECT.md §3).
+
 ## Design previews (no phone needed)
 
 Every screen can be shown in a browser with made-up data, without signing in:
