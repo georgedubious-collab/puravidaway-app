@@ -236,6 +236,17 @@ export function criminalRecordTooOld(issued: string, today: string): boolean {
 
 /* ---------------------------- vehicles ---------------------------------- */
 
+/**
+ * Why a vehicle can't be approved yet (its documents, photos or details are missing), in the
+ * team's language, or null when it can be (2026-12-30: approval used to accept a vehicle with
+ * nothing uploaded).
+ */
+export function vehicleApprovalProblem(v: VehicleRecord, lang: "en" | "es" = "en"): string | null {
+  const missing = missingVehicleItems(v, lang);
+  if (!missing.length) return null;
+  return `${lang === "es" ? "Todavía falta" : "Still missing"}: ${missing.join(", ")}.`;
+}
+
 export function missingVehicleItems(v: VehicleRecord, lang: "en" | "es" = "en"): string[] {
   const t = (es: string, en: string) => (lang === "es" ? es : en);
   const out: string[] = [];

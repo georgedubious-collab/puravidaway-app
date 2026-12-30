@@ -58,6 +58,8 @@ export function dayBeforeReminderDue(now: Date, pickupIso: string | null, confir
 }
 
 export interface ReminderCandidate {
+  /** The assigned driver's kyc_status; left out = approved (older callers). */
+  driver_kyc_status?: string | null;
   id: string;
   status: string;
   scheduled_at: string | null;
@@ -74,7 +76,8 @@ export function planDayBeforeReminders(now: Date, candidates: ReminderCandidate[
   );
   return {
     traveller: due.filter((b) => !b.reminder_traveller_at).map((b) => b.id),
-    driver: due.filter((b) => !b.reminder_driver_at).map((b) => b.id),
+    // A suspended or rejected driver who is still assigned gets no reminder (2026-12-30).
+    driver: due.filter((b) => !b.reminder_driver_at && (b.driver_kyc_status ?? "approved") === "approved").map((b) => b.id),
   };
 }
 

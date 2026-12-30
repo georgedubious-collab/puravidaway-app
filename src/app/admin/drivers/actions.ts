@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { todayInCostaRica } from "@/lib/dates";
-import { CRIMINAL_RECORD_MAX_AGE_DAYS, criminalRecordTooOld, docLabel, missingDriverDocs } from "@/lib/driverKyc";
+import { CRIMINAL_RECORD_MAX_AGE_DAYS, criminalRecordTooOld, docLabel, missingDriverDocs, vehicleApprovalProblem, type VehicleRecord } from "@/lib/driverKyc";
 import { InputError, runAction, type FormState } from "@/lib/forms/formState";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { makeT } from "@/lib/teamLang";
@@ -127,6 +127,13 @@ export async function reviewVehicle(_prev: FormState, fd: FormData): Promise<For
     }
     const supabase = (await createSupabaseServerClient())!;
     const { data: prior } = await supabase.from("driver_vehicles").select("status, make_model, plate").eq("id", id).maybeSingle();
+    if (decision === "approve") {
+      // Like a driver: a vehicle is approved only with its documents, photos and details (2026-12-30).
+      const { data: full } = await supabase.from("driver_vehicles").select("*").eq("id", id).maybeSingle();
+      if (!full) throw new InputError(t("No se encontró el vehículo.", "Vehicle not found."));
+      const problem = vehicleApprovalProblem(full as VehicleRecord, (await getTeamLang()) === "en" ? "en" : "es");
+      if (problem) throw new InputError(problem);
+    }
     const review = { needs_review: false, reviewed_at: new Date().toISOString(), reviewed_by: me.id };
     const patch =
       decision === "checked"

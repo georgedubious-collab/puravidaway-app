@@ -580,7 +580,7 @@ export async function ToursIndexPage({ lang }: { lang: PublicLang }) {
           <li className="flex gap-2">
             <Check className="w-5 h-5 mt-0.5 shrink-0 text-emerald-600" aria-hidden />
             <span>
-              {t(lang, "Cancel up to 24 hours before pickup for a refund.", "Reembolso si cancela hasta 24 horas antes de la recogida.")}{" "}
+              {t(lang, "Cancel up to 24 hours before pickup for a refund (minus the card fee).", "Reembolso si cancela hasta 24 horas antes de la recogida (menos la comisión de la tarjeta).")}{" "}
               <Link href={localizedHref("/cancellation", lang)} className={TEXT_LINK}>
                 {t(lang, "Read the cancellation policy", "Leer la política de cancelación")}
               </Link>

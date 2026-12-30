@@ -94,6 +94,10 @@ check("old bookings without confirmed_at: yes", due(NOON, 22, null), true);
   check("both due", r.planDayBeforeReminders(NOON, [b("a")]), { traveller: ["a"], driver: ["a"] });
   check("traveller already reminded: driver only", r.planDayBeforeReminders(NOON, [b("a", { reminder_traveller_at: iso(NOON) })]), { traveller: [], driver: ["a"] });
   check("driver already reminded: traveller only", r.planDayBeforeReminders(NOON, [b("a", { reminder_driver_at: iso(NOON) })]), { traveller: ["a"], driver: [] });
+  // A suspended or rejected driver still assigned gets no reminder (2026-12-30); the traveller still does.
+  check("suspended driver: traveller only", r.planDayBeforeReminders(NOON, [b("a", { driver_kyc_status: "suspended" })]), { traveller: ["a"], driver: [] });
+  check("rejected driver: traveller only", r.planDayBeforeReminders(NOON, [b("a", { driver_kyc_status: "rejected" })]), { traveller: ["a"], driver: [] });
+  check("approved driver: both", r.planDayBeforeReminders(NOON, [b("a", { driver_kyc_status: "approved" })]), { traveller: ["a"], driver: ["a"] });
   check("both reminded: nothing", r.planDayBeforeReminders(NOON, [b("a", { reminder_traveller_at: iso(NOON), reminder_driver_at: iso(NOON) })]), { traveller: [], driver: [] });
   check("not confirmed: nothing", r.planDayBeforeReminders(NOON, [b("a", { status: "pending_bids" })]), { traveller: [], driver: [] });
   check("no driver: nothing", r.planDayBeforeReminders(NOON, [b("a", { assigned_driver_id: null })]), { traveller: [], driver: [] });

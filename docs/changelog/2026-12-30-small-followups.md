@@ -1,0 +1,1 @@
+- 2026-12-30 — Claude — Tours, How it works and About pages say the refund is minus the card fee; approving a vehicle refuses one with documents, photos or details missing; a suspended or rejected driver still assigned gets no day-before reminder.
