@@ -165,6 +165,10 @@ eq("500 → failed (kept)", wp.pushOutcome(500), "failed");
     ok("card payment problem: refs in the title, no traveller details", p.title.includes("CRPT-1, CRPT-2") && p.body.includes("venció") && !/@|\+506/.test(p.body));
     const s = alertText("payment_problem", { ref: "CRPT-3", route: "", when: "", reason: "save_failed" });
     ok("charged payment not saved: its own title, says not to charge again", s.title.includes("CRPT-3") && /no se guardó/i.test(s.title) && /no.*cobr/i.test(s.body));
+    const a = alertText("payment_problem", { ref: "CRPT-4", route: "", when: "", reason: "refund_active" });
+    ok("refund in Stripe on an active booking: its own title, says it is still active", a.title.includes("CRPT-4") && /reembolso/i.test(a.title) && /activa/i.test(a.body));
+    const c = alertText("payment_problem", { ref: "CRPT-5", route: "", when: "", reason: "refund_check" });
+    ok("refund in Stripe not recorded on its own: its own title, asks to check", c.title.includes("CRPT-5") && /reembolso/i.test(c.title) && /revís/i.test(c.body));
   }
   const prefs = { muted_kinds: ["new_request"], quiet_start: null, quiet_end: null };
   ok("default (no prefs row): everything on", wantsAlert(null, "late_driver", new Date()));

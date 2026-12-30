@@ -98,7 +98,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
   // The card fee on what they paid: taken off a refund the traveller asks for in time
   // (src/lib/refundPolicy.ts). A fee Stripe hadn't worked out at payment time is fetched now.
   if (b.status !== "cancelled" && Number(b.amount_paid ?? 0) > 0) await ensureCardFees(b.id);
-  const { data: paidRows } = await supabase.from("payments").select("status, provider_ref, raw_payload").eq("booking_id", b.id).eq("status", "succeeded");
+  const { data: paidRows } = await supabase.from("payments").select("status, provider_ref, raw_payload").eq("booking_id", b.id).in("status", ["succeeded", "refunded"]);
   const cardFee = cardFeeOf(paidRows ?? []);
   // Drivers' offers from the job board, with who they are and how much work they've had.
   const { data: offers } = await supabase.from("bids").select("*").eq("booking_id", b.id).order("created_at").returns<OfferRow[]>();

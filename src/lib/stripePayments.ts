@@ -7,11 +7,13 @@ import {
   onlineDueCents,
   parseHoldMetadata,
   splitFeeCents,
+  splitRefundCents,
   unowedState,
   type CheckoutState,
   type HeldLine,
   type PayableBooking,
 } from "./cardHold";
+import { todayInCostaRica } from "./dates";
 import { ADMIN_EMAIL, SITE_URL } from "./email";
 import { sendHeldNotices } from "./requestNotices";
 import { createSupabaseAdminClient } from "./supabase/admin";
@@ -29,7 +31,9 @@ import { alertText } from "./teamAlertRules";
  *      booking, status 'succeeded', and bookings.amount_paid goes up. Stripe's fee for the payment
  *      is saved on the rows (saveCardFees): a traveller who cancels in time gets the refund minus
  *      that fee (src/lib/refundPolicy.ts), because Stripe keeps it when we refund.
- *   3. settleTripHolds: only for cards HELD before 2026-12-19 (and still open): charge or release
+ *   3. recordStripeRefund (2026-12-30): a refund the team makes in Stripe's dashboard is recorded
+ *      on the cancelled bookings ("refund paid", by card) from Stripe's charge.refunded event.
+ *   4. settleTripHolds: only for cards HELD before 2026-12-19 (and still open): charge or release
  *      by the rules in src/lib/cardHold.ts — after the team assigns or cancels, and every hour.
  * Stripe TEST mode payments are stored with provider 'test' (no real money, "PRUEBA" chip).
  */
@@ -451,6 +455,159 @@ async function alertSaveFailed(db: Db, intentId: string, bookingIds: string[], w
 }
 
 /**
+ * A refund made in Stripe's dashboard (charge.refunded, 2026-12-30): recorded on our bookings by
+ * itself, so the team no longer types it in with "Mark refund as paid" (still there for SINPE,
+ * transfer and cash). The refund is Stripe's total so far on that charge (amount_refunded), shared
+ * between the bookings of the payment in proportion to their amounts (splitRefundCents), and SET,
+ * never added: the same event twice, or a second event for a further partial refund, ends with
+ * the stored values matching Stripe's total.
+ *   - A cancelled booking (it has a booking_refunds row): refund paid = its share, today (Costa
+ *     Rica), by card. A refund the team already recorded with another amount is left alone and
+ *     the team is told; so is one larger than what the booking received.
+ *   - A booking NOT cancelled in our admin: never cancelled automatically; the team is told.
+ *   - The payment row: raw_payload.refunded_cents = the share; status 'refunded' once the whole
+ *     charge is refunded ('succeeded' while partly refunded).
+ * A payment refunded as "not owed" (recordCheckout) was never saved: no rows, nothing to do.
+ * False = a database step failed: the webhook answers 500 and Stripe sends the event again.
+ */
+async function recordStripeRefund(db: Db, charge: Stripe.Charge): Promise<boolean> {
+  const intentId = typeof charge.payment_intent === "string" ? charge.payment_intent : charge.payment_intent?.id;
+  if (!intentId) return true;
+  const refundedCents = Number.isInteger(charge.amount_refunded) ? Math.max(0, charge.amount_refunded) : 0;
+  const read = await db
+    .from("payments")
+    .select("id, booking_id, amount, status, raw_payload")
+    .eq("provider_ref", intentId)
+    .in("status", ["succeeded", "refunded"])
+    .order("id");
+  if (read.error) {
+    console.error("[stripe] refund: payments not read", intentId, read.error.message);
+    return false;
+  }
+  const rows = (read.data ?? []).map((r) => {
+    const raw = (r.raw_payload as Record<string, unknown> | null) ?? {};
+    const prev = Number.isInteger(raw.refunded_cents) ? (raw.refunded_cents as number) : 0;
+    return { id: r.id as string, bookingId: r.booking_id as string, cents: Math.round(Number(r.amount) * 100), status: r.status as string, raw, prev };
+  });
+  if (rows.length === 0) return true;
+  // Stripe may deliver an older event after a newer one: a refund only grows, so a smaller total
+  // than the one already stored is out of date.
+  if (refundedCents < rows.reduce((s, r) => s + r.prev, 0)) return true;
+  const totalCents = rows.reduce((s, r) => s + r.cents, 0);
+  const full = charge.refunded === true || refundedCents >= totalCents;
+  const shares = splitRefundCents(refundedCents, rows.map((r) => r.cents));
+  const ids = [...new Set(rows.map((r) => r.bookingId))];
+
+  const [bookings, refunds, others] = await Promise.all([
+    db.from("bookings").select("id, booking_ref, status, origin, destination, scheduled_at").in("id", ids).order("scheduled_at", { ascending: true }),
+    db.from("booking_refunds").select("booking_id, amount_received, refund_paid_amount").in("booking_id", ids),
+    // The same bookings' other card payments (a booking paid in two goes): their refunds count too.
+    db.from("payments").select("booking_id, provider_ref, raw_payload").in("booking_id", ids).in("status", ["succeeded", "refunded"]),
+  ]);
+  const failed = bookings.error ?? refunds.error ?? others.error;
+  if (failed) {
+    console.error("[stripe] refund: bookings not read", intentId, failed.message);
+    return false;
+  }
+  const otherCents = (bookingId: string) =>
+    (others.data ?? [])
+      .filter((p) => p.booking_id === bookingId && p.provider_ref !== intentId && /^pi_/.test((p.provider_ref as string | null) ?? ""))
+      .reduce((s, p) => {
+        const c = (p.raw_payload as { refunded_cents?: unknown } | null)?.refunded_cents;
+        return s + (typeof c === "number" && Number.isInteger(c) ? c : 0);
+      }, 0);
+
+  const active: string[] = [];
+  const check: string[] = [];
+  const today = todayInCostaRica();
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const b = (bookings.data ?? []).find((x) => x.id === r.bookingId);
+    const ref = (refunds.data ?? []).find((x) => x.booking_id === r.bookingId);
+    const before = otherCents(r.bookingId) + r.prev;
+    const after = otherCents(r.bookingId) + shares[i];
+    if (!ref) {
+      // Refunded in Stripe without cancelling here (or cancelled before refunds were recorded).
+      if (b && shares[i] > 0) (b.status === "cancelled" ? check : active).push(r.bookingId);
+    } else if (after > 0) {
+      const recorded = ref.refund_paid_amount === null ? null : Math.round(Number(ref.refund_paid_amount) * 100);
+      if (recorded !== after) {
+        // Nothing recorded yet, or what this webhook recorded last time: Stripe's total replaces it.
+        const ours = recorded === null || recorded === before;
+        if (!ours || after > Math.round(Number(ref.amount_received ?? 0) * 100)) check.push(r.bookingId);
+        else {
+          const up = await db
+            .from("booking_refunds")
+            .update({ refund_paid_amount: after / 100, refund_paid_on: today, refund_method: "card" })
+            .eq("booking_id", r.bookingId);
+          if (up.error) {
+            console.error("[stripe] refund: refund paid not saved", r.bookingId, up.error.message);
+            return false;
+          }
+        }
+      }
+    }
+    // The payment row last: a retry after a failure above still sees the old share.
+    const status = full ? "refunded" : "succeeded";
+    if (r.prev !== shares[i] || r.status !== status) {
+      const up = await db.from("payments").update({ status, raw_payload: { ...r.raw, refunded_cents: shares[i] } }).eq("id", r.id);
+      if (up.error) {
+        console.error("[stripe] refund: payment row not saved", r.id, up.error.message);
+        return false;
+      }
+    }
+  }
+  const list = (bookings.data ?? []) as BookingLine[];
+  if (active.length) await alertStripeRefund(list.filter((b) => active.includes(b.id)), charge.id, refundedCents, "refund_active");
+  if (check.length) await alertStripeRefund(list.filter((b) => check.includes(b.id)), charge.id, refundedCents, "refund_check");
+  return true;
+}
+
+type BookingLine = { id: string; booking_ref: string; origin: string | null; destination: string | null };
+
+/**
+ * A refund made in Stripe that needs the team (2026-12-30): one alert per charge, refunded total
+ * and reason (push + email). "refund_active": the booking is still active here (it was not
+ * cancelled automatically); "refund_check": it couldn't be recorded on its own.
+ */
+async function alertStripeRefund(list: BookingLine[], chargeId: string, refundedCents: number, reason: "refund_active" | "refund_check") {
+  try {
+    const first = list[0];
+    if (!first) return;
+    const refs = list.map((b) => b.booking_ref).join(", ");
+    const route = first.origin && first.destination ? `${first.origin} → ${first.destination}` : "";
+    const text = alertText("payment_problem", { ref: refs, route, when: "", reason });
+    const url = adminBookingPath(first.id);
+    const total = `$${(refundedCents / 100).toFixed(2)}`;
+    await sendTeamAlert("payment_problem", {
+      dedupeKey: `stripe-refund-${reason}-${chargeId}-${refundedCents}`,
+      push: { ...text, url },
+      email: ADMIN_EMAIL
+        ? {
+            to: ADMIN_EMAIL,
+            subject: `${reason === "refund_active" ? "Refund made in Stripe, booking still active" : "Refund made in Stripe, not recorded"}: ${refs}`.slice(0, 150),
+            lines:
+              reason === "refund_active"
+                ? [
+                    `A card refund was made in Stripe for ${refs} (${total} refunded on that payment so far), but the booking is still active here.`,
+                    "It was not cancelled automatically. If the ride is off, cancel it on the booking page; if the price changed, adjust it there.",
+                    `Stripe charge: ${chargeId}`,
+                  ]
+                : [
+                    `A card refund was made in Stripe for ${refs} (${total} refunded on that payment so far), but it couldn't be recorded on the booking by itself.`,
+                    "A different refund amount was already recorded by hand, the refund is more than the booking received, or the booking has no refund line. Check it and use \"Mark refund as paid\" if needed.",
+                    `Stripe charge: ${chargeId}`,
+                  ],
+            button: { label: "Open the booking", url: `${SITE_URL}${url}` },
+          }
+        : null,
+    });
+  } catch (e) {
+    console.error("[stripe] refund alert failed", e instanceof Error ? e.message : e);
+  }
+}
+
+/**
  * Charge or release the card holds on one trip (or on every trip with a hold, when no trip is
  * given: the hourly job). Rules: src/lib/cardHold.ts. Errors are logged, never thrown, so the
  * team's save never fails because of Stripe; the next hourly run tries again.
@@ -533,8 +690,9 @@ export async function settleTripHolds(tripId?: string, now = new Date()): Promis
 
 /**
  * Stripe's webhook (/api/stripe/webhook): a finished checkout is saved even if the traveller
- * closed the page before coming back. Needs STRIPE_WEBHOOK_SECRET. Answers "bad_signature" for a
- * call not signed by Stripe, "retry" when a payment couldn't be saved yet (the route answers with
+ * closed the page before coming back, and a refund made in Stripe's dashboard is recorded on the
+ * bookings (2026-12-30). Needs STRIPE_WEBHOOK_SECRET. Answers "bad_signature" for a call not
+ * signed by Stripe, "retry" when a payment or refund couldn't be saved yet (the route answers with
  * an error, so Stripe sends it again later, for up to 3 days), otherwise "ok".
  */
 export async function handleStripeWebhook(body: string, signature: string): Promise<"ok" | "bad_signature" | "retry"> {
@@ -549,6 +707,9 @@ export async function handleStripeWebhook(body: string, signature: string): Prom
   }
   if (event.type === "checkout.session.completed") {
     if ((await recordCheckout(event.data.object.id)).state === "error") return "retry";
+  } else if (event.type === "charge.refunded") {
+    const db = createSupabaseAdminClient();
+    if (!db || !(await recordStripeRefund(db, event.data.object))) return "retry";
   } else if (event.type === "payment_intent.canceled") {
     // A hold released in Stripe's dashboard or expired: the rows follow.
     const pi = event.data.object;

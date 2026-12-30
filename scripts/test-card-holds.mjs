@@ -113,6 +113,19 @@ check("old deposit booking counts as online", h.onlineDueCents({ status: "confir
   check("booking fee: a charged card row without a fee → not known", j(h.cardFeeOf([row("succeeded", "pi_1", { fee_cents: 300 }), row("succeeded", "pi_2", {})])) === j({ cents: 300, known: false }));
   check("booking fee: the test checkout (no Stripe) has no fee", j(h.cardFeeOf([row("succeeded", "test-abc", null)])) === j({ cents: 0, known: true }));
   check("booking fee: no payments → 0", j(h.cardFeeOf([])) === j({ cents: 0, known: true }));
+  // Refunded in Stripe (2026-12-30): Stripe keeps its fee, so the fee still counts.
+  check("booking fee: a card row refunded in Stripe still counts its fee", j(h.cardFeeOf([row("refunded", "pi_1", { fee_cents: 300 })])) === j({ cents: 300, known: true }));
+}
+
+// A refund made in Stripe, shared between the bookings of that payment (2026-12-30).
+{
+  const j = (a) => JSON.stringify(a);
+  check("refund: one booking gets it all", j(h.splitRefundCents(14550, [15000])) === "[14550]");
+  check("refund: two bookings, in proportion", j(h.splitRefundCents(14550, [10000, 5000])) === "[9700,4850]");
+  check("refund: full refund = each booking's amount", j(h.splitRefundCents(15000, [10000, 5000])) === "[10000,5000]");
+  check("refund: leftover cents are handed out, total kept", h.splitRefundCents(100, [3333, 3333, 3334]).reduce((a, b) => a + b, 0) === 100);
+  check("refund: never more than the payment (Stripe can't, but just in case)", j(h.splitRefundCents(99999, [10000, 5000])) === "[10000,5000]");
+  check("refund: negative or broken → 0", j(h.splitRefundCents(-5, [100])) === "[0]" && j(h.splitRefundCents(NaN, [100])) === "[0]");
 }
 
 // Does a finished payment still match the trip? (a second payment is given back, 2026-12-19)

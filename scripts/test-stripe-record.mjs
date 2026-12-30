@@ -3,7 +3,8 @@
  * webhook), against a fake Stripe and a fake in-memory database, so every failure can be forced
  * (2026-12-19): a failure is "error" (Stripe's webhook answers 500 and tries again, the team gets
  * one alert), never "covered"/refunded and never a silent "paid"; a retry after a partial failure
- * adds each amount exactly once; a refunded payment is never saved.
+ * adds each amount exactly once; a refunded payment is never saved. A refund made in Stripe's
+ * dashboard (charge.refunded, 2026-12-30) is recorded on the cancelled bookings, never doubled.
  *
  *   npm run test:stripe-record        (Node 22.15+; Node runs the TypeScript directly)
  */
@@ -116,8 +117,8 @@ function makeStripe({ amountRefunded = 0, retrieveFails = 0, retrieveMissing = f
 }
 const booking = (id, o = {}) => ({ id, trip_id: TRIP, status: "pending_payment", payment_mode: "full_100", total_price: id === B1 ? 100 : 50, amount_paid: 0, amount_held: 0, ...o });
 
-function setup({ bookings = [booking(B1), booking(B2)], payments = [], stripe = {} } = {}) {
-  const db = makeDb({ bookings, payments });
+function setup({ bookings = [booking(B1), booking(B2)], payments = [], refunds = [], stripe = {} } = {}) {
+  const db = makeDb({ bookings, payments, booking_refunds: refunds });
   globalThis.__fake = { db, stripe: makeStripe(stripe), alerts: [] };
   return globalThis.__fake;
 }
@@ -257,6 +258,129 @@ const webhook = () => sp.handleStripeWebhook(JSON.stringify({ type: "checkout.se
 {
   const f = setup({ stripe: { amountRefunded: 100 } });
   check("partly refunded → not saved either", (await sp.recordCheckout(SESSION, TRIP)).state === "refunded" && rows(f) === 0);
+}
+
+// ---- A refund made in Stripe's dashboard: charge.refunded (2026-12-30). ----
+// The checkout above, already saved: $100 (B1) + $50 (B2) on pi_test_1, fee $4.65 split 310/155.
+const payRow = (bookingId, cents, fee, o = {}) => ({
+  id: `p-${bookingId}`,
+  booking_id: bookingId,
+  provider: "test",
+  provider_ref: "pi_test_1",
+  amount: cents / 100,
+  type: "full",
+  status: "succeeded",
+  raw_payload: { checkout_session: SESSION, fee_cents: fee },
+  ...o,
+});
+const PAID = [payRow(B1, 10000, 310), payRow(B2, 5000, 155)];
+const refundRow = (bookingId, received, due, o = {}) => ({
+  booking_id: bookingId,
+  cancelled_by: "traveller",
+  amount_received: received,
+  refund_policy: due,
+  refund_due: due,
+  refund_paid_amount: null,
+  refund_paid_on: null,
+  refund_method: null,
+  ...o,
+});
+const cancelled = (id) => booking(id, { status: "cancelled", amount_paid: id === B1 ? 100 : 50 });
+const refundHook = (cents, o = {}) =>
+  sp.handleStripeWebhook(
+    JSON.stringify({
+      type: "charge.refunded",
+      data: { object: { id: "ch_1", object: "charge", payment_intent: "pi_test_1", amount: 15000, amount_refunded: cents, refunded: cents >= 15000, currency: "usd", ...o } },
+    }),
+    "sig",
+  );
+const refundOf = (f, id) => f.db.tables.booking_refunds.find((r) => r.booking_id === id);
+const payOf = (f, id) => f.db.tables.payments.find((r) => r.booking_id === id);
+const crToday = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Costa_Rica", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+const clone = (rows) => rows.map((r) => ({ ...r, raw_payload: r.raw_payload ? { ...r.raw_payload } : r.raw_payload }));
+
+{
+  // A payment we refunded ourselves as "not owed" was never saved: nothing to do.
+  const f = setup();
+  check("refund: payment we never saved → ok, nothing written", (await refundHook(15000)) === "ok" && rows(f) === 0 && f.alerts.length === 0);
+  check("refund: a charge without a payment → ok", (await refundHook(15000, { payment_intent: null })) === "ok");
+}
+{
+  // Both rides cancelled, the whole payment refunded in Stripe.
+  const f = setup({ bookings: [cancelled(B1), cancelled(B2)], payments: clone(PAID), refunds: [refundRow(B1, 100, 100), refundRow(B2, 50, 50)] });
+  check("full refund → ok", (await refundHook(15000)) === "ok");
+  const r1 = refundOf(f, B1);
+  const r2 = refundOf(f, B2);
+  check("… each booking's share recorded as refund paid", r1.refund_paid_amount === 100 && r2.refund_paid_amount === 50);
+  check("… by card, today in Costa Rica", r1.refund_method === "card" && r1.refund_paid_on === crToday && r2.refund_method === "card");
+  check("… payment rows marked refunded, refunded cents kept, fee kept", payOf(f, B1).status === "refunded" && payOf(f, B1).raw_payload.refunded_cents === 10000 && payOf(f, B1).raw_payload.fee_cents === 310);
+  check("… amount received unchanged, no alert", paid(f, B1) === 100 && f.alerts.length === 0);
+  check("… the same event again → same values, nothing doubled", (await refundHook(15000)) === "ok" && refundOf(f, B1).refund_paid_amount === 100 && refundOf(f, B2).refund_paid_amount === 50 && f.alerts.length === 0);
+}
+{
+  // Refund minus the card fee ($150 − $4.65), then the rest in a second refund.
+  const f = setup({ bookings: [cancelled(B1), cancelled(B2)], payments: clone(PAID), refunds: [refundRow(B1, 100, 96.9), refundRow(B2, 50, 48.45)] });
+  check("partial refund → ok", (await refundHook(14535)) === "ok");
+  check("… shared in proportion", refundOf(f, B1).refund_paid_amount === 96.9 && refundOf(f, B2).refund_paid_amount === 48.45);
+  check("… payment stays charged (partly refunded)", payOf(f, B1).status === "succeeded" && payOf(f, B1).raw_payload.refunded_cents === 9690);
+  check("… a further refund → the totals, not added on top", (await refundHook(15000)) === "ok" && refundOf(f, B1).refund_paid_amount === 100 && refundOf(f, B2).refund_paid_amount === 50);
+  check("… now refunded in full", payOf(f, B1).status === "refunded" && payOf(f, B2).status === "refunded");
+  check("… the older event arriving late changes nothing", (await refundHook(14535)) === "ok" && refundOf(f, B1).refund_paid_amount === 100 && payOf(f, B1).status === "refunded");
+  check("… no alert", f.alerts.length === 0);
+}
+{
+  // The team already recorded B1's refund by hand with another amount: left alone, team told.
+  const f = setup({
+    bookings: [cancelled(B1), cancelled(B2)],
+    payments: clone(PAID),
+    refunds: [refundRow(B1, 100, 100, { refund_paid_amount: 90, refund_paid_on: "2026-12-20", refund_method: "sinpe" }), refundRow(B2, 50, 50)],
+  });
+  check("hand-recorded refund differs → ok", (await refundHook(15000)) === "ok");
+  check("… the team's record is kept", refundOf(f, B1).refund_paid_amount === 90 && refundOf(f, B1).refund_method === "sinpe");
+  check("… the other booking is recorded", refundOf(f, B2).refund_paid_amount === 50);
+  const a = f.alerts.filter((x) => x.kind === "payment_problem");
+  check("… one alert, opens the booking", a.length === 1 && a[0].push.url === `/admin/bookings/${B1}` && /reembolso/i.test(a[0].push.title));
+  await refundHook(15000);
+  check("… the same event again: same alert key (sent once)", f.alerts.length === 2 && a.length === 1 && f.alerts[1].dedupeKey === a[0].dedupeKey && refundOf(f, B1).refund_paid_amount === 90);
+}
+{
+  // The team recorded the same amount by hand already: nothing to change, no alert.
+  const f = setup({
+    bookings: [cancelled(B1), cancelled(B2)],
+    payments: clone(PAID),
+    refunds: [refundRow(B1, 100, 100, { refund_paid_amount: 100, refund_paid_on: "2026-12-20", refund_method: "card" }), refundRow(B2, 50, 50)],
+  });
+  check("hand-recorded refund matches → ok, kept, no alert", (await refundHook(15000)) === "ok" && refundOf(f, B1).refund_paid_on === "2026-12-20" && f.alerts.length === 0);
+}
+{
+  // More than the booking received can't be recorded (the database refuses it too): team told.
+  const f = setup({ bookings: [cancelled(B1), cancelled(B2)], payments: clone(PAID), refunds: [refundRow(B1, 60, 60), refundRow(B2, 50, 50)] });
+  check("refund over what was received → ok, not recorded, one alert", (await refundHook(15000)) === "ok" && refundOf(f, B1).refund_paid_amount === null && f.alerts.length === 1);
+}
+{
+  // Refunded in Stripe, but B1 was never cancelled in our admin: not cancelled automatically.
+  const f = setup({ bookings: [booking(B1, { status: "confirmed", amount_paid: 100 }), cancelled(B2)], payments: clone(PAID), refunds: [refundRow(B2, 50, 50)] });
+  check("refund on a booking still active → ok", (await refundHook(15000)) === "ok");
+  check("… the booking is not cancelled", f.db.tables.bookings.find((b) => b.id === B1).status === "confirmed" && !refundOf(f, B1));
+  const a = f.alerts.filter((x) => x.kind === "payment_problem");
+  check("… one alert with the booking link and charge + amount", a.length === 1 && a[0].push.url === `/admin/bookings/${B1}` && /activa/i.test(a[0].push.body) && a[0].dedupeKey.includes("ch_1") && a[0].dedupeKey.includes("15000"));
+  check("… the cancelled one is recorded", refundOf(f, B2).refund_paid_amount === 50);
+  await refundHook(15000);
+  check("… the same event again: same alert key", a.length === 1 && f.alerts[1]?.dedupeKey === a[0].dedupeKey);
+}
+{
+  // Database failures: Stripe is asked to send it again; the retry ends with the right values once.
+  const f = setup({ bookings: [cancelled(B1), cancelled(B2)], payments: clone(PAID), refunds: [refundRow(B1, 100, 100), refundRow(B2, 50, 50)] });
+  f.db.faults.push({ table: "payments", op: "select", times: 1 });
+  check("refund: payments can't be read → retry (500)", (await refundHook(15000)) === "retry" && refundOf(f, B1).refund_paid_amount === null);
+  f.db.faults.push({ table: "booking_refunds", op: "update", times: 1 });
+  check("refund: refund row can't be saved → retry", (await refundHook(15000)) === "retry");
+  f.db.faults.push({ table: "payments", op: "update", times: 1 });
+  check("refund: payment row can't be saved → retry", (await refundHook(15000)) === "retry");
+  f.db.faults.push({ table: "bookings", op: "select", times: 1 });
+  check("refund: bookings can't be read → retry", (await refundHook(15000)) === "retry");
+  check("… Stripe's retry → ok", (await refundHook(15000)) === "ok");
+  check("… values right, once", refundOf(f, B1).refund_paid_amount === 100 && refundOf(f, B2).refund_paid_amount === 50 && payOf(f, B1).status === "refunded" && f.alerts.length === 0);
 }
 
 // The webhook's answer: retry on error, ok otherwise.

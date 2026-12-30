@@ -905,7 +905,7 @@ notification, a tap opens the admin page it points to). No new dependency: the e
   | Calificación baja (`low_rating`) | 1–3 stars (§4.7) | rating (`team_alerted_at`) |
   | Solicitud nueva (`new_request`) | any other website/app request | request |
   | Solicitud de conductor (`driver_lead`) | a new request on the "Conduzca con nosotros" form (§4.3); the driver's initial, area and vehicle; opens `/admin/drivers/requests` | request (not when the same email sends again) |
-  | Problema con un pago con tarjeta (`payment_problem`) | a card hold expired before it was charged (§6.4): nothing was collected, the booking shows "to pay" again; booking refs, opens the booking (migration 0064) | Stripe payment |
+  | Problema con un pago con tarjeta (`payment_problem`) | a card hold expired before it was charged (§6.4): nothing was collected, the booking shows "to pay" again; booking refs, opens the booking (migration 0064). Also (2026-12-30) a refund made in Stripe on a booking still active here, or one that couldn't be recorded by itself (§6.4) | Stripe payment (refunds: charge + refunded total) |
   | Conductor suspendido con viajes (`driver_paused`) | the team suspends or rejects a driver who still has trips to do: the email lists each trip (ref, date, route) to reassign; the page shows the same list to the admin who decided, who gets no push; opens `/admin/dispatch` (migration 0072, `src/lib/driverPausedAlert.ts`) | decision |
   | Viaje sin terminar (`trip_overdue`) | a trip still "in progress" 4 h after its expected arrival: location sharing has stopped; confirm with the driver and complete it by hand (nothing is completed automatically). 5-minute run of `/api/cron/eta`, `claim_overdue_trips()` (migration 0072) | booking (`overdue_alert_at`) |
   Requests the team enters by hand send no alert. Without VAPID keys only the email goes.
@@ -1380,7 +1380,21 @@ Decided by Jorge 2026-11-08 (replaces the 100% / 20% deposit rule):
     24 h before for a refund". The fee is described as "usually about 3% to 6%" ("por lo general
     entre el 3% y el 6%"; 2026-12-19: a small payment on a foreign card can pass 5%).
     `npm run test:traveller-app` keeps "free cancellation" and the old 3%–5% out of customer text.
-  - Refunds are still made by hand in Stripe's dashboard, then recorded with "Mark refund as paid".
+  - **Refunds are made by hand in Stripe's dashboard and recorded by themselves** (2026-12-30):
+    Stripe's `charge.refunded` webhook event sets "refund paid" on each cancelled booking of that
+    payment (its share of Stripe's refunded total, in proportion to the booking amounts; today's
+    Costa Rica date; method card) and keeps the refunded cents on the payment row
+    (`raw_payload.refunded_cents`; status `refunded` once the whole payment is refunded, still
+    `succeeded` while partly refunded). The same event twice, or a second partial refund, ends
+    with Stripe's total, never double. A refund the team already recorded by hand with another
+    amount, or one larger than the booking received, is left alone and the team gets a
+    "Reembolso de Stripe sin anotar" alert; a refund on a booking that is **not cancelled** here
+    does not cancel it, the team gets a "Reembolso en Stripe, reserva activa" alert (both
+    `payment_problem`, once per charge and refunded total). A database error answers 500 so
+    Stripe sends it again. "Mark refund as paid" stays for SINPE, bank transfer and cash (and to
+    correct a card refund). The card fee of a refunded payment still counts on the cancel form
+    (Stripe keeps it). Needs the `charge.refunded` event switched on for the live webhook
+    endpoint in Stripe (Developers → Webhooks). Tested by `npm run test:stripe-record`.
   - **Cards held before 2026-12-19** keep the old rules until they are settled:
   - charged automatically once **every ride on that payment has a driver** (assigning in the admin
     or accepting an offer), or **6 days after booking at the latest** even without a driver (Stripe
