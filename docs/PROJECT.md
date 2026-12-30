@@ -228,7 +228,10 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   kept in the address so rides can be shared (`src/lib/shareLink.ts`).
 - Seasons: peak = Dec 20–Jan 5 + Semana Santa (Palm Sunday → Easter); high = Dec–Apr; else green.
   Live from the `seasons` / `season_ranges` tables (edited at `/admin/pricing`); the same rule is
-  the built-in fallback in code.
+  the built-in fallback in code. **Since 2026-12-30 (Jorge) no season costs more: every
+  multiplier is 1.00** (high was 1.15, peak 1.25). The seasons and dates stay, so a multiplier can
+  be set again; while they are all the same, the website and the app show one price and name no
+  season (`seasonsVary()` in `src/lib/catalogModel.ts`).
 - **Languages (Jorge, 2026-11-09):** the team pages (`/admin`, the CRM) and the driver web portal
   (`/driver`) are **Spanish by default with an English option**: an "ES | EN" switch in their
   headers stores the choice in the `team_lang` cookie for a year (`src/lib/teamLang.ts`,
@@ -340,7 +343,9 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   `content.ts`, rules in `types.ts`), drawn by `src/components/site/pages/TourPages.tsx`. **To add
   a page for a tour, add its slug and one content object.** Name, region, length, highlights,
   per-person prices (1 / 2–3 / 4+), the Smart En-Route Transfer price and season multipliers come
-  from the live catalog; the price table shows every season from the database. Included: only the
+  from the live catalog; the price table shows one column per season from the database while
+  seasons cost different amounts, and a single "Price" column while they all cost the same (the
+  case since 2026-12-30). Included: only the
   site's existing wording (private vehicle with only your group, local naturalist guide, entrances,
   lunch); not included: rides from other towns, the optional upgrade, the cash booking fee. No clock
   times; park rules reused from the destination guides. The "Book" button opens the trip builder
@@ -1303,7 +1308,9 @@ Area factor = the pickup town's, or an extra area's when the pickup OR drop-off 
 the route takes the ferry (Southern Nicoya), whichever is higher. Ferry fares (Gulf of Nicoya, per crossing on Google's
 route) are added after the season multiplier and never season-adjusted.
 Numbers (Jorge, 2026-11-09, on par with Daytrip's lowest prices): base $30, $0.90/km, $10/hour,
-minimum $120; area factors Guanacaste (LIR, Tamarindo) 1.10, Osa (Sierpe, Drake Bay, Puerto Jiménez) 1.15,
+minimum $60 (Jorge, 2026-12-30; was $120, which made short airport rides about double the market,
+where Daytrip starts at $60–70); season multipliers all 1.00 since 2026-12-30 (no high-season or
+peak-holiday surcharge); area factors Guanacaste (LIR, Tamarindo) 1.10, Osa (Sierpe, Drake Bay, Puerto Jiménez) 1.15,
 Southern Nicoya 1.35, elsewhere 1.00; ferry ₡15,000 car + driver and ₡1,500 per passenger per
 crossing, converted at `crc_per_usd` (₡452; checked weekly). All edited at `/admin/pricing`. Road km and drive times per town pair are in `src/lib/catalog.ts`
 (`ROUTE_KM`, `ROUTE_MINUTES`); the Drake Bay boat (75 min) is excluded from driving hours.
@@ -1333,6 +1340,11 @@ payout are worked out from it exactly as from a formula price.
   Google's road km, as before, with one guard: when that ride is at least as long as the
   town-to-town road, it never costs less than the pinned price (a lodge at Matapalo or Carate is
   never cheaper than Puerto Jiménez town). A shorter ride (Golfito, Cartago) is the plain formula.
+- **Pinned today:** SJO ↔ Puerto Jiménez (2026-11-12, §5.1) and **La Fortuna ↔
+  Monteverde** (Jorge, 2026-12-30): Economy $187, Standard $192, Minivan $230, 4x4 $250, Van $259,
+  both ways, about 4–5% under Daytrip's $197 low / $200 sedan (the formula was about 25% under).
+  The second one was added by hand at `/admin/pricing`, not by a migration; the built-in copy is
+  `PINNED_PRICES_DEFAULT` in `src/lib/pinnedPrices.ts`.
 - **Admin:** `/admin/pricing` → "Precios fijos por ruta": the list of pinned routes with a price
   box per vehicle and today's formula price under each box (and the way-back formula when it
   differs), "Mismo precio en los dos sentidos", "Quitar precio fijo" (back to the formula, with

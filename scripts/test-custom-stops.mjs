@@ -56,7 +56,11 @@ const catalog = BUILT_IN_CATALOG; // wait $20/h, ride formula $0.90/km + $10/h, 
 const GREEN = "2027-06-15";
 const HIGH = "2027-02-10";
 const green = seasonForYmd(GREEN, catalog);
-const high = seasonForYmd(HIGH, catalog);
+// Since 2026-12-30 no season costs more (every built-in multiplier is 1.00). The season rules stay
+// in the code and can be switched on again at /admin/pricing, so they are tested with the
+// multiplier the database had before: high season × 1.15.
+const seasoned = { ...catalog, seasons: catalog.seasons.map((s) => (s.id === "high" ? { ...s, multiplierBps: 11500 } : s)) };
+const high = seasonForYmd(HIGH, seasoned);
 
 // Jorge's example. The detours are road estimates for the tests (the live site asks Google):
 // the waterfall is ~5.5 km up a dead-end road from La Fortuna; Proyecto Asis is off the San Ramón road.
@@ -122,9 +126,9 @@ check("the drive time includes the extra driving (24 + 38 min)", withOwn.driveMi
 check("the stop time is the time there (90 + 120 min)", withOwn.stopsMinutes, 210);
 check("door to door = drive + stops", withOwn.totalMinutes, plain.totalMinutes + 62 + 210);
 {
-  const hi = pricing.quoteTransfer({ origin: "Arenal", destination: "ManuelAntonio", vehicleId: "sedan", stopIds: [], season: high, catalog, pax: 2 });
-  const hiOwn = pricing.quoteTransfer({ origin: "Arenal", destination: "ManuelAntonio", vehicleId: "sedan", stopIds: [], season: high, catalog, pax: 2, customStops: [WATERFALL, ASIS] });
-  check("high season marks the stops up like catalog stops (×1.15)", hiOwn.totalCents - hi.totalCents, Math.round(11200 * (high.multiplierBps / 10000)));
+  const hi = pricing.quoteTransfer({ origin: "Arenal", destination: "ManuelAntonio", vehicleId: "sedan", stopIds: [], season: high, catalog: seasoned, pax: 2 });
+  const hiOwn = pricing.quoteTransfer({ origin: "Arenal", destination: "ManuelAntonio", vehicleId: "sedan", stopIds: [], season: high, catalog: seasoned, pax: 2, customStops: [WATERFALL, ASIS] });
+  check("high season marks the stops up like catalog stops (×1.15)", hiOwn.totalCents - hi.totalCents, Math.round(11200 * 1.15));
   const van = q({ vehicleId: "van", pax: 6 });
   const vanOwn = q({ vehicleId: "van", pax: 6, customStops: [WATERFALL, ASIS] });
   check("a van pays the same for the stops as a sedan (no vehicle factor on stops)", vanOwn.totalCents - van.totalCents, 11200);
@@ -180,7 +184,8 @@ check("nothing in it is a pass-through or a company-paid cost", [two.passThrough
   check("looked-up stops that aren't the requested ones: refused", refused(() => price(spec([WATERFALL]), GREEN, [ASIS])), cs.customStopErrors.unchecked);
   check("a different time than requested: refused", refused(() => price(spec([WATERFALL]), GREEN, [{ ...WATERFALL, minutes: 30 }])), cs.customStopErrors.unchecked);
   check("looked-up stops on a ride that asked for none are not charged", price(spec([]), GREEN, [WATERFALL]).totalCents, base.totalCents);
-  check("high season", price(spec([WATERFALL, ASIS]), HIGH, [WATERFALL, ASIS]).totalCents - price(spec([]), HIGH, []).totalCents, Math.round(11200 * (high.multiplierBps / 10000)));
+  check("high season with a 15% surcharge set", price(spec([WATERFALL, ASIS]), HIGH, [WATERFALL, ASIS], seasoned).totalCents - price(spec([]), HIGH, [], seasoned).totalCents, Math.round(11200 * 1.15));
+  check("high season date, no surcharge (built-in): the stops cost the same as in green season", price(spec([WATERFALL, ASIS]), HIGH, [WATERFALL, ASIS]).totalCents - price(spec([]), HIGH, []).totalCents, 11200);
   const m = refused(() => price(spec([WATERFALL], { vehicleId: "economy" }), GREEN, [WATERFALL]));
   check("Economy is a direct ride: own stops refused like catalog stops", /direct ride without stops/.test(m ?? ""), true);
   const rate25 = price(spec([WATERFALL, ASIS]), GREEN, [WATERFALL, ASIS], { ...catalog, waitPerHourCents: 2500 });

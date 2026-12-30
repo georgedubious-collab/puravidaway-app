@@ -600,8 +600,10 @@ export interface Season {
 
 export const SEASONS: Season[] = [
   { id: "green", name: "Green season", multiplierBps: 10000 },
-  { id: "high", name: "High season (Dec–Apr)", multiplierBps: 11500 },
-  { id: "peak", name: "Peak holiday (Christmas / New Year / Easter)", multiplierBps: 12500 },
+  // No season surcharge since 2026-12-30 (Jorge; high was 1.15x, peak 1.25x): every date costs the
+  // same. The seasons and their dates stay, so a multiplier can be set again at /admin/pricing.
+  { id: "high", name: "High season (Dec–Apr)", multiplierBps: 10000 },
+  { id: "peak", name: "Peak holiday (Christmas / New Year / Easter)", multiplierBps: 10000 },
 ];
 
 /**
@@ -624,12 +626,15 @@ export interface RideFormula {
  * published prices, so partner drivers earn a proper rate. SJO → La Fortuna $162 (Daytrip
  * $161), SJO → Manuel Antonio $202 ($205), SJO → Tamarindo $324 ($338). Live values:
  * pricing_settings (migration 0016), edited at /admin/pricing.
+ *
+ * Minimum fare $60 since 2026-12-30 (Jorge; was $120): short airport rides were about double
+ * the market (Daytrip from $60–70). Changed in the live database by hand, no migration.
  */
 export const RIDE_FORMULA_DEFAULT: RideFormula = {
   baseFareCents: 3000,
   perKmCents: 90,
   perHourCents: 1000,
-  minimumFareCents: 12000,
+  minimumFareCents: 6000,
 };
 
 /** USD per hour the driver waits at a stop (Jorge, 2026-11-09: $20). Live value: pricing_settings.wait_per_hour. */

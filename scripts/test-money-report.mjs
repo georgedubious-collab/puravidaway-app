@@ -126,11 +126,13 @@ eq("boat fee not discounted (10% of the $300 part)", res.totalDiscountCents, 300
     const spec = trip.parseSpec({ kind: "transfer", origin: "SJO", destination: drake.onlyForHubs?.[0] ?? "DrakeBay", vehicleId: drake.id, stopIds: [], pax: 2, pickupTime: "09:00" });
     let p = null;
     try {
-      p = trip.priceItem(spec, "2026-12-15", catalog, null);
+      // 15 Dec is high season. No season costs more since 2026-12-30 (built-in × 1.00), so the
+      // rule "the boat fee is reported after the season" is checked with × 1.15 set: $75 → $86.25.
+      const seasoned = { ...catalog, seasons: catalog.seasons.map((s) => (s.id === "high" ? { ...s, multiplierBps: 11500 } : s)) };
+      p = trip.priceItem(spec, "2026-12-15", seasoned, null);
     } catch {
       /* route not offered without a typed place */
     }
-    // 15 Dec is high season (× 1.15): $75 → $86.25.
     if (p) eq("priceItem reports the boat fee after the season", p.boatCents, Math.round((drake.extraFeeCents * 11500) / 10000));
     else passed++;
   } else passed++;

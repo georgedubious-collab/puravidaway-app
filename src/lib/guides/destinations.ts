@@ -3,7 +3,7 @@
  * To add a destination, add one object here (rules and tokens: ./types.ts). The page,
  * the index, the sitemap, the footer and llms.txt all read this list.
  */
-import type { DestinationGuide, L, OtherWay } from "./types";
+import type { DestinationGuide, OtherWay } from "./types";
 
 /** Date the guides' facts were last checked. */
 const UPDATED = "2026-11-11";
@@ -25,11 +25,6 @@ const car = (en: string, es: string): OtherWay => ({
     es: `${es} Las arrendadoras suman al precio anunciado el seguro obligatorio de responsabilidad civil de Costa Rica, así que pida el precio total. Evite manejar de noche: las carreteras son angostas, con poca iluminación, y las comparten camiones, ciclistas y peatones.`,
   },
 });
-
-const DRY_NOTE: L = {
-  en: "December to April is also our high season, and Christmas, New Year and Easter week are peak dates: transfers cost a little more then, and the exact price for your date is shown before you book.",
-  es: "De diciembre a abril es también nuestra temporada alta, y Navidad, Año Nuevo y Semana Santa son fechas pico: los traslados cuestan un poco más, y el precio exacto para su fecha aparece antes de reservar.",
-};
 
 const FAQ_PER_VEHICLE = {
   q: { en: "Is the transfer price per person?", es: "¿El precio del traslado es por persona?" },
@@ -106,7 +101,6 @@ export const DESTINATION_GUIDES: DestinationGuide[] = [
         en: "May to November is the green season: mornings are often clear, rain usually comes in the afternoon, the forest is at its greenest and prices are lower. Hot springs are just as good in the rain.",
         es: "De mayo a noviembre es la temporada verde: las mañanas suelen estar despejadas, la lluvia llega por lo general en la tarde, el bosque está en su punto más verde y los precios son más bajos. Las aguas termales se disfrutan igual bajo la lluvia.",
       },
-      note: DRY_NOTE,
     },
     thingsToDo: [
       {
@@ -287,7 +281,6 @@ export const DESTINATION_GUIDES: DestinationGuide[] = [
         en: "May to November brings sunny mornings and afternoon rain, fewer visitors and lower prices. September and October are usually the wettest months on this coast.",
         es: "De mayo a noviembre hay mañanas soleadas y lluvia por la tarde, menos visitantes y precios más bajos. Septiembre y octubre suelen ser los meses más lluviosos en esta costa.",
       },
-      note: DRY_NOTE,
     },
     thingsToDo: [
       {
@@ -468,7 +461,6 @@ export const DESTINATION_GUIDES: DestinationGuide[] = [
         en: "May to November is greener and quieter. Mornings are often clear and rain usually arrives after midday, so plan walks and ziplines early.",
         es: "De mayo a noviembre todo está más verde y más tranquilo. Las mañanas suelen estar despejadas y la lluvia llega por lo general después del mediodía: programe las caminatas y el canopy temprano.",
       },
-      note: DRY_NOTE,
     },
     thingsToDo: [
       {
@@ -633,7 +625,6 @@ export const DESTINATION_GUIDES: DestinationGuide[] = [
         en: "From May to November the hills turn green, mornings are usually sunny and showers come in the afternoon. September and October are the wettest months, and the quietest.",
         es: "De mayo a noviembre los cerros reverdecen, las mañanas suelen ser soleadas y los aguaceros llegan por la tarde. Septiembre y octubre son los meses más lluviosos, y los más tranquilos.",
       },
-      note: DRY_NOTE,
     },
     thingsToDo: [
       {
@@ -804,10 +795,6 @@ export const DESTINATION_GUIDES: DestinationGuide[] = [
       green: {
         en: "September and October, the rainiest months on the Pacific side, are often the sunniest and calmest here, with a flat sea for snorkelling. Whatever the month, expect showers and pack accordingly.",
         es: "Septiembre y octubre, los meses más lluviosos en el Pacífico, suelen ser aquí los más soleados y tranquilos, con el mar calmo para hacer snorkel. En cualquier mes, cuente con aguaceros y empaque pensando en ellos.",
-      },
-      note: {
-        en: "Our transfer prices follow the same seasons everywhere in the country: a little higher from December to April and in holiday weeks. The exact price for your date is shown before you book.",
-        es: "Los precios de nuestros traslados siguen las mismas temporadas en todo el país: un poco más altos de diciembre a abril y en semanas feriadas. El precio exacto para su fecha aparece antes de reservar.",
       },
     },
     thingsToDo: [
@@ -1000,7 +987,6 @@ export const DESTINATION_GUIDES: DestinationGuide[] = [
         en: "Osa is one of the rainiest corners of the country. From May to November expect heavy afternoon rain; the wettest stretch, usually September and October, brings rougher seas, and some lodges close for part of it.",
         es: "Osa es uno de los rincones más lluviosos del país. De mayo a noviembre cuente con lluvias fuertes por la tarde; el periodo más lluvioso, por lo general septiembre y octubre, trae un mar más agitado, y algunos lodges cierran durante parte de él.",
       },
-      note: DRY_NOTE,
     },
     thingsToDo: [
       {
