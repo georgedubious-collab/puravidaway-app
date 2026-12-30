@@ -1,0 +1,1 @@
+- 2026-12-29 — Claude — Stripe checkout is US dollars only (Adaptive Pricing off per session, as well as in the dashboard), and the Terms (EN + ES) say card payments are processed by Stripe in USD and show as "CR PRIVATE TRANSFERS" on the statement.

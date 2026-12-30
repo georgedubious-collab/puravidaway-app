@@ -1380,7 +1380,8 @@ Decided by Jorge 2026-11-08 (replaces the 100% / 20% deposit rule):
 - `full_100` — **pay online in full, by card (Stripe), charged at booking (Jorge, 2026-12-19;
   from 2026-11-22 until then the card was only held).**
   The last step says "Continue to secure payment" and opens Stripe's page (Stripe Checkout, **cards only**,
-  which includes Apple Pay / Google Pay; Jorge, 2026-11-22). The card is **charged in full at once**
+  which includes Apple Pay / Google Pay; Jorge, 2026-11-22; **US dollars only**, Stripe's Adaptive Pricing off in the
+  dashboard and per session, Jorge, 2026-12-29). The card is **charged in full at once**
   and the booking shows as paid as soon as Stripe confirms it (return page or webhook):
   - **Refund minus the card fee** (Jorge, 2026-12-19): Stripe keeps its fee (~2.9% + $0.30, plus
     ~1.5% on foreign cards) when we refund. A traveller who cancels 24 h or more before pickup

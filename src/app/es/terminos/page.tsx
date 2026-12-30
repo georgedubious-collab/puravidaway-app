@@ -104,7 +104,8 @@ export default function TerminosPage() {
           </li>
           <li>
             Cómo y cuándo pagar se muestra antes de reservar y en su confirmación. Los pagos con tarjeta
-            los procesa nuestro proveedor de pagos; nosotros nunca vemos ni guardamos los datos completos
+            los procesa Stripe, en dólares estadounidenses, y aparecen en su estado de cuenta como
+            &ldquo;CR PRIVATE TRANSFERS&rdquo;; nosotros nunca vemos ni guardamos los datos completos
             de su tarjeta.
             {CARD_CHECKOUT &&
               " Cuando paga en línea con tarjeta, el monto total se cobra a su tarjeta al reservar. Si cancela a tiempo para recibir un reembolso, el reembolso es lo que pagó menos la comisión de procesamiento de la tarjeta, según nuestra Política de cancelación y reembolsos; si nosotros o su conductor cancelamos, le devolvemos todo."}

@@ -82,7 +82,8 @@ export default function TermsPage() {
           </li>
           <li>
             How and when to pay is shown before you book and in your confirmation. Card payments are
-            handled by our payment provider; we never see or store your full card details.
+            processed by Stripe, in US dollars, and appear on your statement as
+            &ldquo;CR PRIVATE TRANSFERS&rdquo;; we never see or store your full card details.
             {CARD_CHECKOUT &&
               " When you pay online by card, your card is charged in full when you book. If you cancel in time for a refund, the refund is what you paid minus the card processing fee, as set out in our Cancellation & Refund Policy; if we or your driver cancel, you are refunded in full."}
           </li>
