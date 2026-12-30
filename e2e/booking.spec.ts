@@ -18,29 +18,144 @@ const dollars = (text: string | null): number => {
 const rideTotal = async (page: Page) =>
   dollars(await page.getByText(/^(Total private ride|Total del traslado privado)$/).first().locator("..").textContent());
 
-test("the home page offers a ride with a price", async ({ page }) => {
+/**
+ * A route the traveller chose: the same SJO → Manuel Antonio as the home page's example, but from
+ * a link (route pages link like this). Since 2026-12-30 the bare home page shows the example
+ * without prices, so tests that need a price start here.
+ */
+const ROUTE = "/?from=SJO&to=ManuelAntonio";
+
+/** The "Continue · $X" button right under the vehicle cards. */
+const continueButton = (page: Page) => page.getByTestId("ride-continue");
+/** The checkout form, in the trip drawer. */
+const checkoutForm = (page: Page) => page.locator("form").filter({ has: page.getByRole("button", { name: "Send trip request" }) });
+/** The pinned bar at the bottom of the phone screen. */
+const bottomBar = (page: Page) => page.locator('[data-bottom-bar="xl"]');
+/** "$124.20 per car" on a vehicle card. */
+const cardPrice = async (page: Page, name: RegExp) =>
+  dollars((await page.getByRole("button", { name }).textContent())!.match(/\$[\d,.]+ per car/)![0]);
+
+test("the home page shows its example route without prices until the traveller chooses a route", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Private transfers");
   await expect(page.getByLabel("From")).toBeVisible();
   await expect(page.getByLabel("To", { exact: true })).toBeVisible();
+  // The example is labelled, and nothing on the page is priced for it (no example price next to a trip).
+  await expect(page.getByText("Example route — enter your own to see your price.").first()).toBeVisible();
+  const economy = page.getByRole("button", { name: /Economy Sedan/ });
+  await expect(economy).toContainText("Enter your route to see the price");
+  await expect(economy).not.toContainText("$");
+  await expect(continueButton(page)).toHaveCount(0);
+  await expect(bottomBar(page)).toContainText("Example route");
+  await expect(bottomBar(page)).not.toContainText("$");
+  // Changing only the travellers keeps it an example (the address is updated 400 ms after a change).
+  await page.getByLabel("Travellers").selectOption("3");
+  await page.waitForTimeout(800);
+  expect(page.url()).not.toContain("from=");
+  await expect(bottomBar(page)).not.toContainText("$");
+  // "Enter your route" takes the traveller to the From field.
+  await bottomBar(page).getByRole("button", { name: "Enter your route" }).click();
+  await expect(page.getByRole("combobox", { name: "From" })).toBeFocused();
+  await page.keyboard.press("Escape"); // close the list of places
+  // "See prices for this route" is how a traveller says the example is their route.
+  await page.getByRole("button", { name: "See prices for this route" }).click();
   expect(await rideTotal(page)).toBeGreaterThan(0);
+  await expect(continueButton(page)).toContainText("$");
   expect(errors).toEqual([]);
 });
 
+test("the button under the form says what 'from $X' means", async ({ page }) => {
+  await page.goto(ROUTE);
+  const from = dollars(await page.getByRole("button", { name: /^See prices · from \$/ }).textContent());
+  // The cheapest vehicle that fits 2 travellers, with its real capacity, per car.
+  expect(await cardPrice(page, /Economy Sedan/)).toBe(from);
+  await expect(page.getByText(`From $${from.toFixed(2)} · Economy Sedan, up to 3 travellers, per car`)).toBeVisible();
+  // The short cancellation promise says the card fee is kept.
+  await expect(page.getByText("Cancel up to 24 h before for a refund (minus card fee).").first()).toBeVisible();
+});
+
 test("choosing a vehicle sets the total to that vehicle's price", async ({ page }) => {
-  await page.goto("/");
+  await page.goto(ROUTE);
   for (const name of [/Economy Sedan/, /Private Van/]) {
     const card = page.getByRole("button", { name });
     await card.click();
     await expect(card).toHaveAttribute("aria-pressed", "true");
-    const cardPrice = dollars((await card.textContent())!.match(/\$[\d,.]+ per car/)![0]);
-    await expect.poll(() => rideTotal(page)).toBe(cardPrice);
+    const price = await cardPrice(page, name);
+    await expect.poll(() => rideTotal(page)).toBe(price);
+    // The same total right under the cards, on the Continue button and in the pinned bar.
+    await expect(continueButton(page)).toHaveText(`Continue · $${price.toFixed(2)}`);
+    await expect(bottomBar(page)).toContainText(`$${price.toFixed(2)}`);
   }
 });
 
+test("Continue puts the ride in the trip once and opens the checkout", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto(ROUTE);
+  const card = page.getByRole("button", { name: /Economy Sedan/ });
+  await card.click();
+  await expect(card).toHaveAttribute("aria-pressed", "true");
+  await expect(card).toContainText("Selected");
+  const price = await cardPrice(page, /Economy Sedan/);
+  await expect(continueButton(page)).toHaveText(`Continue · $${price.toFixed(2)}`);
+
+  await continueButton(page).click();
+  // One tap: the ride is in the trip and the checkout is open, at the price on the card.
+  const form = checkoutForm(page);
+  await expect(form).toBeVisible();
+  expect(dollars(await form.getByText("Trip price").locator("..").textContent())).toBe(price);
+  await expect(page.getByRole("button", { name: /Open your trip, 1 item/ })).toBeVisible();
+
+  // Back on the page, the bar says the ride is in the trip and offers the checkout again.
+  await page.keyboard.press("Escape");
+  await expect(form).toBeHidden();
+  await expect(bottomBar(page)).toContainText("In your trip · 1 item");
+  await bottomBar(page).getByRole("button", { name: "Checkout" }).click();
+  await expect(form).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Continue again with nothing changed: still one ride.
+  await continueButton(page).click();
+  await expect(form).toBeVisible();
+  await expect(page.getByRole("button", { name: /Open your trip, 1 item/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a stop added after Continue updates the ride in the trip, never a second ride or the old price", async ({ page }) => {
+  await page.goto(`${ROUTE}&vehicle=sedan`);
+  await continueButton(page).click();
+  const form = checkoutForm(page);
+  await expect(form).toBeVisible();
+  const before = dollars(await form.getByText("Trip price").locator("..").textContent());
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: /Tárcoles Crocodile Bridge/ }).click();
+  await expect.poll(() => rideTotal(page)).toBeGreaterThan(before);
+  const after = await rideTotal(page);
+  // The ride in the trip is now out of date, so the bar asks to continue again (not "Checkout").
+  const barContinue = bottomBar(page).getByRole("button", { name: "Continue" });
+  await expect(barContinue).toBeVisible();
+  await barContinue.click();
+  await expect(form).toBeVisible();
+  await expect(page.getByText("Your trip is updated")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Open your trip, 1 item/ })).toBeVisible();
+  expect(dollars(await form.getByText("Trip price").locator("..").textContent())).toBe(after);
+});
+
+test("a ride with another pickup and drop-off is a second ride", async ({ page }) => {
+  await page.goto(ROUTE);
+  await continueButton(page).click();
+  await expect(checkoutForm(page)).toBeVisible();
+  // The trip is kept in the browser; the return ride joins it.
+  await page.goto("/?from=ManuelAntonio&to=SJO");
+  await expect(page.getByRole("button", { name: /Open your trip, 1 item/ })).toBeVisible();
+  await continueButton(page).click();
+  await expect(checkoutForm(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Open your trip, 2 items/ })).toBeVisible();
+});
+
 test("a night pickup costs 20% more, and the page says so before booking", async ({ page }) => {
-  await page.goto("/");
+  await page.goto(ROUTE);
   await page.getByLabel("Pickup time").selectOption({ label: "9:00 AM" });
   const day = await rideTotal(page);
   await page.getByLabel("Pickup time").selectOption({ label: "11:00 PM · +20%" });
@@ -57,16 +172,15 @@ test("a shared link opens the same ride", async ({ page }) => {
 
 test("a traveller adds a ride, reviews the trip and sends the request", async ({ page }) => {
   const errors = watchErrors(page);
-  await page.goto("/");
+  await page.goto(ROUTE);
   const price = await rideTotal(page);
 
-  await page.getByRole("button", { name: "Add this ride to your trip" }).first().click();
+  await continueButton(page).click();
   const cart = page.getByRole("button", { name: /Open your trip, 1 item/ });
   await expect(cart).toBeVisible();
   expect(dollars(await cart.textContent())).toBe(price);
 
-  await page.getByRole("button", { name: "Review & book" }).click();
-  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Send trip request" }) });
+  const form = checkoutForm(page);
   await expect(form).toBeVisible();
   // What the traveller is asked to agree to is exactly the price they were shown.
   expect(dollars(await form.getByText("Trip price").locator("..").textContent())).toBe(price);
@@ -85,10 +199,9 @@ test("a traveller adds a ride, reviews the trip and sends the request", async ({
 });
 
 test("the request cannot be sent without contact details", async ({ page }) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Add this ride to your trip" }).first().click();
-  await page.getByRole("button", { name: "Review & book" }).click();
-  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Send trip request" }) });
+  await page.goto(ROUTE);
+  await continueButton(page).click();
+  const form = checkoutForm(page);
   await form.getByRole("button", { name: "Send trip request" }).click();
   // The form points at the missing field and nothing is sent to the server.
   await expect(form.getByLabel("Full name")).toHaveAttribute("aria-invalid", "true");
@@ -128,9 +241,8 @@ test("the server refuses a pickup less than 6 hours away, even if the page offer
   await expect(page.getByLabel("Date", { exact: true })).toHaveAttribute("min", day);
   await expect(page.getByLabel("Pickup time").locator("option").first()).toHaveAttribute("value", time);
   await expect(page.getByLabel("Pickup time")).toHaveValue(time);
-  await page.getByRole("button", { name: "Add this ride to your trip" }).first().click();
-  await page.getByRole("button", { name: "Review & book" }).click();
-  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Send trip request" }) });
+  await continueButton(page).click();
+  const form = checkoutForm(page);
   await form.getByLabel("Full name").fill("Test Traveller");
   await form.getByRole("textbox", { name: "Email" }).fill("traveller@example.com");
   await form.getByLabel(/Mobile number/).fill("+1 555 123 4567");
@@ -139,10 +251,30 @@ test("the server refuses a pickup less than 6 hours away, even if the page offer
 });
 
 test("the Spanish site shows the same ride at the same price", async ({ page }) => {
-  await page.goto("/");
+  await page.goto(ROUTE);
   const english = await rideTotal(page);
-  await page.goto("/es");
+  await page.goto(`/es${ROUTE}`);
   await expect(page.locator("html")).toHaveAttribute("lang", /^es/);
-  await expect(page.getByRole("button", { name: "Agregar este traslado a su viaje" }).first()).toBeVisible();
+  await expect(continueButton(page)).toHaveText(`Continuar · $${english.toFixed(2)}`);
+  await expect(page.getByText("Reembolso si cancela hasta 24 h antes (menos la comisión de la tarjeta).").first()).toBeVisible();
   expect(await rideTotal(page)).toBe(english);
+});
+
+test("the Spanish example route is labelled too", async ({ page }) => {
+  await page.goto("/es");
+  await expect(page.getByText("Ruta de ejemplo: ingrese la suya para ver su precio.").first()).toBeVisible();
+  await page.getByRole("button", { name: "Ver precios de esta ruta" }).click();
+  await expect(continueButton(page)).toContainText("Continuar · $");
+});
+
+test("on the Day tours tab the trip bar still shows the trip and opens it", async ({ page }) => {
+  await page.goto(ROUTE);
+  await continueButton(page).click();
+  await expect(checkoutForm(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Day tours", exact: true }).click();
+  // One bar only: the ride builder's bar is gone with the ride builder.
+  await expect(page.locator("[data-bottom-bar]")).toHaveCount(1);
+  await page.getByRole("button", { name: "Review & book" }).click();
+  await expect(checkoutForm(page)).toBeVisible();
 });

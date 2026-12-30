@@ -2,7 +2,7 @@
 
 import { Luggage } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { HubId } from "@/lib/catalog";
 import type { CatalogData } from "@/lib/catalogModel";
 import { localizeCatalog } from "@/lib/catalogEs";
@@ -20,6 +20,7 @@ import {
 import { trackAddToCart, trackBeginCheckout } from "@/lib/analytics";
 import { addDays } from "@/lib/dates";
 import { formatUSD } from "@/lib/pricing";
+import { saveRide } from "@/lib/rideCart";
 import { parseRideLink } from "@/lib/shareLink";
 import { CartDrawer } from "./CartDrawer";
 import { DayToursView } from "./DayToursView";
@@ -138,10 +139,22 @@ export function Storefront({
     setItems((prev) => [...prev, item]);
     trackAddToCart(item);
     toast.show(t("Added to your trip", "Agregado a su viaje"));
+    setUpsell(null);
+  }
+  // A ride from the ride builder ("Continue"): the same pickup, drop-off and date as a ride already
+  // in the trip updates that ride instead of adding it twice (src/lib/rideCart.ts).
+  function saveTransfer(item: CartItem) {
+    const saved = saveRide(items, item);
+    if (saved.result === "unchanged") return;
+    setItems(saved.items);
+    if (saved.result === "updated") {
+      toast.show(t("Your trip is updated", "Su viaje se actualizó"));
+      return;
+    }
+    trackAddToCart(item);
+    toast.show(t("Added to your trip", "Agregado a su viaje"));
     if (item.spec?.kind === "transfer") {
       setUpsell({ destination: item.spec.destination, date: item.date ? addDays(item.date, 1) : addDays(today, 15) });
-    } else {
-      setUpsell(null);
     }
   }
   function pickSuggestion(s: Suggestion) {
@@ -197,6 +210,26 @@ export function Storefront({
   function openCart() {
     setCartOpen(true);
     trackBeginCheckout(items, total, mode);
+  }
+  // "Continue" in the ride builder: the review and checkout. Wide screens show the trip in the
+  // sidebar, so it is brought to the top and outlined for a moment; smaller screens open the drawer.
+  const sidebarRef = useRef<HTMLElement>(null);
+  const [sidebarFlash, setSidebarFlash] = useState(0);
+  useEffect(() => {
+    if (!sidebarFlash) return;
+    const timer = window.setTimeout(() => setSidebarFlash(0), 1600);
+    return () => window.clearTimeout(timer);
+  }, [sidebarFlash]);
+  function openCheckout() {
+    const aside = sidebarRef.current;
+    if (aside && window.matchMedia("(min-width: 1280px)").matches) {
+      aside.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      document.getElementById("trip-heading")?.focus({ preventScroll: true });
+      setSidebarFlash((n) => n + 1);
+      trackBeginCheckout(items, total, mode);
+      return;
+    }
+    openCart();
   }
   const trip: TripState = {
     items,
@@ -270,11 +303,14 @@ export function Storefront({
 
       <div className="max-w-[1440px] mx-auto w-full px-3 sm:px-4 py-3 sm:py-5 flex-1 xl:grid xl:grid-cols-[340px_minmax(0,1fr)] xl:gap-6 xl:items-start">
         <aside
+          ref={sidebarRef}
           aria-labelledby="trip-heading"
-          className="hidden xl:block xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto space-y-5 pb-4"
+          className={`hidden xl:block xl:sticky xl:top-20 xl:max-h-[calc(100vh-6rem)] xl:overflow-y-auto space-y-5 pb-4 rounded-2xl transition-shadow duration-500 ${
+            sidebarFlash ? "ring-4 ring-emerald-500/60 ring-offset-4 ring-offset-slate-50" : ""
+          }`}
         >
           {/* Not a heading: it comes before the page's H1 in the HTML. */}
-          <p id="trip-heading" className="text-xl font-extrabold text-slate-900">
+          <p id="trip-heading" tabIndex={-1} className="text-xl font-extrabold text-slate-900 focus:outline-none">
             {t("Your trip", "Su viaje")}
           </p>
           <TripSummary trip={trip} />
@@ -287,11 +323,13 @@ export function Storefront({
           {builder === "transfers" && (
             <TransfersView
               today={today}
-              onAdd={addItem}
+              onAdd={saveTransfer}
+              onCheckout={openCheckout}
               tabs={tabs}
-              cartCount={items.length}
+              cartItems={items}
+              tripTotalCents={total}
               initial={rideInit}
-              // Shown right under the "Add this ride" button, where the traveller is looking.
+              // Shown right under the summary's "Continue" button.
               suggestion={
                 upsell && (
                   <UpsellSuggestion
@@ -326,9 +364,10 @@ export function Storefront({
 
       {below}
 
-      <div className={items.length ? "pb-20 xl:pb-0" : builder === "transfers" ? "pb-20 lg:pb-0" : ""}>{footer}</div>
+      <div className={items.length || builder === "transfers" ? "pb-20 xl:pb-0" : ""}>{footer}</div>
 
-      {items.length > 0 && (
+      {/* The ride builder pins its own bar (ride, price, Continue / Checkout); the day tours use this one. */}
+      {items.length > 0 && builder !== "transfers" && (
         <div data-bottom-bar="xl" className="xl:hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
           <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
             <div>

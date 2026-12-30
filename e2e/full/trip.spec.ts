@@ -27,10 +27,11 @@ const booking = async () => {
 };
 
 test("1. a traveller books a ride and gets a private trip page", async ({ page }) => {
-  await page.goto("/");
+  // A chosen route (the bare home page shows its example without prices since 2026-12-30).
+  await page.goto("/?from=SJO&to=ManuelAntonio");
   price = dollars(await page.getByText(/^Total private ride$/).first().locator("..").textContent());
-  await page.getByRole("button", { name: "Add this ride to your trip" }).first().click();
-  await page.getByRole("button", { name: "Review & book" }).click();
+  // Continue puts the ride in the trip and opens the checkout in one tap.
+  await page.getByTestId("ride-continue").click();
   const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Send trip request" }) });
   await form.getByLabel("Full name").fill(PEOPLE.traveller.name);
   await form.getByRole("textbox", { name: "Email" }).fill(PEOPLE.traveller.email);

@@ -370,16 +370,31 @@ on the trip builder; the trip is a persistent sidebar on desktop and a bottom ba
 phones.
 First screen and builder (2026-11-10, design review): a hero photo under a dark-green overlay with
 the H1 "Private transfers across Costa Rica", one line ("Fixed price per car. Cancel up to 24 h
-before for a refund. Add sightseeing stops on the way.") and a compact form card: tabs Transfers / Day tours
+before for a refund (minus card fee). Add sightseeing stops on the way.") and a compact form card: tabs Transfers / Day tours
 (phones only; on wide screens the header menu does this), From, To, Date + Pickup
-time, Travellers and one amber "See prices" button that scrolls to the vehicles; the pre-filled
-SJO → Manuel Antonio route is labelled "Example route — change it to yours" (`src/components/BuilderHero.tsx`).
+time, Travellers and one amber "See prices · from $X" button that scrolls to the vehicles, with a
+line under it saying what "from" means ("From $124.20 · Economy Sedan, up to 3 travellers, per
+car": the cheapest vehicle that fits the group, its real capacity). The pre-filled SJO → Manuel
+Antonio route is only an **example** (2026-12-30): it is labelled "Example route — enter your own to
+see your price", **no prices are shown for it** (cards, summary, pinned bar), and it is not written
+into the address, until the traveller picks a place (even the same one) or taps "See prices for this
+route". So the page never shows example prices next to a trip that holds another ride
+(`src/components/BuilderHero.tsx`, `src/components/TransfersView.tsx`).
 Under it a trust strip of four true claims (`trustStrip()` in `src/lib/trust.ts`). The ride
 builder then runs in numbered steps: 2 vehicle (fixed price per car; the "Name your price
 (drivers bid)" choice was removed on 2026-11-11), 3 sightseeing stops (folded to three cards with "Show all"), 4
-extras (folded, all optional), 5 the live summary (sticky on desktop). While the trip is empty, phones
-get a pinned bar "route · vehicle · $price · Add to trip"; once something is added it becomes the
-"Your trip · N items · $ · Review & book" bar. Below the builder: Popular routes (the route pages,
+extras (folded, all optional), 5 the live summary (sticky on desktop). Booking flow (2026-12-30):
+the chosen vehicle card has an emerald ring and a "Selected" badge, and directly under the cards a
+box repeats the vehicle and its total with one primary button **"Continue · $X"**, which puts the ride
+in the trip **and** opens the review and checkout (the drawer on phones and tablets; on wide screens
+the trip sidebar is brought to the top and outlined). The summary's button does the same. Stops and
+extras stay optional and can be changed after Continue: pressing it again updates the ride in the
+trip instead of adding it twice: a ride with the same pickup, drop-off and date **is** the same ride
+(`saveRide()` in `src/lib/rideCart.ts`, `npm run test:ride-cart`); a different pickup, drop-off or
+date is a new ride (return trip, next leg). Below 1280 px the ride builder pins one bar: "route ·
+vehicle · $price · Continue", or "In your trip · N items · Total $ · Checkout" once this exact ride is
+in the trip; tapping a vehicle makes the bar glow briefly (nothing moves with reduced motion). On
+the Day tours tab the "Your trip · N items · $ · Review & book" bar is unchanged. Below the builder: Popular routes (the route pages,
 with green-season "from" prices from `src/lib/routePrices.ts`), How it works in three steps, the
 road and wildlife photos, and a four-question FAQ teaser. Customer-facing names everywhere:
 Transfers / Day tours (Traslados / Tours de un día).

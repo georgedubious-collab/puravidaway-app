@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, Camera, Car, Check, ChevronDown, ExternalLink, Languages, Link2, MapPin, MessageCircle, PlusCircle, Ticket, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowRight, Camera, Car, Check, ChevronDown, ExternalLink, Languages, Link2, MapPin, MessageCircle, PencilLine, Ticket, Trash2, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { orSimilar, stopFitsRoute, stopTotalCents } from "@/lib/catalog";
 import { entranceLabel, hubName } from "@/lib/catalogEs";
@@ -15,6 +15,7 @@ import { localizeServerMessage } from "@/lib/serverMessagesEs";
 import { hubPlace, isAirportPickup, isHubPlace, mapsDirectionsUrl, needsRoute, placeSpecFields, type RidePlace, type RideRoute } from "@/lib/places";
 import { trackQuoteView, trackVehicleSelect } from "@/lib/analytics";
 import { newItemId, whatsAppLink, type CartItem } from "@/lib/cart";
+import { saveRide } from "@/lib/rideCart";
 import { MIN_NOTICE_HOURS, bookableTimes, firstBookableDate } from "@/lib/bookingNotice";
 import { DEFAULT_PICKUP_TIME, PICKUP_TIMES, addDays, formatShortDate, formatTime12h, isValidYmd } from "@/lib/dates";
 import { useMinuteClock } from "./useMinuteClock";
@@ -37,28 +38,42 @@ const LANGUAGE_LABEL_ES: Record<DriverLanguage, string> = {
 export function TransfersView({
   today,
   onAdd,
+  onCheckout,
   initial = {},
   suggestion,
   tabs,
-  cartCount,
+  cartItems,
+  tripTotalCents,
 }: {
   /** Today's date in Costa Rica (YYYY-MM-DD), computed on the server. */
   today: string;
+  /** Puts the ride in the trip; a ride already there (same pickup, drop-off, date) is updated (src/lib/rideCart.ts). */
   onAdd: (item: CartItem) => void;
+  /** Opens the review and checkout (the trip drawer, or the trip sidebar on wide screens). */
+  onCheckout: () => void;
   /** Pre-filled from a shared link or a route page (?from=&to=…), already validated. */
   initial?: Partial<RideLinkState>;
   /** "While you're there" suggestions after a ride is added, shown under the add button. */
   suggestion?: React.ReactNode;
   /** Transfers / Day tours switch, shown in the hero form on phones. */
   tabs: BuilderTabs;
-  /** Items already in the trip: the pinned "Add to trip" bar shows only while it is 0. */
-  cartCount: number;
+  /** What is in the trip now: the pinned bar shows "Checkout" once this ride is in it. */
+  cartItems: CartItem[];
+  /** The trip's total as the checkout shows it. */
+  tripTotalCents: number;
 }) {
   const lang = usePublicLang();
   const t = useT();
   const routeFailed = t("We couldn't work out this route. Please try again.", "No pudimos calcular esta ruta. Por favor, inténtelo de nuevo.");
   const [originPlace, setOriginPlace] = useState<RidePlace>(initial.origin ?? hubPlace("SJO"));
   const [destPlace, setDestPlace] = useState<RidePlace>(initial.destination ?? hubPlace("ManuelAntonio"));
+  // The pre-filled SJO → Manuel Antonio is only an example until the traveller picks a place (even
+  // the same one) or taps "See prices for this route": no prices are shown for it before that.
+  const [routeChosen, setRouteChosen] = useState(false);
+  const isExample =
+    !routeChosen && !initial.origin && !initial.destination && originPlace.id === hubPlace("SJO").id && destPlace.id === hubPlace("ManuelAntonio").id;
+  // Tapping a vehicle card replays the pinned bar's highlight (the count is its key).
+  const [picks, setPicks] = useState(0);
   // Our town for each end (a typed place's nearest town): area factor, stops, vehicles.
   const origin = originPlace.hub;
   const destination = destPlace.hub;
@@ -123,8 +138,8 @@ export function TransfersView({
   const route = routeKey && routeState.key === routeKey ? (routeState.route ?? null) : null;
   const routeError = routeKey && routeState.key === routeKey ? routeState.error : undefined;
   const routeLoading = Boolean(routeKey) && routeState.key !== routeKey;
-  // Prices can be shown: two of our towns, or the road route has arrived.
-  const priceReady = !samePlace && (!typed || route !== null);
+  // Prices can be shown: two of our towns, or the road route has arrived, for a route the traveller chose.
+  const priceReady = !samePlace && (!typed || route !== null) && !isExample;
 
   const catalog = useCatalog();
   const season = useMemo(() => seasonForYmd(date, catalog), [date, catalog]);
@@ -225,6 +240,9 @@ export function TransfersView({
       skipFirstSync.current = false;
       return;
     }
+    // The example route stays out of the address: a link (or coming back to this tab) never
+    // turns the example into a route the traveller "chose".
+    if (isExample) return;
     const timer = window.setTimeout(() => {
       const q = rideLinkQuery(
         { origin: originPlace, destination: destPlace, date, pickupTime, pax, vehicleId: effectiveVehicleId, stopIds: stopsKey ? stopsKey.split(",") : [] },
@@ -235,7 +253,7 @@ export function TransfersView({
       }
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [originPlace, destPlace, date, pickupTime, pax, effectiveVehicleId, stopsKey]);
+  }, [isExample, originPlace, destPlace, date, pickupTime, pax, effectiveVehicleId, stopsKey]);
 
   async function copyLink() {
     try {
@@ -279,6 +297,16 @@ export function TransfersView({
   const vehicle = catalog.vehicles.find((v) => v.id === effectiveVehicleId)!;
   const selectedStops = catalog.stops.filter((s) => effectiveStopIds.includes(s.id));
   const cantAdd = !priceReady || noVehicleFits || driverNotesBlocked || Boolean(signProblem) || ownBlocked;
+  // Why "Continue" is greyed out, said next to it (the details are where each field is).
+  const cantAddWhy = noVehicleFits
+    ? t(`No vehicle for ${pax} passengers on this route online. Ask us on WhatsApp and we'll arrange it.`, `No hay un vehículo en línea para ${pax} pasajeros en esta ruta. Escríbanos por WhatsApp y lo organizamos.`)
+    : ownBlocked && ownProblem
+      ? t("Change or remove your own stops below to continue.", "Cambie o quite sus propias paradas abajo para continuar.")
+      : driverNotesBlocked
+        ? t("Remove the phone number, email or link from the message for your driver (Extras) to continue.", "Quite el teléfono, correo o enlace del mensaje para su conductor (Extras) para continuar.")
+        : signProblem
+          ? t("Check the name on the sign (in the summary) to continue.", "Revise el nombre en el rótulo (en el resumen) para continuar.")
+          : null;
   // Every stop's name for the trip summary and messages: the catalog's, then the traveller's own.
   const stopNames = [...selectedStops.map((s) => s.name), ...effectiveOwn.map((s) => `${s.place.label} (${stopTimeText(s.minutes)})`)];
   const price = (cents: number) => (priceReady ? formatUSD(cents) : "…");
@@ -290,8 +318,12 @@ export function TransfersView({
     nightPremiumCents(rideDriveCents(origin, destination, v, catalog, route), season.multiplierBps, pickupTime, night) +
     ferry;
 
-  // "See prices · from $X": the cheapest vehicle that fits this group.
-  const fromCarCents = availableVehicles.length ? Math.min(...availableVehicles.map(carCents)) : quote.totalCents;
+  // "See prices · from $X": the cheapest vehicle that fits this group, named under the button.
+  const fromVehicle = availableVehicles.reduce<(typeof availableVehicles)[number] | null>(
+    (best, v) => (best === null || carCents(v) < carCents(best) ? v : best),
+    null,
+  );
+  const fromCarCents = fromVehicle ? carCents(fromVehicle) : quote.totalCents;
 
   // Measurement (only with the visitor's consent, src/lib/analytics.ts): our towns by their
   // code, a typed hotel or address only as "custom". Never the place itself.
@@ -306,8 +338,8 @@ export function TransfersView({
     setStopIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
-  function addToCart() {
-    if (cantAdd) return;
+  /** The ride as it would go in the trip (the id is given when it is saved). */
+  function rideItem(id: string): CartItem {
     const names = stopNames.join(", ");
     const stopsText = stopNames.length
       ? t(
@@ -317,9 +349,9 @@ export function TransfersView({
       : "";
     const paxText = t(`${pax} pax`, paxWord(pax));
     const prefWords = [...bagWords, ...prefsSummary(effectivePrefs, lang)];
-    onAdd({
+    return {
       kind: "transfer",
-      id: newItemId(),
+      id,
       title: `${originName} → ${destName}`,
       detail: `${vehicle.name}, ${paxText}${stopsText}${notes ? ` — ${notes}` : ""}` + (prefWords.length ? ` · ${prefWords.join(", ")}` : ""),
       date,
@@ -339,7 +371,24 @@ export function TransfersView({
         carryOns,
         ...(signHideName ? { signHideName: true } : cleanSignText(signText) ? { signText: cleanSignText(signText) } : {}),
       },
-    });
+    };
+  }
+
+  // This exact ride is already in the trip: the pinned bar offers "Checkout" instead of "Continue".
+  const rideInTrip = !cantAdd && saveRide(cartItems, rideItem("")).result === "unchanged";
+
+  /** "Continue": put the ride in the trip (or update it there) and open the review and checkout. */
+  function continueToCheckout() {
+    if (cantAdd) return;
+    onAdd(rideItem(newItemId()));
+    onCheckout();
+  }
+
+  /** Example route or no price yet: take the traveller to the "From" field. */
+  function enterRoute() {
+    const box = document.getElementById("ride-route");
+    box?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+    box?.querySelector("input")?.focus({ preventScroll: true });
   }
 
   const routeWhatsApp = whatsAppLink(
@@ -355,9 +404,6 @@ export function TransfersView({
 
   // Short names for the pinned bar: "SJO Airport → Manuel Antonio".
   const shortRoute = `${originName.split(" /")[0]} → ${destName.split(" /")[0]}`;
-  // The pre-filled example (not from a link, not yet changed): say so, so nobody books the sample by mistake.
-  const isExample =
-    !initial.origin && !initial.destination && originPlace.id === hubPlace("SJO").id && destPlace.id === hubPlace("ManuelAntonio").id;
   // Long stop lists start folded to three cards (plus any already picked).
   const STOPS_SHOWN = 3;
   const stopsFolded = availableStops.length > STOPS_SHOWN && !showAllStops;
@@ -365,25 +411,43 @@ export function TransfersView({
     ? availableStops.filter((s, i) => i < STOPS_SHOWN || effectiveStopIds.includes(s.id))
     : availableStops;
   const prefWordsNow = [...bagWords, ...prefsSummary(effectivePrefs, lang)];
-  const addLabel = t("Add this ride to your trip", "Agregar este traslado a su viaje");
+  const continueLabel = priceReady
+    ? t(`Continue · ${formatUSD(quote.totalCents)}`, `Continuar · ${formatUSD(quote.totalCents)}`)
+    : t("Continue", "Continuar");
+  const exampleNote = t("Example route — enter your own to see your price.", "Ruta de ejemplo: ingrese la suya para ver su precio.");
+  const enterRouteLabel = t("Enter your route", "Ingrese su ruta");
 
   return (
-    <section className={`space-y-5 ${cartCount === 0 ? "pb-20 lg:pb-0" : ""}`}>
+    <section className="space-y-5 pb-20 xl:pb-0">
       {/* 1 · ROUTE & DATE: the hero form */}
       <BuilderHero
         tabs={tabs}
         title={t("Private transfers across Costa Rica", "Traslados privados por toda Costa Rica")}
         text={t(
-          "Fixed price per car. Cancel up to 24 h before for a refund. Add sightseeing stops on the way.",
-          "Precio fijo por vehículo. Reembolso si cancela hasta 24 h antes. Agregue paradas turísticas en el camino.",
+          "Fixed price per car. Cancel up to 24 h before for a refund (minus card fee). Add sightseeing stops on the way.",
+          "Precio fijo por vehículo. Reembolso si cancela hasta 24 h antes (menos la comisión de la tarjeta). Agregue paradas turísticas en el camino.",
         )}
       >
-        <div className="grid grid-cols-2 gap-x-2 gap-y-2.5">
+        <div id="ride-route" className="grid grid-cols-2 gap-x-2 gap-y-2.5 scroll-mt-24">
           <div className="col-span-2">
-            <PlaceInput label={t("From", "Desde")} value={originPlace} onChange={setOriginPlace} />
+            <PlaceInput
+              label={t("From", "Desde")}
+              value={originPlace}
+              onChange={(p) => {
+                setOriginPlace(p);
+                setRouteChosen(true);
+              }}
+            />
           </div>
           <div className="col-span-2">
-            <PlaceInput label={t("To", "Hasta")} value={destPlace} onChange={setDestPlace} />
+            <PlaceInput
+              label={t("To", "Hasta")}
+              value={destPlace}
+              onChange={(p) => {
+                setDestPlace(p);
+                setRouteChosen(true);
+              }}
+            />
           </div>
           <HeroField label={t("Date", "Fecha")}>
             <input type="date" value={date} min={minDate} onChange={(e) => setDate(e.target.value)} className={HERO_CONTROL} />
@@ -452,18 +516,35 @@ export function TransfersView({
         )}
         <button
           type="button"
-          onClick={() => document.getElementById("step-vehicle")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          onClick={() => {
+            // On the example, this button is how a traveller says "yes, this is my route".
+            setRouteChosen(true);
+            document
+              .getElementById("step-vehicle")
+              ?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+          }}
           className={HERO_BUTTON}
         >
-          {priceReady
-            ? t(`See prices · from ${formatUSD(fromCarCents)}`, `Ver precios · desde ${formatUSD(fromCarCents)}`)
-            : t("See prices", "Ver precios")}
+          {isExample
+            ? t("See prices for this route", "Ver precios de esta ruta")
+            : priceReady
+              ? t(`See prices · from ${formatUSD(fromCarCents)}`, `Ver precios · desde ${formatUSD(fromCarCents)}`)
+              : t("See prices", "Ver precios")}
           <ArrowDown className="h-4 w-4" aria-hidden />
         </button>
-        {isExample && (
-          <p className="mt-2 text-center text-xs font-semibold text-slate-600">
-            {t("Example route — change it to yours.", "Ruta de ejemplo: cámbiela por la suya.")}
-          </p>
+        {isExample ? (
+          <p className="mt-2 rounded-lg bg-amber-50 px-2 py-1.5 text-center text-xs font-bold text-amber-900">{exampleNote}</p>
+        ) : (
+          priceReady &&
+          fromVehicle && (
+            // What "from $X" means: the cheapest vehicle for this group, its real capacity, per car.
+            <p className="mt-2 text-center text-xs font-semibold text-slate-600">
+              {t(
+                `From ${formatUSD(fromCarCents)} · ${fromVehicle.name}, up to ${fromVehicle.maxPax} traveller${fromVehicle.maxPax > 1 ? "s" : ""}, per car`,
+                `Desde ${formatUSD(fromCarCents)} · ${fromVehicle.name}, hasta ${fromVehicle.maxPax} viajero${fromVehicle.maxPax > 1 ? "s" : ""}, por vehículo`,
+              )}
+            </p>
+          )
         )}
       </BuilderHero>
 
@@ -482,6 +563,18 @@ export function TransfersView({
                   "El precio que ve es el que paga, por vehículo: sin tarifas dinámicas ni recargo por combustible.",
                 )}
               </p>
+              {isExample && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3">
+                  <p className="text-sm font-bold text-amber-900">{exampleNote}</p>
+                  <button
+                    type="button"
+                    onClick={enterRoute}
+                    className="min-h-11 shrink-0 rounded-xl border border-amber-400 bg-white px-3 text-sm font-extrabold text-slate-900 hover:bg-amber-100 inline-flex items-center gap-1.5"
+                  >
+                    <PencilLine className="h-4 w-4" aria-hidden /> {enterRouteLabel}
+                  </button>
+                </div>
+              )}
               <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {availableVehicles.map((v) => {
                   const on = v.id === effectiveVehicleId;
@@ -491,11 +584,14 @@ export function TransfersView({
                       type="button"
                       onClick={() => {
                         setVehicleId(v.id);
-                        trackVehicleSelect({ from: gaFrom, to: gaTo, vehicleId: v.id, priceCents: carCents(v) });
+                        setPicks((n) => n + 1);
+                        if (priceReady) trackVehicleSelect({ from: gaFrom, to: gaTo, vehicleId: v.id, priceCents: carCents(v) });
                       }}
                       aria-pressed={on}
                       className={`relative flex gap-3 text-left rounded-xl border-2 p-2.5 transition ${
-                        on ? "border-emerald-700 bg-emerald-50" : "border-slate-200 hover:border-emerald-300 bg-white"
+                        on
+                          ? "border-emerald-700 bg-emerald-50 ring-2 ring-emerald-700 ring-offset-2 shadow-md"
+                          : "border-slate-200 hover:border-emerald-400 bg-white"
                       }`}
                     >
                       <Photo
@@ -506,10 +602,13 @@ export function TransfersView({
                         className="w-24 sm:w-28 shrink-0 self-start aspect-[4/3] rounded-lg"
                       />
                       <span className="min-w-0 flex-1 py-0.5">
-                        {on && (
-                          <span className="float-right ml-2 inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2 py-0.5 text-xs font-extrabold text-white">
-                            <Check className="h-3 w-3" strokeWidth={4} aria-hidden /> {t("Selected", "Elegido")}
+                        {on ? (
+                          <span className="float-right ml-2 inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-1 text-xs font-extrabold text-white">
+                            <Check className="h-3.5 w-3.5" strokeWidth={4} aria-hidden /> {t("Selected", "Elegido")}
                           </span>
+                        ) : (
+                          // An empty circle: the card can be picked.
+                          <span className="float-right ml-2 mt-0.5 h-5 w-5 rounded-full border-2 border-slate-300 bg-white" aria-hidden />
                         )}
                         <span className="block text-[15px] font-extrabold leading-snug text-slate-900">{v.name}</span>
                         {orSimilar(v.exampleModels, lang) && (
@@ -519,15 +618,23 @@ export function TransfersView({
                         <span className="mt-1 flex items-center gap-1 text-xs text-slate-600">
                           <Users className="w-3.5 h-3.5 shrink-0" aria-hidden /> {t("Up to", "Hasta")} {v.maxPax} · {v.luggage}
                         </span>
-                        <span className="mt-1.5 block text-lg font-extrabold text-emerald-700">
-                          {price(carCents(v))} <span className="text-xs font-bold text-slate-600">{t("per car", "por vehículo")}</span>
-                        </span>
-                        <span className="block text-xs font-semibold text-slate-600">
-                          {t(
-                            `from ${price(perPersonCents(carCents(v), v.maxPax))} per person (${perPersonShare(v.maxPax)} travellers)`,
-                            `desde ${price(perPersonCents(carCents(v), v.maxPax))} por persona (${perPersonShare(v.maxPax)} viajeros)`,
-                          )}
-                        </span>
+                        {isExample ? (
+                          <span className="mt-1.5 block text-xs font-bold text-slate-600">
+                            {t("Enter your route to see the price", "Ingrese su ruta para ver el precio")}
+                          </span>
+                        ) : (
+                          <>
+                            <span className="mt-1.5 block text-lg font-extrabold text-emerald-700">
+                              {price(carCents(v))} <span className="text-xs font-bold text-slate-600">{t("per car", "por vehículo")}</span>
+                            </span>
+                            <span className="block text-xs font-semibold text-slate-600">
+                              {t(
+                                `from ${price(perPersonCents(carCents(v), v.maxPax))} per person (${perPersonShare(v.maxPax)} travellers)`,
+                                `desde ${price(perPersonCents(carCents(v), v.maxPax))} por persona (${perPersonShare(v.maxPax)} viajeros)`,
+                              )}
+                            </span>
+                          </>
+                        )}
                         {ferry > 0 && (
                           <span className="block text-xs font-semibold text-slate-600">{t("Ferry fares included", "Tarifas del ferry incluidas")}</span>
                         )}
@@ -543,6 +650,41 @@ export function TransfersView({
                   );
                 })}
               </div>
+              {/* The one next step, right under the cards: the chosen vehicle, its total, and Continue. */}
+              {!isExample && (
+                <div className="mt-4 rounded-xl border-2 border-emerald-700 bg-emerald-50 p-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+                  <p className="text-sm text-slate-700" aria-live="polite">
+                    <span className="flex items-center gap-1.5 font-extrabold text-slate-900">
+                      <Check className="h-4 w-4 shrink-0 text-emerald-700" strokeWidth={3} aria-hidden />
+                      {vehicle.name}
+                      {effectiveStopIds.length + effectiveOwn.length > 0 &&
+                        t(
+                          ` + ${effectiveStopIds.length + effectiveOwn.length} stop${effectiveStopIds.length + effectiveOwn.length > 1 ? "s" : ""}`,
+                          ` + ${effectiveStopIds.length + effectiveOwn.length} parada${effectiveStopIds.length + effectiveOwn.length > 1 ? "s" : ""}`,
+                        )}
+                    </span>
+                    <span className="block">
+                      {t("Total", "Total")} <span className="text-lg font-extrabold text-emerald-700">{price(quote.totalCents)}</span>{" "}
+                      <span className="text-xs font-semibold text-slate-600">{t("per car, for your whole group", "por vehículo, para todo su grupo")}</span>
+                    </span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={continueToCheckout}
+                    disabled={cantAdd}
+                    data-testid="ride-continue"
+                    className="mt-3 sm:mt-0 w-full sm:w-auto min-h-12 shrink-0 rounded-xl bg-emerald-700 px-5 text-[15px] font-extrabold text-white shadow-md hover:bg-emerald-600 disabled:opacity-50 inline-flex items-center justify-center gap-2 transition"
+                  >
+                    {continueLabel} <ArrowRight className="h-4 w-4 shrink-0" aria-hidden />
+                  </button>
+                  {cantAddWhy && <p className="mt-2 w-full text-sm font-semibold text-amber-800 sm:basis-full">{cantAddWhy}</p>}
+                  <p className="mt-2 text-xs text-slate-600 sm:hidden">
+                    {stopsAllowed
+                      ? t("Optional: add sightseeing stops and extras below, before or after you continue.", "Opcional: agregue paradas y extras abajo, antes o después de continuar.")
+                      : t("Optional: extras below, before or after you continue.", "Opcional: extras abajo, antes o después de continuar.")}
+                  </p>
+                </div>
+              )}
               {/* The pictures are stock photos of each body type until we have photos of our own vehicles (docs/PHOTOS.md). */}
               <p className="mt-2 text-xs text-slate-500">{t("Photos show example vehicles.", "Las fotos muestran vehículos de ejemplo.")}</p>
               <LuggageHint luggage={selectedVehicle?.luggage} largeBags={largeBags} />
@@ -1055,15 +1197,26 @@ export function TransfersView({
                 {t("Change or remove your own stops above to add this ride.", "Cambie o quite sus propias paradas arriba para agregar este traslado.")}
               </p>
             )}
-            <button
-              type="button"
-              onClick={addToCart}
-              disabled={cantAdd}
-              className="w-full mt-4 min-h-12 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white font-extrabold px-3 rounded-xl shadow-md text-[15px] flex items-center justify-center gap-2 transition"
-            >
-              <PlusCircle className="w-4 h-4 shrink-0" aria-hidden />
-              {addLabel}
-            </button>
+            {isExample ? (
+              <button
+                type="button"
+                onClick={enterRoute}
+                className="w-full mt-4 min-h-12 bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold px-3 rounded-xl shadow-md text-[15px] flex items-center justify-center gap-2 transition"
+              >
+                <PencilLine className="w-4 h-4 shrink-0" aria-hidden />
+                {enterRouteLabel}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={continueToCheckout}
+                disabled={cantAdd}
+                className="w-full mt-4 min-h-12 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white font-extrabold px-3 rounded-xl shadow-md text-[15px] flex items-center justify-center gap-2 transition"
+              >
+                {continueLabel}
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden />
+              </button>
+            )}
             <a
               href={routeWhatsApp}
               target="_blank"
@@ -1087,30 +1240,69 @@ export function TransfersView({
         </div>
       </div>
 
-      {/* Phones and tablets: the ride and its price stay in view from the first tap, until something is in the trip. */}
-      {cartCount === 0 && (
-        <div data-bottom-bar="lg" className="lg:hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
-          <div className="max-w-3xl mx-auto flex items-center justify-between gap-3">
-            <div className="min-w-0" aria-live="polite">
-              <p className="truncate text-xs font-semibold text-slate-600">{shortRoute}</p>
-              <p className="truncate text-[15px] font-extrabold text-slate-900">
-                {vehicle.name}
-                {" · "}
-                <span className="text-emerald-700">{price(quote.totalCents)}</span>
-              </p>
-            </div>
+      {/* Phones and tablets (no trip sidebar): the ride, its price and the next step stay in view.
+          Continue puts the ride in the trip and opens the checkout; once this exact ride is in the
+          trip, the bar shows the trip's total and Checkout. */}
+      <div data-bottom-bar="xl" className="xl:hidden fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur px-4 py-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))]">
+        <div key={picks} className={`max-w-3xl mx-auto flex items-center justify-between gap-3 rounded-xl ${picks ? "bar-flash" : ""}`}>
+          <div className="min-w-0" aria-live="polite">
+            {isExample ? (
+              <>
+                <p className="truncate text-xs font-bold text-amber-800">{t("Example route", "Ruta de ejemplo")}</p>
+                <p className="truncate text-sm font-extrabold text-slate-900">{t("Enter yours to see your price", "Ingrese la suya para ver su precio")}</p>
+              </>
+            ) : rideInTrip ? (
+              <>
+                <p className="truncate text-xs font-semibold text-slate-600">
+                  <Check className="inline h-3.5 w-3.5 -mt-0.5 text-emerald-700" strokeWidth={3} aria-hidden />{" "}
+                  {t(
+                    `In your trip · ${cartItems.length} item${cartItems.length === 1 ? "" : "s"}`,
+                    `En su viaje · ${cartItems.length} elemento${cartItems.length === 1 ? "" : "s"}`,
+                  )}
+                </p>
+                <p className="truncate text-[15px] font-extrabold text-slate-900">
+                  {t("Total", "Total")} <span className="text-emerald-700">{formatUSD(tripTotalCents)}</span>
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="truncate text-xs font-semibold text-slate-600">{shortRoute}</p>
+                <p className="truncate text-[15px] font-extrabold text-slate-900">
+                  {vehicle.name}
+                  {" · "}
+                  <span className="text-emerald-700">{price(quote.totalCents)}</span>
+                </p>
+              </>
+            )}
+          </div>
+          {isExample ? (
             <button
               type="button"
-              onClick={addToCart}
-              disabled={cantAdd}
-              aria-label={addLabel}
-              className="min-h-12 shrink-0 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-extrabold whitespace-nowrap"
+              onClick={enterRoute}
+              className="min-h-12 shrink-0 px-4 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold whitespace-nowrap"
             >
-              {t("Add to trip", "Agregar al viaje")}
+              {enterRouteLabel}
             </button>
-          </div>
+          ) : rideInTrip ? (
+            <button
+              type="button"
+              onClick={onCheckout}
+              className="min-h-12 shrink-0 px-5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold whitespace-nowrap"
+            >
+              {t("Checkout", "Reservar")}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={continueToCheckout}
+              disabled={cantAdd}
+              className="min-h-12 shrink-0 px-5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-extrabold whitespace-nowrap inline-flex items-center gap-1.5"
+            >
+              {t("Continue", "Continuar")} <ArrowRight className="h-4 w-4" aria-hidden />
+            </button>
+          )}
         </div>
-      )}
+      </div>
     </section>
   );
 }

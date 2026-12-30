@@ -19,7 +19,7 @@ body {
 
 /* Cookie banner (src/components/site/ConsentManager.tsx): a floating card at the bottom.
    On phones and tablets it sits above the booking bar that is pinned to the bottom of the
-   trip builder, so "Add to trip" / "Review & book" always stay visible and tappable. */
+   trip builder, so "Continue" / "Checkout" / "Review & book" always stay visible and tappable. */
 .consent-banner {
   bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
@@ -28,13 +28,26 @@ body {
     bottom: max(1rem, env(safe-area-inset-bottom));
   }
 }
-@media (max-width: 1023.98px) {
-  body:has([data-bottom-bar="lg"]) .consent-banner {
-    bottom: calc(4.75rem + env(safe-area-inset-bottom));
-  }
-}
 @media (max-width: 1279.98px) {
   body:has([data-bottom-bar="xl"]) .consent-banner {
     bottom: calc(4.75rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* The ride builder's pinned bar after a vehicle is tapped: a short green glow, so the new price
+   and the next step are noticed. Nothing moves for people who ask for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .bar-flash {
+    animation: bar-flash 1.2s ease-out;
+  }
+}
+@keyframes bar-flash {
+  from {
+    background-color: rgb(167 243 208);
+    box-shadow: 0 0 0 6px rgb(167 243 208);
+  }
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 6px transparent;
   }
 }
