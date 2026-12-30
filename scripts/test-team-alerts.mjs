@@ -137,10 +137,34 @@ eq("500 → failed (kept)", wp.pushOutcome(500), "failed");
 // --- Rules ----------------------------------------------------------------------------------------
 {
   const { wantsAlert, inQuietHours, isTonight, pickupsWithoutDriver, alertText, parsePrefsForm, ALERT_KINDS } = rules;
-  eq("six kinds of alert plus new requests, driver requests and card payment problems", ALERT_KINDS.length, 9);
+  eq("six kinds of alert plus new requests, driver requests, card payment problems, suspended drivers and trips not ended", ALERT_KINDS.length, 11);
+  {
+    const p = alertText("driver_paused", { ref: "CRPT-1, CRPT-2", route: "", when: "", driver: "Juan Pérez", count: 2, reason: "suspended" });
+    ok("suspended driver: title says suspended and how many trips", p.title === "Conductor suspendido con 2 viajes");
+    ok("suspended driver: body lists the refs and asks to reassign", p.body.includes("CRPT-1, CRPT-2") && p.body.includes("Reasígnelos") && p.body.startsWith("Juan Pérez"));
+    const r = alertText("driver_paused", { ref: "CRPT-3", route: "", when: "", count: 1, reason: "rejected" });
+    ok("rejected driver, one trip: singular", r.title === "Conductor rechazado con 1 viaje");
+    const o = alertText("trip_overdue", { ref: "CRPT-4", route: "SJO → Tamarindo", when: "hoy 8:00 a. m.", guestName: "María López", driver: "Juan" });
+    ok("trip not ended: ref in the title, location stopped, guest by initial only",
+      o.title === "Viaje sin terminar · CRPT-4" && o.body.includes("ya no se comparte la ubicación") && o.body.includes("M.") && !o.body.includes("López"));
+  }
+  {
+    const { positionFor } = rules;
+    const now = new Date("2026-12-19T15:00:00Z");
+    const locs = [
+      { driver_id: "d1", booking_id: "A", recorded_at: "2026-12-19T14:55:00Z" },
+      { driver_id: "d2", booking_id: "C", recorded_at: "2026-12-19T13:00:00Z" },
+    ];
+    eq("position on this trip", positionFor(locs, "d1", "A", now), "this_trip");
+    eq("fresh position on another trip (one left in progress): not a 'no location' case", positionFor(locs, "d1", "B", now), "other_trip");
+    eq("an old position on another trip doesn't count", positionFor(locs, "d2", "D", now), "none");
+    eq("no position at all", positionFor(locs, "d3", "E", now), "none");
+  }
   {
     const p = alertText("payment_problem", { ref: "CRPT-1, CRPT-2", route: "SJO → Tamarindo", when: "" });
     ok("card payment problem: refs in the title, no traveller details", p.title.includes("CRPT-1, CRPT-2") && p.body.includes("venció") && !/@|\+506/.test(p.body));
+    const s = alertText("payment_problem", { ref: "CRPT-3", route: "", when: "", reason: "save_failed" });
+    ok("charged payment not saved: its own title, says not to charge again", s.title.includes("CRPT-3") && /no se guardó/i.test(s.title) && /no.*cobr/i.test(s.body));
   }
   const prefs = { muted_kinds: ["new_request"], quiet_start: null, quiet_end: null };
   ok("default (no prefs row): everything on", wantsAlert(null, "late_driver", new Date()));

@@ -28,8 +28,8 @@ revenue engines in one booking flow and one cart:
    driver stays with the luggage in the locked vehicle.
 2. **Fixed prices, drivers compete behind the scenes.** Travellers always book at a **fixed
    price per vehicle** (Jorge, 2026-11-11: the "Driver offers" / "name your price" option was
-   removed). Verified local drivers send offers on their payout on the job board and our team
-   picks the driver (§6.3).
+   removed). Verified local drivers tap "Lo quiero" on the job board to take a job at its listed
+   payout (no bidding since 2026-12-19) and our team picks the driver (§6.3).
 3. **1-day private eco-tours** with an optional **Smart En-Route Transfer (+$65)** that turns a
    day tour into a city-to-city hotel transfer.
 
@@ -431,7 +431,10 @@ Legal pages (`/terms`, `/privacy`, `/cancellation`) are linked from every footer
    code changes.
 4. **Driver KYC & ICT compliance vault** — Cédula, ICT tourism permit, driver's license, Marchamo,
    INS commercial insurance, Dekra (RTV) inspection; **30-day expiry warnings**;
-   Approve / Reject / Suspend.
+   Approve / Reject / Suspend. A suspended or rejected driver loses access to their trips at once
+   (no upcoming trips, no location sharing, no chat; completed trips stay visible for settlement)
+   but stays assigned: the team gets a "Conductor suspendido con viajes" alert listing the trips
+   to reassign (§4.8; Jorge, 2026-12-19, migration 0072).
 5. **Live GPS fleet map** (Phase 3) — on-duty drivers on a Leaflet map.
 6. **Trip chat oversight** — every traveller ↔ driver thread is readable (and writable) on the
    booking page; **"Mensajes marcados" / Flagged messages** (`/admin/flagged`) lists every message
@@ -478,11 +481,13 @@ and error states, `AdminActionForm`).
   "Revisar cambios y precio" shows what changes (old → new), the new drive time and the price with
   the new route, made exactly like the website's (`priceItem`: season, vehicle, stops, night premium,
   ferries; one Google place lookup per changed end and one Routes call, both cached 30 days, so the
-  save costs no more calls); then promo code (same code rule, split 50/50), payout (commission after
+  save costs no more calls); then promo code (same code rule, split 50/50; a fixed-amount code
+  never gives the ride more than the discount it already had, since it may have been shared over
+  several rides, 2026-12-19), payout (commission after
   pass-throughs and company costs) and cash fee. **The price never changes by itself**: "Mantener el
   precio" is the default; "Usar el precio nuevo" updates price, payout, our share, night premium,
-  ferries, promo discount (and its `promo_redemptions` row) and cash fee. An accepted offer's amount
-  stays the driver's payout unless "Actualizar también el pago al conductor" is ticked. When the
+  ferries, promo discount (and its `promo_redemptions` row) and cash fee. An accepted offer's amount (the payout
+  when it was accepted) stays the driver's payout unless "Actualizar también el pago al conductor" is ticked. When the
   price can't be worked out (e.g. a stop doesn't fit the new route) the page says so and the price is
   kept. The new place updates `origin` / `destination` (name + address), `origin_coords` /
   `destination_coords` (map point, town and the new route), `drive_minutes`, so the dispatch
@@ -499,7 +504,7 @@ and error states, `AdminActionForm`).
   Admins only (server actions `src/app/admin/bookings/editActions.ts`); RLS unchanged. Assumptions:
   §9 #24. Tests: `npm run test:crm`, `npm run test:db`.
 - **Confirmations in the page** (never a browser pop-up), saying what will happen: cancel a booking,
-  change the amount received, accept a driver's offer (sets the payout), mark trips settled,
+  change the amount received, accept a driver's offer (assigns the driver at the booking's payout), mark trips settled,
   reject/suspend a driver or vehicle, change a vehicle's category, change prices / fees / season
   multipliers / commission, add or remove season dates, change a user's role.
 - **CRM part 3 (2026-11-12, migration 0049, `npm run test:crm`):**
@@ -527,7 +532,8 @@ and error states, `AdminActionForm`).
     traveller (their language) and the assigned driver (their language, Spanish by default; no
     traveller details, no prices). Cancelling is no longer a status in the dispatch list. Card
     refunds are made by hand in Stripe's dashboard, then recorded here: "Mark refund as paid" (amount, date, card / SINPE / transfer
-    / cash).
+    / cash). The amount can't be more than what was received; an amount different from the refund
+    owed needs a reason, kept in the booking history (2026-12-19).
   - **Driver assigned by the team** (booking page or dispatch): a new request or a job open for
     drivers becomes **Confirmed** on save (the job leaves the board; the traveller's page says
     driver confirmed).
@@ -578,8 +584,8 @@ and error states, `AdminActionForm`).
   - Clicking a booking without a driver opens a side panel: every approved driver + approved vehicle
     with warnings (clash, blocked day, category can't serve, seats, documents expired on the trip
     day, review hold, the traveller's requests). Order: no warnings first, then drivers who offered,
-    then the offers' own ranking (`offerRank`: return trip, rating, nearby, amount, fewer trips this
-    week). Warnings never block. Assigning uses the booking page's own actions after an in-page
+    then the offers' own ranking (`offerRank`: return trip, rating, nearby, fewer trips this
+    week; the amount no longer counts since every offer is the listed payout, migration 0071). Warnings never block. Assigning uses the booking page's own actions after an in-page
     confirmation: "Aceptar oferta" (`acceptOffer`) for a driver who offered on an open booking,
     otherwise "Asignar" (`updateBooking`, status unchanged or Confirmada), so the change history and
     notifications are identical. `updateBooking` now leaves the amount received and the internal notes
@@ -682,13 +688,13 @@ and error states, `AdminActionForm`).
     Rules: §6.7 and `docs/PRICING.md` §9. The booking page shows the code and the price before it.
 
 ### 4.3 Driver portal (`/driver`, driver role)
-KYC document upload, view open booking requests, submit and manage bids, assigned trips,
+KYC document upload, view open jobs and ask for them at the listed payout ("Lo quiero"; no bidding since 2026-12-19), assigned trips,
 on-duty toggle (Phase 3), trip chat (Phase 4).
 
 **Driver requests and invitations (Jorge, 2026-12-01, migration 0063).** A public recruiting page,
 "Conduzca con nosotros" (`/es/conduzca-con-nosotros`, `/drive-with-us`; footer → Partners, the
 Contact and Our drivers pages link to it), lists what drivers get (up to 80% of every trip, with
-costs like ferry tickets paid in full on top; choose trips and send offers; booked ahead; own
+costs like ferry tickets paid in full on top; choose the trips they want; booked ahead; own
 calendar; ratings and home base give priority), what they need (licence, hoja de delincuencia ≤ 30
 days, vehicle with INS, Dekra and marchamo; ICT optional, a badge) and a short form: name,
 WhatsApp, email, where they live (the pricing hubs + southern Nicoya + other), vehicle type (the app's
@@ -732,6 +738,12 @@ Bookings, payment status and balance due, trip chat (Phase 4).
   answers). Open until **48 hours after the trip ends** (`completed_at`, or the pickup + 12 h, or, on a
   multi-day booking made before they were retired, + its days, `src/lib/chatRules.ts`), then read-only for travellers and drivers; closed
   at once if the booking is cancelled. Text only.
+- **The driver reads from their assignment on** (Jorge, 2026-12-19, migration 0072): a newly
+  assigned driver sees only messages sent since they were assigned (`bookings.driver_assigned_at`,
+  stamped by the database whenever the driver changes; nobody can set it by hand), never what the
+  traveller and our team (or a previous driver) said before. A suspended or rejected driver reads
+  no chat at all. Same rule in the database (`trip_chats_select`, `my_chat_unread()`) and on the
+  server (`load()` in `src/app/chat/actions.ts`). The traveller and our team read the whole thread.
 - Shown in three places: the customer app (trip → Chat), the private trip page `/trip/<code>` (in
   the trip's language) and the driver app / driver portal trip page. New messages are checked every
   8–10 s while the chat is open (polling; travellers on the web have no account, so Supabase
@@ -894,6 +906,8 @@ notification, a tap opens the admin page it points to). No new dependency: the e
   | Solicitud nueva (`new_request`) | any other website/app request | request |
   | Solicitud de conductor (`driver_lead`) | a new request on the "Conduzca con nosotros" form (§4.3); the driver's initial, area and vehicle; opens `/admin/drivers/requests` | request (not when the same email sends again) |
   | Problema con un pago con tarjeta (`payment_problem`) | a card hold expired before it was charged (§6.4): nothing was collected, the booking shows "to pay" again; booking refs, opens the booking (migration 0064) | Stripe payment |
+  | Conductor suspendido con viajes (`driver_paused`) | the team suspends or rejects a driver who still has trips to do: the email lists each trip (ref, date, route) to reassign; the page shows the same list to the admin who decided, who gets no push; opens `/admin/dispatch` (migration 0072, `src/lib/driverPausedAlert.ts`) | decision |
+  | Viaje sin terminar (`trip_overdue`) | a trip still "in progress" 4 h after its expected arrival: location sharing has stopped; confirm with the driver and complete it by hand (nothing is completed automatically). 5-minute run of `/api/cron/eta`, `claim_overdue_trips()` (migration 0072) | booking (`overdue_alert_at`) |
   Requests the team enters by hand send no alert. Without VAPID keys only the email goes.
 - **Per admin** (`/admin/alerts`, link "Alertas en este teléfono" at the bottom of the side menu):
   switch on / off for this phone, "Enviar una prueba" (only to the phones of the admin who pressed
@@ -1286,14 +1300,28 @@ Multipliers live in the database and are edited from the admin pricing manager.
    with `pricing_mode = 'fixed'` and status `pending_payment`.
 2. The team confirms and posts the ride to the drivers' **job board** (`/driver/jobs`, the driver
    app's Offers screen). Drivers see only their payout, never the client's price.
-3. Approved drivers send an **offer on their payout**: the suggested payout, or an amount from
-   70% to 120% of it, and never above the client's price (`offer_job()`, migration 0069; was 130%
-   until 2026-12-17, when offers above the price could be sent but never accepted).
-4. The team picks the driver on the booking page with the ranking (return trip / home base,
-   rating, lower offer, electric when asked; `src/lib/matching.ts`) and accepts that offer; the
+3. **No bidding (Jorge, 2026-12-19, migration 0071).** Approved drivers tap **"Lo quiero · $payout"**
+   (web job board and driver app) to say they want the job **at the listed payout**; they can no
+   longer propose another amount. `offer_job()` keeps its inputs so older app versions still work,
+   but ignores any amount sent and always records the booking's current `driver_payout` (it never
+   refuses because of an amount, and no message to a driver can contain the client's price; the
+   old "Offers must be between $X and $Y" error is gone). Until then drivers could offer 70–120%
+   of the payout (migration 0069; 130% until 2026-12-17).
+4. The team picks the driver on the booking page ("Conductores que lo quieren") with the ranking
+   (return trip / home base, rating, fewer trips, electric when asked; `src/lib/matching.ts`) and
+   accepts that offer; `accept_offer()` pays the booking's **current** payout (if the team changed
+   the payout after the driver said yes, the new one; an offer sent with its own amount before
+   0071 is paid the payout too) and records it on the accepted offer. The
    others are declined automatically. The same happens when the team assigns a driver by hand
    (other drivers' open offers are declined) or cancels the booking (all its open offers are
    declined), migration 0066. A driver who withdrew may offer again while the job is open.
+   **Swapping the driver** after an accepted offer (driver A → driver B directly, booking stays
+   confirmed): B is paid the payout the job was listed at (`listed_payout`), not A's amount, and
+   `claimed_at` is cleared; a save that sets a new payout at the same time keeps the team's figure
+   (trigger `restore_listed_payout()`, migrations 0068 + 0071).
+   **Removing a vehicle**: a driver can remove a vehicle whose offers are all decided or
+   withdrawn (the old offers keep the car's description, `vehicle_snapshot`); a vehicle on a
+   confirmed / on-the-road trip or an open offer still can't be removed (migrations 0070, 0071).
 5. Costa Rica Private Transfers keeps its **platform commission** (§9 #2) from the fixed price.
 
 **Posting window (Jorge, 2026-11-12, migration 0054, `src/lib/postingWindow.ts`).**
@@ -1349,7 +1377,9 @@ Decided by Jorge 2026-11-08 (replaces the 100% / 20% deposit rule):
     key may not read balance transactions), the form says so and the team looks it up in Stripe.
     Said to the traveller on `/cancellation`, in the Terms, the FAQ and right above the payment
     button. **The site and the app no longer say "free cancellation"**: they say "Cancel up to
-    24 h before for a refund".
+    24 h before for a refund". The fee is described as "usually about 3% to 6%" ("por lo general
+    entre el 3% y el 6%"; 2026-12-19: a small payment on a foreign card can pass 5%).
+    `npm run test:traveller-app` keeps "free cancellation" and the old 3%–5% out of customer text.
   - Refunds are still made by hand in Stripe's dashboard, then recorded with "Mark refund as paid".
   - **Cards held before 2026-12-19** keep the old rules until they are settled:
   - charged automatically once **every ride on that payment has a driver** (assigning in the admin
@@ -1366,6 +1396,14 @@ Decided by Jorge 2026-11-08 (replaces the 100% / 20% deposit rule):
     saving the admin booking form changes "amount received" only if the team edited that box, so
     a card charged while the page was open is kept; a hold that expires before it is charged sends
     the team a "Problema con un pago con tarjeta" alert (§ team alerts).
+  - **A payment that can't be saved (2026-12-19):** if Stripe or the database fails while a
+    finished payment is being saved, nothing is refunded and nothing is marked paid by mistake:
+    the webhook answers with an error so Stripe sends it again (for up to 3 days), the team gets
+    one "Pago cobrado que no se guardó" alert per payment, and the trip page tells the traveller
+    "we're still confirming your payment, please don't pay again" (the Pay button is hidden on
+    that visit). A retry adds each booking's amount exactly once. A payment refunded in Stripe is
+    never saved as paid, and a refunded second payment shows the traveller "We refunded this
+    payment in full" on the trip page. Tested by `npm run test:stripe-record`.
   - **Messages wait for the card** (Jorge, 2026-11-22): the team's "new trip request" email + push
     and the traveller's "we got your request" email go out once the card is paid. Not paid within
     30 minutes: the team gets one "Solicitud sin pagar" alert (follow up on WhatsApp) and the
@@ -1575,7 +1613,7 @@ name; never together with a text); §4.6, migration 0040 ·
 `pricing_mode` (`fixed` | `bid`; always `fixed` for new bookings since 2026-11-11, `bid` only on
 earlier bookings made as a traveller's offer, §6.3) · `total_price` numeric · `night_premium` numeric(10,2) (the part
 of `total_price` that is the night-pickup premium, 0 by day; §6.6, migration 0041) · `driver_payout` / `platform_fee` numeric
-(migration 0017; null on retired multi-day bookings) · `company_costs` (entrances / lunch / activities the company pays, deducted before the driver's share; part of `platform_fee`; 0023) · `claimed_at` (set when the team accepted an offer from the job board) · `listed_payout` (the payout the job was listed at before an offer was accepted; when the team removes that driver and the job reopens, `driver_payout` goes back to it and `claimed_at` is cleared, migration 0068) · `posted_at` / `posting_closes_at`
+(migration 0017; null on retired multi-day bookings) · `company_costs` (entrances / lunch / activities the company pays, deducted before the driver's share; part of `platform_fee`; 0023) · `claimed_at` (set when the team accepted an offer from the job board) · `listed_payout` (the payout the job was listed at before an offer was accepted; when the team removes that driver and the job reopens, or swaps that driver for another directly, `driver_payout` goes back to it and `claimed_at` is cleared, migrations 0068 and 0071; a trip edit saved with the new price moves it to the new usual-split payout, 2026-12-19) · `posted_at` / `posting_closes_at`
 (the job board posting's 1-hour window; drivers see and offer only before `posting_closes_at`) and
 `auto_reposted_at` (the automatic repost 48 h before pickup, once); §6.3, migration 0054 · `currency` (`USD` | `CRC`) ·
 `amount_paid` numeric · `payment_mode` (`full_100` | `cash_driver`; `deposit_20` on old rows
@@ -1709,7 +1747,9 @@ and `season_for_date(date)` returns the season for a travel date.
   admins read/write all.
 - **drivers:** any signed-in user can apply (create their own record, always `pending`); drivers
   read/update their own KYC fields and upload to their own folder in `driver-kyc-docs` (images/PDF,
-  10 MB). Only admins change `kyc_status`, `kyc_note` and the review fields. A driver's change to
+  10 MB). Uploads always go to a new file name; a driver can't overwrite or rename a file already
+  stored (no update policy since migration 0070), so a swapped document always goes through the
+  team's re-check. Only admins change `kyc_status`, `kyc_note` and the review fields. A driver's change to
   an approved record sets `needs_review` (they stay approved until the admin acts — flagged as an
   open choice in §9). Document links must point into the driver's own folder. Only approved
   drivers with current documents can be on duty; anyone not approved is forced off duty.
@@ -1727,13 +1767,16 @@ and `season_for_date(date)` returns the season for a travel date.
   ignored, migrations 0038 and 0042); a driver's change to the seats (`passenger_capacity`) of
   an approved vehicle pauses new offers for that vehicle (`review_hold`) until the team checks
   it (migration 0060); file
-  links must be in the driver's own folder. Clients never see Cédula,
+  links must be in the driver's own folder. A vehicle can't be removed while it is on a
+  `confirmed` or `in_progress` booking or on a `submitted` offer (migration 0070): the driver is
+  told to ask our team to move it first. Clients never see Cédula,
   license or insurance numbers.
 - **bookings:** clients see their own; admins see all. **Drivers never read booking rows**
   (since migration 0017, restated in 0036): the row holds the client's price (`total_price`,
   `platform_fee`, `amount_paid`, `company_costs`) and, on rides booked as a traveller's offer
   before 2026-11-11, `client_notes` with the fixed price. Drivers read only through `driver_jobs()` (open jobs, town to town; a typed place's real town since 0059, never its address) and `my_trips()`
-  (their own trips), which return their payout and never the client's price (`driver_jobs()` lists
+  (their own trips; a driver who isn't approved — suspended, rejected — gets only completed and
+  cancelled trips, migration 0072), which return their payout and never the client's price (`driver_jobs()` lists
   only rides one of the driver's approved vehicles can serve by category, §5.3); stop snapshots come
   without their price (`stops_for_driver()`, 0036); the name sign comes as one computed text
   (`pickup_sign()`, 0040), never the full name. The one exception is `my_trips().cash_to_collect`
@@ -1742,21 +1785,24 @@ and `season_for_date(date)` returns the season for a travel date.
   `trips.language` (`en` | `es`, default `en`) is the language the request was sent in; the
   traveller's emails, push notifications and trip page follow it.
 - **trip_chats:** per booking; readable only by the booking's client, its currently assigned
-  driver and admins. **Nobody writes directly** (travellers, drivers and admins alike, migration
+  driver (only while approved, and only messages sent since their assignment,
+  `bookings.driver_assigned_at`, migration 0072) and admins. **Nobody writes directly** (travellers, drivers and admins alike, migration
   0034): the server posts every message through `post_chat_message()` after hiding contact details.
   **driver_leads** (migration 0063): admins read, add and update; nobody else. The public form
   writes through the server (service role).
   **contact_flags:** admins read and mark reviewed; only the server writes. **Drivers never get the
   traveller's phone or email** (§4.5). `chat_reads`,
-  `request_log` and the rate-limit functions are server-only. Approved drivers see **open** requests (`pending_bids`) only through the
-  `open_trip_requests()` function: towns, date, vehicle, passengers and price, without the client's id,
-  exact coordinates or flight/hotel notes, until a bid is accepted. Since migration 0054 the job board
+  `request_log` and the rate-limit functions are server-only. Approved drivers see **open** jobs
+  (`pending_bids`) only through `driver_jobs()` (the earlier `open_trip_requests()` was dropped in
+  migration 0017). Since migration 0054 the job board
   (`driver_jobs()`) and `offer_job()` only take postings inside their 1-hour window (§6.3);
   `repost_job()` is admins only and `auto_repost_jobs()` runs only for the service role.
 - **bids:** drivers create and manage their own; the amount can change only while the request is
   open and the driver is still approved (withdrawing is always allowed; offering again after a
-  withdrawal goes through `offer_job()` with all its checks, migration 0066); the booking's client
-  reads bids on their booking; admins see all.
+  withdrawal goes through `offer_job()` with all its checks, migration 0066); drivers read only
+  their own offers and admins see all (travellers never read offers, since migration 0017).
+  `accept_offer()` (admins only) refuses an offer whose vehicle is gone, no longer approved or on
+  hold for a document check (migration 0070).
 - **catalog tables:** public read for active items; admin write. **pricing_settings** (cash fee, ride formula), **hub_pricing** (area factors) and **pinned_route_prices** (fixed price per route and class, migration 0058): public read, admin write.
 - **payments:** written only by the server (service role); clients read their own; admins read all.
 - **auth_code_requests** (sign-in code rate limits, migration 0050): RLS on with **no policies**;
@@ -1805,9 +1851,9 @@ multi-day trips were retired (§1, §5.5) and are not on the roadmap.
 | **2b. Supabase core** | Schema + RLS from §7, Auth with roles, catalog served from DB, `/admin` behind login, inventory & season pricing manager | **Live** (PRs #7–#9; Supabase connected). All migrations through 0016 applied; since 2026-11-09 new ones run automatically after a merge (`.github/workflows/db-migrations.yml`) |
 | **2c. Driver KYC vault** | Driver sign-up, document upload, admin approval, 30-day expiry alerts | **Built (PRs #12–#14): `/driver` portal with several vehicles, `/admin/drivers` vault** |
 | **2d. Checkout** | Part 1: trip requests saved online (server re-prices every item, guest name/email/WhatsApp, booking refs) + `/admin/bookings` dispatch (status, driver + vehicle, amount received, internal notes). Part 2: card payment (Stripe, held then charged, 2026-11-22; cash to the driver + 10% fee is built, 2026-11-08), webhooks, confirmation emails | **Part 1 built (PR #15)**; payment options built; Stripe built in test mode, live keys need the LLC |
-| **3. Job board & GPS** | Driver job board with fixed payouts (replaces public bidding); driver on-duty GPS broadcast to admin Leaflet map | **Job board built 2026-11-09** (`/driver/jobs`, migration 0017): the team posts a booking as "Open for drivers", drivers send offers (suggested payout or 70–120% of it, never above the client's price; 130% until 2026-12-17), the team accepts one on the booking page, where offers are ranked (same-day return trip first, then the driver's rating — travellers are emailed to rate 1–5 stars from their trip page when a trip is marked completed, a comment counts double, `driver_reviews` + `drivers.rating_avg/rating_count`, migration 0019 — then drivers based near the pickup — `drivers.home_hub`, migration 0018 — then price, then fewer trips; `src/lib/matching.ts`) and refresh live; drivers never see the client's price. Drivers see "Return trip" / "Starts in your area" badges on the job board. Rides sent in "Driver bids" mode with an offer of 70%+ of the fixed price go to the board automatically; approved drivers are emailed each new job (`src/lib/jobAlerts.ts`) and the traveller is emailed when an offer is accepted. Drivers mark their own trips **Start trip** / **Complete trip** on the trip page (`driver_set_trip_status()`, migration 0024; from 3 h before pickup), and completing one asks the traveller for a rating at once (`src/lib/reviewRequest.ts`). Settlements (migration 0025): `/admin/payouts` lists completed, unsettled trips per driver (online: pay the payout; cash: the driver collected price + fee and owes the difference) with "Mark settled" (`bookings.driver_settled_at`); drivers see `/driver/earnings` and, on cash trips, how much to collect (`my_trips().cash_to_collect`, the one case where a driver sees the client's price). Push notifications come with the driver app (Phase 5); email today. GPS planned |
+| **3. Job board & GPS** | Driver job board with fixed payouts (replaces public bidding); driver on-duty GPS broadcast to admin Leaflet map | **Job board built 2026-11-09** (`/driver/jobs`, migration 0017): the team posts a booking as "Open for drivers", drivers say "Lo quiero" at the listed payout (no bidding since 2026-12-19, migration 0071; before that offers of 70–120% of the payout), the team accepts one on the booking page, where offers are ranked (same-day return trip first, then the driver's rating — travellers are emailed to rate 1–5 stars from their trip page when a trip is marked completed, a comment counts double, `driver_reviews` + `drivers.rating_avg/rating_count`, migration 0019 — then drivers based near the pickup — `drivers.home_hub`, migration 0018 — then fewer trips; `src/lib/matching.ts`) and refresh live; drivers never see the client's price. Drivers see "Return trip" / "Starts in your area" badges on the job board. Rides sent in "Driver bids" mode with an offer of 70%+ of the fixed price go to the board automatically; approved drivers are emailed each new job (`src/lib/jobAlerts.ts`) and the traveller is emailed when an offer is accepted. Drivers mark their own trips **Start trip** / **Complete trip** on the trip page (`driver_set_trip_status()`, migration 0024; start from 3 h before pickup; since migration 0070 "complete" only from 30 minutes before the pickup time and at least 10 minutes after the start), and completing one asks the traveller for a rating at once (`src/lib/reviewRequest.ts`). Settlements (migration 0025): `/admin/payouts` lists completed, unsettled trips per driver (online: pay the payout; cash: the driver collected price + fee and owes the difference) with "Mark settled" (`bookings.driver_settled_at`); drivers see `/driver/earnings` and, on cash trips, how much to collect (`my_trips().cash_to_collect`, the one case where a driver sees the client's price). Push notifications come with the driver app (Phase 5); email today. GPS planned |
 | **4. Chat & CRM** | Tri-party trip chat (traveller via private trip link, assigned driver, team) with Resend email notifications; HubSpot sync; SMS / WhatsApp Business API | **Chat built (PR #17)**, polling every 8 s; **privacy round 2026-11-10** (§4.5): traveller ↔ driver with the team reading, contact details hidden and flagged, pushes, batched unread email, read-only 48 h after the trip; HubSpot and SMS planned |
-| **5. Mobile apps** | Driver app (GPS, push notifications, camera) first, then Client app, for App Store / Google Play; plan in §11 | **Required before launch (Jorge, 2026-11-09).** Groundwork started: `device_tokens` + Expo push sender (migration 0026, `src/lib/push.ts`), pushes for new jobs and accepted offers. Driver flows already exist as database functions the app can call directly (`driver_jobs`, `my_trips`, `offer_job`, `driver_set_trip_status`, `register_device`). `/api/v1` (2026-11-09) covers what the server must do for the apps: driver offers, withdraw, trip start/complete and trip chat, each calling the same server action as the website; the apps send their Supabase session as a bearer token (`bearerToken()` in `src/lib/supabase/server.ts`). **Driver app first version built 2026-11-09 in `apps/driver/`** (Expo SDK 58, its own project, ignored by Vercel; see its README): email-code sign-in, jobs and offers, trips with start/complete, navigation and chat, earnings, profile, push. **Location sharing built 2026-11-09 (migration 0028):** with the driver's consent in the app (`drivers.location_consent_at`), the phone reports its position from 3 h before a pickup until the trip is completed, in the background too; `report_location()` refuses anything outside that window, only the latest position is kept (`driver_locations`), the team follows trips at `/admin/live`, and the travellers on that booking see it on their trip page and in their app (Jorge, 2026-11-09; the driver's consent text says so). **Driver steps and lateness (migration 0029):** "I'm on my way" (`bookings.en_route_at`, from 6 h before pickup; opens the tracking window and emails the traveller) → "Client picked up" → "Trip ended" (erases the position, closes the window). Before the pickup the app asks `/api/v1/driver/eta` every 5 minutes; the server estimates arrival from its stored position with Google live traffic (`src/lib/eta.ts`, every 5 min in the last hour, 10 before), shows it on `/admin/live`, and emails the team once if the driver would be more than 20 minutes late (`bookings.late_alert_at`). A GitHub Action (`eta-check.yml`, every 5 minutes, `CRON_SECRET`) runs the same check for every upcoming pickup via `/api/cron/eta`, so a driver who is parked, offline or never opened the app is still caught; with no position at all 60 minutes before pickup the team gets a "no driver location" alert. **Documents in the app (2026-11-09):** details, document photos by camera, vehicles, vehicle documents and photos, renewals (`apps/driver/src/screens/Documents.tsx`; routes `/api/v1/driver/details|profile|vehicles|vehicles/save|documents`). A new driver can do everything from the phone: the first sign-in creates the account, `/api/v1/driver/apply` starts the application, and documents can be photos or PDFs. **Calendar and help (migration 0032):** drivers block days in a calendar (`driver_unavailable`, `set_unavailable()`): no jobs shown, no offers, no job alerts that day, and the team sees "unavailable that day" when assigning; a Help screen has driver FAQs and support by WhatsApp and email (`/api/v1/support`). **Driver app layout (2026-11-10, Jorge approved the mockup):** the bottom tabs became a side menu (☰, `apps/driver/src/nav.tsx`, plain React Native Modal + Animated, no navigation library): profile card (name, "Independent driver" or the application status, ★ rating), Upcoming trips (the home screen), Offers (gold count of open jobs), Availability (the calendar), Earnings, Documents, My account, then Help, the language switch and Sign out. Trips are cards with a big date block, vehicle class, small icons (airport, stops, child seat; gold = needs attention: Drake Bay boat, Gulf of Nicoya ferry, cash to collect), the route, a countdown and the driver's payout; Upcoming / Today / Past views. The trip screen shows the route with each stop's time there, the travellers' requests, "You receive", Waze and a WhatsApp button to our team (never to the client), and the next step. First build installed on Jorge's Android phone 2026-11-09 (sign-in screen reached). During development the apps are private test builds under La Familia Mágica's store accounts; they are published publicly only under the new Costa Rica Private Transfers company. **Traveller app first version built 2026-11-09 in `apps/client/`** ("CR Transfers", `com.costaricaprivatetransfers.app`): no account needed (Jorge, 2026-11-09): the app opens on "Plan a trip" with prices for anyone; sending a request asks for name, WhatsApp and email and confirms the email with a 6-digit code (Supabase email OTP, which signs them in), and "Already booked?" in My trips / Account uses the same code to see trips on another phone; trips found by the booking email (`GET /api/v1/client/trips`, `src/lib/travellerTrips.ts`), driver and car, chat and rating with the trip's private code, "Plan a trip" opens the website, pushes for confirmed / on the way / rate (`sendPushToEmail`). Booking in the app (2026-11-09): rides (place search, vehicle, stops) and day tours priced by the server (`src/lib/appQuote.ts`, `/api/v1/client/quote|tours`), sent through `/api/v1/client/trip-request`; the app offers the same ride options as the website (fixed price only since 2026-11-11, driver's language, child seats, Wi-Fi, stroller, pet, message for the driver, "from $X per person", the ride promises, and the tours' region filter and Smart En-Route Transfer), with a **test checkout** (`/api/v1/client/pay-test`, `payments.provider = 'test'`, migration 0030) that switches itself off when the site is made indexable for launch. Travellers see the driver's position and arrival estimate for their own booking while the driver is sharing it (app and trip page). **Traveller app v2 (2026-11-10, Jorge approved an Airbnb-style look and a proper navigation rebuild):** React Navigation native stacks with bottom tabs Explore / My trips / Account (native slide transitions, iPhone swipe-back, slide-up panels for place search, pickup time, tour date, the email code and the rating); a new Explore home ("Where to?", popular rides with "from $X" priced by the same quote API and cached on the phone for 12 h, day tours, the four true promises, "Your next trip"); booking as five steps (Where → When & who → Your ride → Make it yours → Review & send) sharing one booking store so going back keeps every choice and the price is only re-asked when route, date, travellers or stops change; Plus Jakarta Sans throughout; the "CR route" logo and new app icons; an image system (`apps/client/src/images.ts`) with designed placeholders until our own photos are added. Same API calls and payloads as v1. **Rides rebuilt map-first (2026-11-11, Jorge approved the mockup):** the Explore tab has a "Rides \| Day tours" switch (the phone remembers the side); booking a ride is places → vehicle → "Your ride" (travellers and bags, flight number, stops, driver and extras, payment, contact details, "Request ride"), with the date, stops and extras as slide-up panels; a ride can't be sent until the traveller has opened the date panel once. Still book-ahead: our team confirms the driver. **No map while booking (Jorge, 2026-11-11: "it doesn't really provide value to the customer"):** Rides is a scrolling booking start (headline, the "From / To" card with a "Date" button, popular rides as picture cards with drive time and "from" price, the short "Every ride includes" list of the four promises, "Your next trip" when signed in); "Choose your vehicle" opens with a route summary card (pickup → drop-off, the drive time, date/time and travellers) instead of the map; the "Set on map" picker is gone (the place search covers it). The map appears only on the trip page: once a driver is assigned and the ride is close, the trip page leads with the map (driver's position, minutes to arrival, "Message driver", "Call our team"; the driver's phone is never shown), like Uber. One map component (`apps/client/src/MapView.tsx`, used only there): Apple Maps on iPhone, Google Maps on Android **only when the build has a key** (EAS variable `EXPO_PUBLIC_GOOGLE_MAPS_KEY`, read in `apps/client/app.config.ts`; Jorge still has to create it), otherwise the app's own drawn map. The line on the map is straight between the two ends (no directions API); no server, pricing or database change. Day tours screens unchanged. Not yet: real card payments, in-app account deletion. Store accounts (§11.6) are the long pole |
+| **5. Mobile apps** | Driver app (GPS, push notifications, camera) first, then Client app, for App Store / Google Play; plan in §11 | **Required before launch (Jorge, 2026-11-09).** Groundwork started: `device_tokens` + Expo push sender (migration 0026, `src/lib/push.ts`), pushes for new jobs and accepted offers. Driver flows already exist as database functions the app can call directly (`driver_jobs`, `my_trips`, `offer_job`, `driver_set_trip_status`, `register_device`). `/api/v1` (2026-11-09) covers what the server must do for the apps: driver offers, withdraw, trip start/complete and trip chat, each calling the same server action as the website; the apps send their Supabase session as a bearer token (`bearerToken()` in `src/lib/supabase/server.ts`). **Driver app first version built 2026-11-09 in `apps/driver/`** (Expo SDK 58, its own project, ignored by Vercel; see its README): email-code sign-in, jobs and offers, trips with start/complete, navigation and chat, earnings, profile, push. **Location sharing built 2026-11-09 (migration 0028):** with the driver's consent in the app (`drivers.location_consent_at`), the phone reports its position from 3 h before a pickup until the trip is completed, in the background too; `report_location()` refuses anything outside that window, only the latest position is kept (`driver_locations`), the team follows trips at `/admin/live`, and the travellers on that booking see it on their trip page and in their app (Jorge, 2026-11-09; the driver's consent text says so). **Driver steps and lateness (migration 0029):** "I'm on my way" (`bookings.en_route_at`, from 6 h before pickup; opens the tracking window and emails the traveller) → "Client picked up" → "Trip ended" (erases the position, closes the window). Before the pickup the app asks `/api/v1/driver/eta` every 5 minutes; the server estimates arrival from its stored position with Google live traffic (`src/lib/eta.ts`, every 5 min in the last hour, 10 before), shows it on `/admin/live`, and emails the team once if the driver would be more than 20 minutes late (`bookings.late_alert_at`). A GitHub Action (`eta-check.yml`, every 5 minutes, `CRON_SECRET`) runs the same check for every upcoming pickup via `/api/cron/eta`, so a driver who is parked, offline or never opened the app is still caught; with no position at all 60 minutes before pickup the team gets a "no driver location" alert. **Since migration 0072 (Jorge, 2026-12-19):** only drivers with `kyc_status = 'approved'` have a tracking window (suspended/rejected drivers' positions are refused and erased); a trip left "in progress" is tracked only until its expected arrival (actual pickup or pickup time + drive time and stops, or the tour's length) + 4 hours, then the position is erased and the team gets one "Viaje sin terminar" alert (no auto-complete); among confirmed trips the one marked "on my way" comes first, then the pickup nearest to now; and a driver whose phone is sharing for another trip doesn't trigger "no driver location". **Documents in the app (2026-11-09):** details, document photos by camera, vehicles, vehicle documents and photos, renewals (`apps/driver/src/screens/Documents.tsx`; routes `/api/v1/driver/details|profile|vehicles|vehicles/save|documents`). A new driver can do everything from the phone: the first sign-in creates the account, `/api/v1/driver/apply` starts the application, and documents can be photos or PDFs. **Calendar and help (migration 0032):** drivers block days in a calendar (`driver_unavailable`, `set_unavailable()`): no jobs shown, no offers, no job alerts that day, and the team sees "unavailable that day" when assigning; a Help screen has driver FAQs and support by WhatsApp and email (`/api/v1/support`). **Driver app layout (2026-11-10, Jorge approved the mockup):** the bottom tabs became a side menu (☰, `apps/driver/src/nav.tsx`, plain React Native Modal + Animated, no navigation library): profile card (name, "Independent driver" or the application status, ★ rating), Upcoming trips (the home screen), Offers (gold count of open jobs), Availability (the calendar), Earnings, Documents, My account, then Help, the language switch and Sign out. Trips are cards with a big date block, vehicle class, small icons (airport, stops, child seat; gold = needs attention: Drake Bay boat, Gulf of Nicoya ferry, cash to collect), the route, a countdown and the driver's payout; Upcoming / Today / Past views. The trip screen shows the route with each stop's time there, the travellers' requests, "You receive", Waze and a WhatsApp button to our team (never to the client), and the next step. First build installed on Jorge's Android phone 2026-11-09 (sign-in screen reached). During development the apps are private test builds under La Familia Mágica's store accounts; they are published publicly only under the new Costa Rica Private Transfers company. **Traveller app first version built 2026-11-09 in `apps/client/`** ("CR Transfers", `com.costaricaprivatetransfers.app`): no account needed (Jorge, 2026-11-09): the app opens on "Plan a trip" with prices for anyone; sending a request asks for name, WhatsApp and email and confirms the email with a 6-digit code (Supabase email OTP, which signs them in), and "Already booked?" in My trips / Account uses the same code to see trips on another phone; trips found by the booking email (`GET /api/v1/client/trips`, `src/lib/travellerTrips.ts`), driver and car, chat and rating with the trip's private code, "Plan a trip" opens the website, pushes for confirmed / on the way / rate (`sendPushToEmail`). Booking in the app (2026-11-09): rides (place search, vehicle, stops) and day tours priced by the server (`src/lib/appQuote.ts`, `/api/v1/client/quote|tours`), sent through `/api/v1/client/trip-request`; the app offers the same ride options as the website (fixed price only since 2026-11-11, driver's language, child seats, Wi-Fi, stroller, pet, message for the driver, "from $X per person", the ride promises, and the tours' region filter and Smart En-Route Transfer), with a **test checkout** (`/api/v1/client/pay-test`, `payments.provider = 'test'`, migration 0030) that switches itself off when the site is made indexable for launch. Travellers see the driver's position and arrival estimate for their own booking while the driver is sharing it (app and trip page). **Traveller app v2 (2026-11-10, Jorge approved an Airbnb-style look and a proper navigation rebuild):** React Navigation native stacks with bottom tabs Explore / My trips / Account (native slide transitions, iPhone swipe-back, slide-up panels for place search, pickup time, tour date, the email code and the rating); a new Explore home ("Where to?", popular rides with "from $X" priced by the same quote API and cached on the phone for 12 h, day tours, the four true promises, "Your next trip"); booking as five steps (Where → When & who → Your ride → Make it yours → Review & send) sharing one booking store so going back keeps every choice and the price is only re-asked when route, date, travellers or stops change (since 2026-12-19 an answer is also forgotten after 10 minutes, and all of them at once when a request is refused because a price changed, so the new price shows and the request can be sent again); Plus Jakarta Sans throughout; the "CR route" logo and new app icons; an image system (`apps/client/src/images.ts`) with designed placeholders until our own photos are added. Same API calls and payloads as v1. **Rides rebuilt map-first (2026-11-11, Jorge approved the mockup):** the Explore tab has a "Rides \| Day tours" switch (the phone remembers the side); booking a ride is places → vehicle → "Your ride" (travellers and bags, flight number, stops, driver and extras, payment, contact details, "Request ride"), with the date, stops and extras as slide-up panels; a ride can't be sent until the traveller has opened the date panel once. Still book-ahead: our team confirms the driver. **No map while booking (Jorge, 2026-11-11: "it doesn't really provide value to the customer"):** Rides is a scrolling booking start (headline, the "From / To" card with a "Date" button, popular rides as picture cards with drive time and "from" price, the short "Every ride includes" list of the four promises, "Your next trip" when signed in); "Choose your vehicle" opens with a route summary card (pickup → drop-off, the drive time, date/time and travellers) instead of the map; the "Set on map" picker is gone (the place search covers it). The map appears only on the trip page: once a driver is assigned and the ride is close, the trip page leads with the map (driver's position, minutes to arrival, "Message driver", "Call our team"; the driver's phone is never shown), like Uber. One map component (`apps/client/src/MapView.tsx`, used only there): Apple Maps on iPhone, Google Maps on Android **only when the build has a key** (EAS variable `EXPO_PUBLIC_GOOGLE_MAPS_KEY`, read in `apps/client/app.config.ts`; Jorge still has to create it), otherwise the app's own drawn map. The line on the map is straight between the two ends (no directions API); no server, pricing or database change. Day tours screens unchanged. Not yet: real card payments, in-app account deletion. Store accounts (§11.6) are the long pole |
 
 ---
 
@@ -1832,15 +1878,16 @@ multi-day trips were retired (§1, §5.5) and are not on the roadmap.
    2026-11-09): 20%** of the price after pass-through costs (ferry tickets go to the driver in
    full); drivers see only their payout. Built in migration 0017; editable at `/admin/pricing`.
 3. **Bid floor/ceiling** relative to the reference price (e.g. 70%–130%). **Decided (Jorge,
-   2026-12-17): drivers' offers 70%–120% of the suggested payout, never above the client's price**
-   (migration 0069).
+   2026-12-19): no bidding.** Drivers only say they want a job at the listed payout ("Lo quiero");
+   the team still picks among them; a driver swapped in after an accepted offer gets the listed
+   payout (migration 0071). Before: offers 70%–120% of the suggested payout (2026-12-17, migration
+   0069), 130% before that.
    **Recommendation 2026-11-08 (`docs/PRICING.md` §6):** travellers always get a fixed price;
    drivers claim jobs at a fixed payout behind the scenes; "name your price" becomes "request a
    custom quote" for groups, charters and unusual routes. **Decided (Jorge, 2026-11-09).**
-   **Decided: fixed prices only for travellers (Jorge, 2026-11-11); drivers still offer on
-   payouts.** The traveller "Driver offers" / "name your price" mode is removed from the website
-   and the customer app (§6.3). Drivers' offers stay within 70%–120% of the suggested payout (130% until 2026-12-17)
-   (`offer_job()`). "Request a custom quote" (`docs/PRICING.md` step 7b) stays deferred.
+   **Decided: fixed prices only for travellers (Jorge, 2026-11-11).** The traveller "Driver offers" / "name your price" mode is removed from the website
+   and the customer app (§6.3). Drivers take jobs at the listed payout since 2026-12-19
+   (`offer_job()`, migration 0071). "Request a custom quote" (`docs/PRICING.md` step 7b) stays deferred.
 4. **Stop ↔ corridor mapping** (which stops are offered on which routes). Built 2026-11-08 as
    the "both ends" rule with reviewed lists (§5.2), **pending Jorge's confirmation**. If the
    detour cases in §5.2 matter, the next step is listing exact route pairs per stop. With exact

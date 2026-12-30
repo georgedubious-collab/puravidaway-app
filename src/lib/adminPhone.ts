@@ -11,6 +11,7 @@
  */
 import { canRepost, postingState } from "./postingWindow";
 import { isLiveTrip } from "./liveTrips";
+import { assignmentKey, type SavedAssignment } from "./bookingSave";
 
 export type PrimaryAction = "publish" | "repost" | "offers" | "assign" | "whatsapp" | "none";
 export type SecondaryAction = "assign" | "edit" | "map";
@@ -82,13 +83,17 @@ export function secondaryActions(b: ActionBooking, ctx: ActionContext): Secondar
 /**
  * The hidden fields of "Publicar para conductores": the booking page's updateBooking action with
  * status pending_bids and nobody assigned (the amount received and the notes are not sent, so they
- * keep their values; see "a field that isn't sent keeps its value" in updateBooking).
+ * keep their values; see "a field that isn't sent keeps its value" in updateBooking). It also sends
+ * the status and driver the page showed, so a stale page can't remove a driver another admin just
+ * assigned (src/lib/bookingSave.ts).
  */
-export function publishFields(bookingId: string): [string, string][] {
+export function publishFields(bookingId: string, seen: SavedAssignment): [string, string][] {
   return [
     ["id", bookingId],
     ["status", "pending_bids"],
     ["assignment", ""],
+    ["status_was", seen.status],
+    ["assignment_was", assignmentKey(seen)],
   ];
 }
 

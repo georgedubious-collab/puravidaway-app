@@ -17,6 +17,7 @@ import { RouteMap } from "../MapView";
 import { useNav, type RootParams, type TripsParams } from "../nav";
 import { Photo } from "../Photo";
 import { payByCard } from "../pay";
+import { CANCELLED_PAYMENT_TEXT, paymentCardKind } from "../paymentCard";
 import { markRatePrompted } from "../ratePrompt";
 import { allBookings, useSession } from "../session";
 import { C, R, S, SHADOW, SHADOW_UP, SP, T, fontFor } from "../theme";
@@ -314,43 +315,50 @@ export function TripDetail() {
           ) : null}
 
           <Card>
-            <View style={S.row}>
-              <Text style={[T.bodyStrong, { flex: 1 }]}>
-                {b.paymentMode === "cash_driver"
-                  ? t("To pay your driver in cash", "Por pagar al conductor en efectivo")
-                  : held
-                    ? t("Card held", "Tarjeta retenida")
-                    : b.dueUsd > 0
-                      ? t("To pay online", "Por pagar en línea")
-                      : t("Paid", "Pagado")}
-              </Text>
-              {b.dueUsd > 0 ? <Text style={T.money}>{usd(b.dueUsd)}</Text> : <Ionicons name="checkmark-circle" size={28} color={C.emerald} />}
-            </View>
-            <IconLine
-              small
-              icon={b.paymentMode === "cash_driver" ? "cash-outline" : b.dueUsd > 0 ? "card-outline" : "checkmark-circle-outline"}
-              text={
-                b.paymentMode === "cash_driver"
-                  ? t("Includes the " + usd(b.cashFeeUsd) + " cash booking fee.", "Incluye el cargo por reserva en efectivo de " + usd(b.cashFeeUsd) + ".")
-                  : held
-                    ? t("Charged once your driver is confirmed (6 days after booking at the latest).", "Se cobra cuando su conductor esté confirmado (a más tardar 6 días después de reservar).")
-                    : b.payByCard
-                      ? t("Pay by card to secure your trip. Your card is charged when you pay.", "Pague con tarjeta para asegurar su viaje. Su tarjeta se cobra al pagar.")
-                      : b.dueUsd > 0
-                        ? t("We send you a secure payment link once your trip is confirmed.", "Le enviamos un enlace de pago seguro cuando su viaje esté confirmado.")
-                    : t("Thank you, this trip is paid.", "Gracias, este viaje está pagado.")
-              }
-            />
-            {b.payByCard && found?.trip.token ? (
+            {/* A cancelled booking never asks to pay or says "Paid": our team handles any refund. */}
+            {paymentCardKind(b) === "cancelled" ? (
+              <IconLine icon="close-circle-outline" text={t(CANCELLED_PAYMENT_TEXT.en, CANCELLED_PAYMENT_TEXT.es)} />
+            ) : (
               <>
-                <Btn label={t("Pay by card", "Pagar con tarjeta")} icon="card-outline" busy={paying} onPress={() => void payCard(found.trip.token)} />
-                {payError ? (
-                  <Text accessibilityRole="alert" style={S.error}>
-                    {payError}
+                <View style={S.row}>
+                  <Text style={[T.bodyStrong, { flex: 1 }]}>
+                    {b.paymentMode === "cash_driver"
+                      ? t("To pay your driver in cash", "Por pagar al conductor en efectivo")
+                      : held
+                        ? t("Card held", "Tarjeta retenida")
+                        : b.dueUsd > 0
+                          ? t("To pay online", "Por pagar en línea")
+                          : t("Paid", "Pagado")}
                   </Text>
+                  {b.dueUsd > 0 ? <Text style={T.money}>{usd(b.dueUsd)}</Text> : <Ionicons name="checkmark-circle" size={28} color={C.emerald} />}
+                </View>
+                <IconLine
+                  small
+                  icon={b.paymentMode === "cash_driver" ? "cash-outline" : b.dueUsd > 0 ? "card-outline" : "checkmark-circle-outline"}
+                  text={
+                    b.paymentMode === "cash_driver"
+                      ? t("Includes the " + usd(b.cashFeeUsd) + " cash booking fee.", "Incluye el cargo por reserva en efectivo de " + usd(b.cashFeeUsd) + ".")
+                      : held
+                        ? t("Charged once your driver is confirmed (6 days after booking at the latest).", "Se cobra cuando su conductor esté confirmado (a más tardar 6 días después de reservar).")
+                        : b.payByCard
+                          ? t("Pay by card to secure your trip. Your card is charged when you pay.", "Pague con tarjeta para asegurar su viaje. Su tarjeta se cobra al pagar.")
+                          : b.dueUsd > 0
+                            ? t("We send you a secure payment link once your trip is confirmed.", "Le enviamos un enlace de pago seguro cuando su viaje esté confirmado.")
+                        : t("Thank you, this trip is paid.", "Gracias, este viaje está pagado.")
+                  }
+                />
+                {b.payByCard && found?.trip.token ? (
+                  <>
+                    <Btn label={t("Pay by card", "Pagar con tarjeta")} icon="card-outline" busy={paying} onPress={() => void payCard(found.trip.token)} />
+                    {payError ? (
+                      <Text accessibilityRole="alert" style={S.error}>
+                        {payError}
+                      </Text>
+                    ) : null}
+                  </>
                 ) : null}
               </>
-            ) : null}
+            )}
             {b.passengers ? <IconLine small icon="people-outline" text={plural(b.passengers, "traveller", lang)} /> : null}
             {b.kind !== "transfer" && b.pickupPlace ? <IconLine small icon="location-outline" text={t("Pickup: ", "Recogida: ") + b.pickupPlace} /> : null}
             {b.stops && b.stops.length ? (
