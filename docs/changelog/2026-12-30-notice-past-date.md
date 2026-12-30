@@ -1,0 +1,1 @@
+- 2026-12-30 — Claude — A booking for a past day gets the "One of the dates is in the past" message again instead of the 6-hour notice message (the full-trip tests failed on it since #168).

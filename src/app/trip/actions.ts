@@ -7,7 +7,7 @@ import { localizeCatalog, placeNameFor } from "@/lib/catalogEs";
 import { getCatalog } from "@/lib/catalogSource";
 import { requireRole } from "@/lib/auth";
 import { cashAllowed, itemPaymentMode, parsePaymentMode } from "@/lib/cart";
-import { isTooSoon, tooSoonMessage } from "@/lib/bookingNotice";
+import { noticeRefuses, tooSoonMessage } from "@/lib/bookingNotice";
 import { costaRicaTimestamp, formatScheduledAt, todayInCostaRica } from "@/lib/dates";
 import { ADMIN_EMAIL, SITE_URL, sendEmail, type Email } from "@/lib/email";
 import { adminBookingPath, sendTeamAlert } from "@/lib/teamAlerts";
@@ -634,12 +634,13 @@ async function priceTripItems(
 
 /**
  * True when this item's pickup (its date + the ride's pickup time, or the tours' start time) is
- * less than MIN_NOTICE_HOURS away. An item that can't be read is left to priceTripItems' errors.
+ * less than MIN_NOTICE_HOURS away. An item that can't be read, or a past day, is left to
+ * priceTripItems' errors ("One of the dates is in the past").
  */
 function pickupTooSoon(item: TripRequestInput["items"][number], nowMs: number): boolean {
   const spec = parseSpec(item?.spec);
   if (!spec || typeof item.date !== "string") return false;
-  return isTooSoon(item.date, itemTime(spec), nowMs);
+  return noticeRefuses(item.date, itemTime(spec), nowMs);
 }
 
 /** What the promo rules need from a priced item. */
