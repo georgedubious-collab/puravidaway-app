@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { handleStripeWebhook } from "@/lib/stripePayments";
 
 /**
- * Stripe calls this when a checkout finishes or a card hold is released (src/lib/stripePayments.ts).
- * Stripe signs every call; one without a valid signature (STRIPE_WEBHOOK_SECRET) is refused (400).
- * A payment that couldn't be saved yet answers 500, so Stripe sends it again later (2026-12-19).
+ * Stripe calls this when a checkout finishes, a card hold is released, or a card payment is
+ * refunded in Stripe's dashboard (src/lib/stripePayments.ts). Stripe signs every call; one without
+ * a valid signature (STRIPE_WEBHOOK_SECRET) is refused (400). A payment or refund that couldn't be
+ * saved yet answers 500, so Stripe sends it again later (2026-12-19). Other events answer 200.
  * Set up in Stripe → Developers → Webhooks: endpoint https://www.costaricaprivatetransfers.com/api/stripe/webhook,
- * events checkout.session.completed and payment_intent.canceled.
+ * events checkout.session.completed, payment_intent.canceled and charge.refunded (2026-12-30).
  */
 export const dynamic = "force-dynamic";
 

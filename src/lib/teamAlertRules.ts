@@ -79,8 +79,8 @@ export const ALERT_KIND_LABELS: Record<AlertKind, { es: string; en: string; hint
   payment_problem: {
     es: "Problema con un pago con tarjeta",
     en: "Card payment problem",
-    hintEs: "Un viajero pagó dos veces con tarjeta (el segundo pago se devuelve), o una retención venció antes de cobrarse.",
-    hintEn: "A traveller paid twice by card (the second payment is refunded), or a card hold expired before it was charged.",
+    hintEs: "Un viajero pagó dos veces con tarjeta (el segundo pago se devuelve), una retención venció antes de cobrarse, o un reembolso hecho en Stripe necesita revisión.",
+    hintEn: "A traveller paid twice by card (the second payment is refunded), a card hold expired before it was charged, or a refund made in Stripe needs a look.",
   },
   driver_paused: {
     es: "Conductor suspendido con viajes",
@@ -201,7 +201,16 @@ export interface AlertFacts {
   stars?: number;
   /** Items in one request. */
   count?: number;
-  reason?: "driver_dropped" | "team" | "double_refunded" | "double_refund_failed" | "save_failed" | "suspended" | "rejected";
+  reason?:
+    | "driver_dropped"
+    | "team"
+    | "double_refunded"
+    | "double_refund_failed"
+    | "save_failed"
+    | "refund_active"
+    | "refund_check"
+    | "suspended"
+    | "rejected";
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -254,8 +263,16 @@ export function alertText(kind: SendKind, f: AlertFacts): { title: string; body:
       // ref = the booking refs on that card payment.
       // reason "double_refunded" / "double_refund_failed": a second card payment for a trip that
       // didn't owe it (2026-12-19); "save_failed": a card payment was charged but couldn't be saved
-      // on the booking (2026-12-19); otherwise a hold that expired.
-      if (f.reason === "save_failed") {
+      // on the booking (2026-12-19); "refund_active": a refund made in Stripe for a booking that is
+      // still active, "refund_check": a refund made in Stripe that couldn't be recorded on its own
+      // (2026-12-30); otherwise a hold that expired.
+      if (f.reason === "refund_active") {
+        title = `Reembolso en Stripe, reserva activa · ${f.ref}`;
+        body = clip(`Se hizo un reembolso con tarjeta en Stripe, pero la reserva sigue activa: no se canceló sola. Revise si hay que cancelarla o ajustar el precio.${f.route ? ` ${f.route}` : ""}`, 240);
+      } else if (f.reason === "refund_check") {
+        title = `Reembolso de Stripe sin anotar · ${f.ref}`;
+        body = clip(`Se hizo un reembolso con tarjeta en Stripe que no se pudo anotar solo (ya hay otro monto anotado, o supera lo recibido). Revíselo en la reserva.${f.route ? ` ${f.route}` : ""}`, 240);
+      } else if (f.reason === "save_failed") {
         title = `Pago cobrado que no se guardó · ${f.ref}`;
         body = clip(`Se cobró un pago con tarjeta pero no se pudo guardar en la reserva. Stripe lo reintenta solo; si en una hora no aparece, revise en Stripe. No cobre de nuevo al viajero.${f.route ? ` ${f.route}` : ""}`, 240);
       } else if (f.reason === "double_refunded") {

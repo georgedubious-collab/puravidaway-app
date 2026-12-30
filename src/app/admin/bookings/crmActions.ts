@@ -70,7 +70,7 @@ export async function cancelWithRefund(_prev: FormState, fd: FormData): Promise<
     if (b.status === "cancelled") throw new InputError(t("Esta reserva ya está cancelada.", "This booking is already cancelled."));
     const received = Number(b.amount_paid ?? 0);
     // The card fee saved on their payments (the same number the form showed).
-    const { data: paidRows } = await db.from("payments").select("status, provider_ref, raw_payload").eq("booking_id", id).eq("status", "succeeded");
+    const { data: paidRows } = await db.from("payments").select("status, provider_ref, raw_payload").eq("booking_id", id).in("status", ["succeeded", "refunded"]);
     const policy = refundByPolicy({
       by,
       pickupAt: b.scheduled_at,

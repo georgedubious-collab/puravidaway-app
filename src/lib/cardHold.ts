@@ -144,14 +144,26 @@ export function splitFeeCents(feeCents: number, lineCents: number[]): number[] {
 }
 
 /**
- * The card fee on one booking's payments, in cents: the saved fee of every charged card row.
+ * A refund made in Stripe (charge.refunded, 2026-12-30), shared between the bookings of that
+ * payment in proportion to their amounts, like the fee. Whole cents that add up to the refund;
+ * never more than the payment itself.
+ */
+export function splitRefundCents(refundedCents: number, lineCents: number[]): number[] {
+  const total = lineCents.reduce((s, c) => s + Math.max(0, c), 0);
+  const refunded = Number.isFinite(refundedCents) ? Math.min(total, Math.max(0, Math.round(refundedCents))) : 0;
+  return splitFeeCents(refunded, lineCents);
+}
+
+/**
+ * The card fee on one booking's payments, in cents: the saved fee of every charged card row
+ * (also one refunded in Stripe since: Stripe keeps its fee when it refunds).
  * `known` is false when a charged Stripe row has no fee saved yet (the team looks it up in Stripe).
  */
 export function cardFeeOf(rows: { status: string; provider_ref: string | null; raw_payload: unknown }[]): { cents: number; known: boolean } {
   let cents = 0;
   let known = true;
   for (const r of rows) {
-    if (r.status !== "succeeded" || !/^pi_/.test(r.provider_ref ?? "")) continue;
+    if ((r.status !== "succeeded" && r.status !== "refunded") || !/^pi_/.test(r.provider_ref ?? "")) continue;
     const fee = (r.raw_payload as { fee_cents?: unknown } | null)?.fee_cents;
     if (typeof fee === "number" && Number.isInteger(fee) && fee >= 0) cents += fee;
     else known = false;
