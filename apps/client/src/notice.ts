@@ -26,6 +26,19 @@ export function isTooSoon(ymd: string, hhmm: string, nowMs: number): boolean {
   return Number.isNaN(at) || at < nowMs + MIN_NOTICE_HOURS * HOUR_MS;
 }
 
+/** True when this Costa Rica day ("YYYY-MM-DD") is already over (before today in Costa Rica). */
+export function isPastDay(ymd: string, nowMs: number): boolean {
+  return ymd < new Date(nowMs - CR_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * What the server refuses for short notice: a pickup less than MIN_NOTICE_HOURS away on today or
+ * a later day. A past day is left to the server's own "One of the dates is in the past" message.
+ */
+export function noticeRefuses(ymd: string, hhmm: string, nowMs: number): boolean {
+  return !isPastDay(ymd, nowMs) && isTooSoon(ymd, hhmm, nowMs);
+}
+
 /** The pickup times on this day that can still be booked online. */
 export function bookableTimes(ymd: string, times: readonly string[], nowMs: number): string[] {
   return times.filter((t) => !isTooSoon(ymd, t, nowMs));

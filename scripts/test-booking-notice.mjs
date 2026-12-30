@@ -99,6 +99,21 @@ const tour = parseSpec({ kind: "day_tour", tourId: "dt1", pax: 2, upgrade: false
 check("tour spec parsed", tour !== null, true);
 if (tour) check("tour uses 07:00", web.isTooSoon("2027-03-11", itemTime(tour), cr("2027-03-10", "10:00")), false);
 
+// A past day is not "too soon": the server leaves it to its own "One of the dates is in the past"
+// message (the 6-hour check runs first and used to answer with the notice message instead).
+{
+  const now = cr("2027-03-10", "10:00");
+  check("yesterday is a past day", web.isPastDay("2027-03-09", now), true);
+  check("today is not a past day", web.isPastDay("2027-03-10", now), false);
+  check("tomorrow is not a past day", web.isPastDay("2027-03-11", now), false);
+  check("past day at 23:55 CR is still today", web.isPastDay("2027-03-10", cr("2027-03-10", "23:55")), false);
+  check("just after CR midnight, yesterday is past", web.isPastDay("2027-03-10", cr("2027-03-11", "00:05")), true);
+  check("notice refuses today 12:00 at 10:00", web.noticeRefuses("2027-03-10", "12:00", now), true);
+  check("notice leaves yesterday to the past-date check", web.noticeRefuses("2027-03-09", "09:00", now), false);
+  check("notice allows 16:00 at 10:00", web.noticeRefuses("2027-03-10", "16:00", now), false);
+  check("app copy agrees on a past day", app.noticeRefuses("2027-03-09", "09:00", now), false);
+}
+
 if (failures.length) {
   console.error(failures.join("\n"));
   console.error(`\n${failures.length} failed, ${passed} passed`);
