@@ -11,6 +11,8 @@ export interface ApiResult<T = unknown> {
   ok: boolean;
   error?: string;
   data?: T;
+  /** A refusal's reason code, when the server gives one (the chat: "rules" | "blocked"). */
+  code?: string;
 }
 
 export async function api<T = unknown>(path: string, body?: Record<string, unknown>): Promise<ApiResult<T>> {
@@ -24,9 +26,9 @@ export async function api<T = unknown>(path: string, body?: Record<string, unkno
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "x-team-lang": currentLang() },
       body: body ? JSON.stringify(body) : undefined,
     });
-    const json = (await res.json().catch(() => null)) as (T & { ok?: boolean; error?: string }) | null;
+    const json = (await res.json().catch(() => null)) as (T & { ok?: boolean; error?: string; code?: string }) | null;
     if (!json) return { ok: false, error: offline() };
-    return json.ok ? { ok: true, data: json } : { ok: false, error: json.error ?? tr("Algo salió mal.", "Something went wrong.") };
+    return json.ok ? { ok: true, data: json } : { ok: false, error: json.error ?? tr("Algo salió mal.", "Something went wrong."), code: json.code };
   } catch {
     return { ok: false, error: offline() };
   }

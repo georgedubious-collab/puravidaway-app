@@ -146,4 +146,13 @@ export interface ChatAnswer {
   notice?: string;
   /** Our team's phone / WhatsApp number (digits). */
   support?: string;
+  /** The chat is blocked (Report / Block, 2026-12-29): only our team can write. Older servers don't send it. */
+  blocked?: boolean;
+  /** False until the chat rules are accepted (before the first message). */
+  rulesAccepted?: boolean;
+  /** Whether the "⋯" menu offers Block and Report. */
+  canBlock?: boolean;
+  canReport?: boolean;
+  /** On a refusal: "rules" (accept the rules first) or "blocked". */
+  code?: "rules" | "blocked";
 }

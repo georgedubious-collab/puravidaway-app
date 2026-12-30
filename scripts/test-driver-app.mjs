@@ -92,6 +92,25 @@ check("password: any length ready", review.codeReady("a", true), true);
   check("sign-in: the reviewer comes from EXPO_PUBLIC_REVIEW_EMAIL", /REVIEW_EMAIL/.test(signIn) && !/@costaricaprivatetransfers\.com/.test(signIn), true);
 }
 
+// Reportar y bloquear en el chat (Google Play, 2026-12-29): "⋯" next to the chat title, steps in an
+// in-app panel, the rules accepted before the first message, a banner while blocked. Spanish first, usted.
+{
+  const detail = readFileSync(join(root, "apps/driver/src/screens/TripDetail.tsx"), "utf8");
+  const sheet = readFileSync(join(root, "apps/driver/src/screens/ChatSafety.tsx"), "utf8");
+  check("chat: ⋯ menu next to the chat title", /Chat con el cliente[\s\S]{0,200}ChatMenuButton/.test(detail), true);
+  check("chat: report and block go to the safety route", /api<ChatAnswer>\("\/chat\/" \+ bookingId \+ "\/safety", \{ action, \.\.\.extra \}\)/.test(detail), true);
+  check("chat: rules card instead of the message box until accepted", /open && !rulesAccepted \? \(\s*<RulesCard/.test(detail), true);
+  check("chat: blocked banner", /\{blocked \? <BlockedBanner \/> : null\}/.test(detail), true);
+  check("chat: no system dialogs", /Alert\.alert/.test(sheet) || /Alert\.alert/.test(detail), false);
+  check("chat: Spanish first", /t\("Reportar", "Report"\)/.test(sheet) && /t\("Bloquear", "Block"\)/.test(sheet), true);
+  const es = [...sheet.matchAll(/t\(\s*"([^"]+)"/g)].map((m) => m[1]);
+  check("chat: Spanish is formal (usted)", es.some((x) => /\b(tú|tienes|puedes|eres|contacta|escribe)\b/i.test(x)), false);
+  check("chat: says conductor / cliente, never chofer", /chofer/i.test(sheet), false);
+  check("chat: a refusal for the rules shows the rules card", /res\.code === "rules"\) setRulesAccepted\(false\)/.test(detail), true);
+  const api = readFileSync(join(root, "apps/driver/src/api.ts"), "utf8");
+  check("api: refusals keep the server's code", /code: json\.code/.test(api), true);
+}
+
 if (failures.length) {
   console.error(failures.join("\n"));
   console.error(`\n${failures.length} failed, ${passed} passed`);

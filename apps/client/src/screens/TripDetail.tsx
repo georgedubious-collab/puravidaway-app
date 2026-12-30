@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useHeaderHeight } from "@react-navigation/elements";
 import * as Linking from "expo-linking";
 import { driveTime as stopTime } from "../prices";
-import { useRoute, type RouteProp } from "@react-navigation/native";
+import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -25,6 +25,8 @@ import { TRAVELLER_STATUS, type AppBooking, type ChatAnswer, type ChatMessage } 
 import { Badge, Bar, Btn, Card, CountBadge, Divider, IconLine, Input, ListRow, Page, RoundBtn, Skeleton, Text, type IconName } from "../ui";
 import { SIGN_MAX, cleanSignText, hasContactDetails, signBlocked } from "../contact";
 import { RouteDots } from "./book/parts";
+import { BlockedBanner, ChatMenuButton, ChatSafetySheet, RulesCard, type SafetyStep } from "./ChatSafety";
+import type { ReportReason } from "../chatSafety";
 import { Avatar, bookingStage } from "./Trips";
 
 function useBookingById(id: string) {
@@ -736,7 +738,8 @@ export function RateSheet() {
  * The same chat as the trip page: the traveller and their driver once assigned (our team
  * reads along and can step in). Its own screen, with the message box pinned above the
  * keyboard. The server hides phone numbers, emails and links before storing a message
- * and tells the sender; "Call our team" sits under the box.
+ * and tells the sender; "Call our team" sits under the box. The "⋯" in the header offers
+ * Report and Block; the chat rules are accepted before the first message (2026-12-29).
  */
 export function Chat() {
   const { lang, t } = useT();
@@ -749,21 +752,75 @@ export function Chat() {
   const token = found?.trip.token ?? "";
   const driverName = found?.booking.driver?.firstName;
   const [messages, setMessages] = useState<ChatMessage[] | null>(demo ? (demo.chat ?? []) : null);
-  const [open, setOpen] = useState(demo?.chatClosed ? false : true);
-  const [closedNote, setClosedNote] = useState(demo?.chatClosed ? t("This chat closed 48 hours after the trip. Need anything? Contact our team.", "Este chat se cerró 48 horas después del viaje. ¿Necesita algo? Contacte a nuestro equipo.") : "");
+  const blockedText = t(
+    "This chat is blocked. If you need anything about this trip, contact our team on WhatsApp or by phone.",
+    "Este chat está bloqueado. Si necesita algo sobre este viaje, contacte a nuestro equipo por WhatsApp o por teléfono.",
+  );
+  const [open, setOpen] = useState(demo?.chatClosed || demo?.chatBlocked ? false : true);
+  const [closedNote, setClosedNote] = useState(demo?.chatBlocked ? blockedText : demo?.chatClosed ? t("This chat closed 48 hours after the trip. Need anything? Contact our team.", "Este chat se cerró 48 horas después del viaje. ¿Necesita algo? Contacte a nuestro equipo.") : "");
   const [notice, setNotice] = useState(demo?.chatNotice ? t("For your safety, contact details are hidden. Use this chat or call our team.", "Por su seguridad, los datos de contacto se ocultan. Use este chat o llame a nuestro equipo.") : "");
   const [support, setSupport] = useState(whatsapp);
   const [text, setText] = useState(demo?.chatDraft ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const navigation = useNavigation();
+  const [blocked, setBlocked] = useState(Boolean(demo?.chatBlocked));
+  // Older servers don't send it: nothing to accept.
+  const [rulesAccepted, setRulesAccepted] = useState(!demo?.chatRules);
+  const [canBlock, setCanBlock] = useState(Boolean(demo && driverName));
+  const [canReport, setCanReport] = useState(Boolean(demo));
+  const [step, setStep] = useState<SafetyStep | null>(demo?.chatPanel ?? null);
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const [sheetError, setSheetError] = useState("");
 
   const apply = useCallback((a: ChatAnswer) => {
     setMessages(a.messages);
     if (a.open !== undefined) setOpen(a.open);
     setClosedNote(a.closedNote ?? "");
     if (a.support) setSupport(a.support);
+    setBlocked(Boolean(a.blocked));
+    setRulesAccepted(a.rulesAccepted !== false);
+    setCanBlock(Boolean(a.canBlock));
+    setCanReport(Boolean(a.canReport));
   }, []);
+
+  // The "⋯" menu (Report, Block) next to the language switch in the header.
+  useEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginRight: Platform.OS === "web" ? 16 : 0 }}>
+          {canReport ? <ChatMenuButton onPress={() => (setSheetError(""), setStep("menu"))} /> : null}
+          <LangToggle />
+        </View>
+      ),
+    });
+  }, [navigation, canReport]);
+
+  /** Report, block or "I agree": the server answers with the chat as it now stands. */
+  async function safety(action: "accept_rules" | "report" | "block", extra?: { reason: ReportReason; note: string }) {
+    if (demo) {
+      if (action === "accept_rules") setRulesAccepted(true);
+      if (action === "block") (setBlocked(true), setOpen(false), setCanBlock(false), setClosedNote(blockedText));
+      setStep(null);
+      return;
+    }
+    if (!token) return;
+    tap();
+    setSheetBusy(true);
+    setSheetError("");
+    const res = await api<ChatAnswer>("/chat/" + id + "/safety", { action, trip: token, lang, ...extra });
+    setSheetBusy(false);
+    if (!res.ok || !res.data) {
+      const msg = res.error ?? t("Couldn't save. Please try again.", "No se pudo guardar. Por favor, inténtelo de nuevo.");
+      return action === "accept_rules" ? setError(msg) : setSheetError(msg);
+    }
+    success();
+    apply(res.data);
+    setNotice(res.data.notice ?? "");
+    setError("");
+    setStep(null);
+  }
 
   const load = useCallback(async () => {
     if (demo || !token) return;
@@ -786,7 +843,11 @@ export function Chat() {
     setError("");
     const res = await api<ChatAnswer>("/chat/" + id, { text: text.trim(), trip: token, lang });
     setBusy(false);
-    if (!res.ok || !res.data) return setError(res.error ?? t("Couldn't send.", "No se pudo enviar."));
+    if (!res.ok || !res.data?.messages) {
+      if (res.data?.code === "rules") setRulesAccepted(false);
+      if (res.data?.code === "blocked") void load();
+      return setError(res.error ?? t("Couldn't send.", "No se pudo enviar."));
+    }
     apply(res.data);
     setNotice(res.data.notice ?? "");
     setText("");
@@ -806,6 +867,7 @@ export function Chat() {
         keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
       >
+        {blocked ? <BlockedBanner /> : null}
         <View style={{ flexDirection: "row", gap: 8, alignItems: "center", alignSelf: "center", backgroundColor: C.emeraldTint, borderRadius: R.pill, paddingHorizontal: 14, paddingVertical: 7, marginBottom: 6 }}>
           <Ionicons name="shield-checkmark-outline" size={15} color={C.emerald} />
           <Text style={{ fontSize: 13, fontWeight: "700", color: C.emerald }}>{t("Phone numbers stay private here", "Aquí los números de teléfono son privados")}</Text>
@@ -861,7 +923,9 @@ export function Chat() {
             {error}
           </Text>
         ) : null}
-        {open ? (
+        {open && !rulesAccepted ? (
+          <RulesCard busy={sheetBusy} onAccept={() => void safety("accept_rules")} />
+        ) : open ? (
           <>
             <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-end" }}>
               <TextInput
@@ -904,6 +968,17 @@ export function Chat() {
           </View>
         ) : null}
       </View>
+      <ChatSafetySheet
+        step={step}
+        canBlock={canBlock}
+        busy={sheetBusy}
+        error={sheetError}
+        driverName={driverName}
+        onStep={setStep}
+        onClose={() => setStep(null)}
+        onReport={(reason, note) => void safety("report", { reason, note })}
+        onBlock={() => void safety("block")}
+      />
     </KeyboardAvoidingView>
   );
 }

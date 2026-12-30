@@ -91,6 +91,16 @@ const EXACT: Record<string, string> = {
   "This booking was cancelled. Contact our team if you need help.": "Esta reserva fue cancelada. Contacte a nuestro equipo si necesita ayuda.",
   "You're sending messages very fast. Please wait a moment.": "Está enviando mensajes muy rápido. Por favor, espere un momento.",
   "Couldn't send. Please try again.": "No se pudo enviar. Por favor, inténtelo de nuevo.",
+  // Report, block and the chat rules (src/lib/chatSafety.ts)
+  "Please accept the chat rules before your first message.": "Por favor, acepte las reglas del chat antes de su primer mensaje.",
+  "Please choose a reason.": "Por favor, elija un motivo.",
+  "Please keep the note under 500 characters.": "Por favor, escriba una nota de menos de 500 caracteres.",
+  "You've sent several reports already. Our team will look at them; contact us on WhatsApp if it's urgent.":
+    "Ya envió varios reportes. Nuestro equipo los revisará; escríbanos por WhatsApp si es urgente.",
+  "There's no driver on this trip yet, so there's no one to block.": "Este viaje aún no tiene conductor, así que no hay a quién bloquear.",
+  "This chat is blocked. Please contact our team on WhatsApp or by phone instead.":
+    "Este chat está bloqueado. Por favor, contacte a nuestro equipo por WhatsApp o por teléfono.",
+  "Couldn't save. Please try again.": "No se pudo guardar. Por favor, inténtelo de nuevo.",
   // Places and routes
   "Something went wrong. Please try again.": "Algo salió mal. Por favor, inténtelo de nuevo.",
   "Address search isn't switched on yet. Choose one of our towns from the list.":

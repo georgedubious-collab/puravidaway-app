@@ -17,6 +17,7 @@ export const ALERT_KINDS = [
   "payment_problem",
   "driver_paused",
   "trip_overdue",
+  "chat_report",
 ] as const;
 export type AlertKind = (typeof ALERT_KINDS)[number];
 /** "test" is the button on the settings page: only the admin who pressed it, always. */
@@ -93,6 +94,12 @@ export const ALERT_KIND_LABELS: Record<AlertKind, { es: string; en: string; hint
     en: "Trip not ended",
     hintEs: "Un viaje sigue «en curso» 4 horas después de la llegada prevista: ya no se comparte la ubicación.",
     hintEn: "A trip is still \"in progress\" 4 hours after its expected arrival: location sharing has stopped.",
+  },
+  chat_report: {
+    es: "Chat reportado o bloqueado",
+    en: "Chat reported or blocked",
+    hintEs: "Un viajero o un conductor reportó o bloqueó el chat de un viaje (Mensajes marcados).",
+    hintEn: "A traveller or driver reported or blocked a trip chat (Flagged messages).",
   },
 };
 
@@ -211,6 +218,8 @@ export interface AlertFacts {
     | "refund_check"
     | "suspended"
     | "rejected";
+  /** chat_report: a report (with its reason, in Spanish) or a block, by the traveller or the driver. */
+  chat?: { action: "report" | "block"; by: "client" | "driver"; reason?: string };
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -295,6 +304,18 @@ export function alertText(kind: SendKind, f: AlertFacts): { title: string; body:
       title = `Viaje sin terminar · ${f.ref}`;
       body = `Sigue «en curso» 4 h después de la llegada prevista; ya no se comparte la ubicación. Confirme con ${f.driver ? d : "el conductor"} y ciérrelo. ${trip}`;
       break;
+    case "chat_report": {
+      // Who and why only: never the traveller's name or contact details, never the note.
+      const by = f.chat?.by === "driver" ? "El conductor" : "El viajero";
+      if (f.chat?.action === "block") {
+        title = `Chat bloqueado · ${f.ref}`;
+        body = `${by} bloqueó el chat: ya no pueden escribirse. Contacte a ambos y coordine el viaje; puede desbloquearlo en Mensajes marcados.`;
+      } else {
+        title = `Chat reportado · ${f.ref}`;
+        body = `${by} reportó el chat${f.chat?.reason ? `: ${clip(f.chat.reason, 80)}` : ""}. Revíselo en Mensajes marcados.`;
+      }
+      break;
+    }
     case "test":
       title = "Prueba de alertas";
       body = "Las alertas del equipo llegan a este teléfono.";

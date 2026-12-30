@@ -95,6 +95,7 @@ Every screen can be shown in a browser with made-up data, without signing in:
 
     EXPO_PUBLIC_PREVIEW=1 npx expo start --web
 
-Then open the address it prints and add `?s=jobs` (or `trips`, `trip`, `trip2`, `calendar`,
+Then open the address it prints and add `?s=jobs` (or `trips`, `trip`, `trip2`, `chat`, `chat-rules`,
+`chat-menu`, `chat-report`, `chat-block`, `chat-blocked`, `calendar`,
 `earnings`, `profile`, `documents`, `apply`, `help`, `signin`; add `&lang=en` for English). The sample data lives in
 `src/preview.tsx`. Phone builds never set `EXPO_PUBLIC_PREVIEW`, so drivers never see it.

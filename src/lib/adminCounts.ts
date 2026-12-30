@@ -8,7 +8,7 @@ export interface AdminCounts {
   live: number;
   /** New driver applications, approved drivers with changes or vehicles to check, and new driver requests (driver_leads). */
   driversToReview: number;
-  /** Flagged chat messages / notes not marked reviewed. */
+  /** Flagged chat messages / notes not marked reviewed, chat reports not handled and chats blocked. */
   flagged: number;
 }
 
@@ -22,7 +22,7 @@ export async function adminCounts(): Promise<AdminCounts> {
   const db = await createSupabaseServerClient();
   if (!db) return { bookingsToAct: 0, live: 0, driversToReview: 0, flagged: 0 };
   const now = Date.now();
-  const [act, road, soon, drivers, flags, leads] = await Promise.all([
+  const [act, road, soon, drivers, flags, leads, reports, blocks] = await Promise.all([
     db.from("bookings").select("id", { count: "exact", head: true }).in("status", ["pending_payment", "pending_bids"]),
     db.from("bookings").select("id", { count: "exact", head: true }).eq("status", "in_progress"),
     db
@@ -39,6 +39,8 @@ export async function adminCounts(): Promise<AdminCounts> {
       .returns<{ kyc_status: string; needs_review: boolean; driver_vehicles: { status: string; needs_review: boolean }[] }[]>(),
     db.from("contact_flags").select("id", { count: "exact", head: true }).is("reviewed_at", null),
     db.from("driver_leads").select("id", { count: "exact", head: true }).eq("status", "new"),
+    db.from("chat_reports").select("id", { count: "exact", head: true }).is("handled_at", null),
+    db.from("chat_blocks").select("id", { count: "exact", head: true }).is("lifted_at", null),
   ]);
   const driversToReview = (drivers.data ?? []).filter(
     (d) =>
@@ -50,6 +52,6 @@ export async function adminCounts(): Promise<AdminCounts> {
     bookingsToAct: act.count ?? 0,
     live: (road.count ?? 0) + (soon.count ?? 0),
     driversToReview,
-    flagged: flags.error ? 0 : (flags.count ?? 0),
+    flagged: (flags.error ? 0 : (flags.count ?? 0)) + (reports.error ? 0 : (reports.count ?? 0)) + (blocks.error ? 0 : (blocks.count ?? 0)),
   };
 }

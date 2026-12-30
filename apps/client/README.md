@@ -174,5 +174,5 @@ Screens: `home` (rides), `home-in`, `home-route`, `home-new` (no drop-off, sampl
 (`review` and `guest` are the same screen with other data), `code`, `tours` (with the switch),
 `tours-loading`, `tour-when`, `tour`, `tour-review`, `sent`, `sent-paid`, `sent-cash`, `trips`,
 `empty`, `trips-loading`, `signin`, `signin-code`, `live` (same as `trip`), `trip-driver`, `trip2`,
-`rate`, `rate-sheet`, `chat`, `chat-empty`, `account`, `account-out`. The sample data and the list live in
+`rate`, `rate-sheet`, `chat`, `chat-empty`, `chat-rules`, `chat-menu`, `chat-report`, `chat-block`, `chat-blocked`, `account`, `account-out`. The sample data and the list live in
 `src/preview.tsx`. Phone builds never set `EXPO_PUBLIC_PREVIEW`, so travellers never see it.

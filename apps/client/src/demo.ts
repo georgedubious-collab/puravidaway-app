@@ -16,6 +16,10 @@ export interface Demo {
   chatClosed?: boolean;
   chatNotice?: boolean;
   chatDraft?: string;
+  /** Preview only: a blocked chat, the chat rules still to accept, or the "⋯" menu open on a step. */
+  chatBlocked?: boolean;
+  chatRules?: boolean;
+  chatPanel?: "menu" | "report" | "block";
   /** Show the loading placeholders instead of content. */
   loading?: boolean;
   /** Places to show as search results. */

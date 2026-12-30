@@ -12,6 +12,11 @@ import { hasContactDetails } from "../contact";
 import type { ChatAnswer, ChatMessage, Coords, Names, Trip } from "../types";
 import { Badge, Btn, Card, IconLine, LinkBtn, type IconName } from "../ui";
 import { BagsChip, InfoChip, TripIcons, tripBags, tripFacts, tripStage, tripTitle } from "./Trips";
+import { BlockedBanner, ChatMenuButton, ChatSafetySheet, RulesCard, type SafetyStep } from "./ChatSafety";
+import type { ReportReason } from "../chatSafety";
+
+/** Design previews of the chat: closed, the "contact hidden" notice, a draft, blocked, rules to accept, a menu step. */
+type DemoChatState = { closed?: boolean; notice?: boolean; draft?: string; blocked?: boolean; rules?: boolean; panel?: SafetyStep };
 
 type StepId = "en_route" | "in_progress" | "completed";
 /** Each text as [Spanish, English]. */
@@ -84,7 +89,7 @@ export function TripDetail({
   /** Sample messages for design previews; skips loading. */
   demoChat?: ChatMessage[];
   /** Design previews: the chat closed, showing the "contact hidden" notice, or with a draft. */
-  demoChatState?: { closed?: boolean; notice?: boolean; draft?: string };
+  demoChatState?: DemoChatState;
   /** Sample support WhatsApp for design previews; skips loading. */
   demoSupport?: string;
 }) {
@@ -475,6 +480,8 @@ function ContactRow({ phone, compact }: { phone: string; compact?: boolean }) {
  * Trip chat with the traveller through the server (same thread as the website; our team
  * reads it and can step in), refreshed every 10 seconds. The server hides phone numbers,
  * emails and links before storing and says so; after 48 hours past the trip it is read-only.
+ * The "⋯" next to the title offers Reportar and Bloquear; the chat rules are accepted before
+ * the first message (2026-12-29).
  */
 function Chat({
   bookingId,
@@ -487,7 +494,7 @@ function Chat({
   bookingId: string;
   bookingRef: string;
   demo?: ChatMessage[];
-  demoState?: { closed?: boolean; notice?: boolean; draft?: string };
+  demoState?: DemoChatState;
   support: string;
   /** The message box got the focus: the screen scrolls it into view above the keyboard. */
   onTyping?: () => void;
@@ -497,12 +504,25 @@ function Chat({
   const [text, setText] = useState(demoState?.draft ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [open, setOpen] = useState(!demoState?.closed);
+  const [open, setOpen] = useState(!demoState?.closed && !demoState?.blocked);
   const [serverClosedNote, setClosedNote] = useState("");
   const [serverNotice, setNotice] = useState("");
+  const [blocked, setBlocked] = useState(Boolean(demoState?.blocked));
+  // Older servers don't send it: nothing to accept.
+  const [rulesAccepted, setRulesAccepted] = useState(!demoState?.rules);
+  const [canBlock, setCanBlock] = useState(Boolean(demo));
+  const [canReport, setCanReport] = useState(Boolean(demo));
+  const [step, setStep] = useState<SafetyStep | null>(demoState?.panel ?? null);
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const [sheetError, setSheetError] = useState("");
   // Design previews show these in whichever language the preview switches to.
+  const blockedText = t(
+    "Este chat está bloqueado. Si necesita algo sobre este viaje, contacte a nuestro equipo por WhatsApp o por teléfono.",
+    "This chat is blocked. If you need anything about this trip, contact our team on WhatsApp or by phone.",
+  );
   const closedNote =
     serverClosedNote ||
+    (blocked && demo ? blockedText : "") ||
     (demoState?.closed ? t("Este chat se cerró 48 horas después del viaje. ¿Necesita algo? Contacte a nuestro equipo.", "This chat closed 48 hours after the trip. Need anything? Contact our team.") : "");
   const notice =
     serverNotice ||
@@ -516,6 +536,10 @@ function Chat({
     setMessages(a.messages);
     if (a.open !== undefined) setOpen(a.open);
     setClosedNote(a.closedNote ?? "");
+    setBlocked(Boolean(a.blocked));
+    setRulesAccepted(a.rulesAccepted !== false);
+    setCanBlock(Boolean(a.canBlock));
+    setCanReport(Boolean(a.canReport));
   }, []);
 
   const load = useCallback(async () => {
@@ -536,15 +560,45 @@ function Chat({
     setError("");
     const res = await api<ChatAnswer>("/chat/" + bookingId, { text: text.trim() });
     setBusy(false);
-    if (!res.ok || !res.data) return setError(res.error ?? t("No se pudo enviar.", "Couldn't send."));
+    if (!res.ok || !res.data) {
+      if (res.code === "rules") setRulesAccepted(false);
+      if (res.code === "blocked") void load();
+      return setError(res.error ?? t("No se pudo enviar.", "Couldn't send."));
+    }
     apply(res.data);
     setNotice(res.data.notice ?? "");
     setText("");
   }
 
+  /** Reportar, Bloquear or "Acepto": the server answers with the chat as it now stands. */
+  async function safety(action: "accept_rules" | "report" | "block", extra?: { reason: ReportReason; note: string }) {
+    if (demo) {
+      if (action === "accept_rules") setRulesAccepted(true);
+      if (action === "block") (setBlocked(true), setOpen(false), setCanBlock(false));
+      setStep(null);
+      return;
+    }
+    setSheetBusy(true);
+    setSheetError("");
+    const res = await api<ChatAnswer>("/chat/" + bookingId + "/safety", { action, ...extra });
+    setSheetBusy(false);
+    if (!res.ok || !res.data) {
+      const msg = res.error ?? t("No se pudo guardar. Por favor, inténtelo de nuevo.", "Couldn't save. Please try again.");
+      return action === "accept_rules" ? setError(msg) : setSheetError(msg);
+    }
+    apply(res.data);
+    setNotice(res.data.notice ?? "");
+    setError("");
+    setStep(null);
+  }
+
   return (
     <Card>
-      <Text style={S.h2}>{t("Chat con el cliente", "Chat with the traveller")}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Text style={S.h2}>{t("Chat con el cliente", "Chat with the traveller")}</Text>
+        {canReport ? <ChatMenuButton onPress={() => (setSheetError(""), setStep("menu"))} /> : null}
+      </View>
+      {blocked ? <BlockedBanner /> : null}
       <IconLine
         icon="shield-checkmark-outline"
         color={C.emerald}
@@ -583,7 +637,9 @@ function Chat({
           <Text style={{ flex: 1, color: C.amber, fontWeight: "700", fontSize: 13.5 }}>{notice}</Text>
         </View>
       ) : null}
-      {open ? (
+      {open && !rulesAccepted ? (
+        <RulesCard busy={sheetBusy} onAccept={() => void safety("accept_rules")} />
+      ) : open ? (
         <>
           <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", marginTop: 4 }}>
             <TextInput
@@ -633,6 +689,16 @@ function Chat({
           </Pressable>
         </View>
       ) : null}
+      <ChatSafetySheet
+        step={step}
+        canBlock={canBlock}
+        busy={sheetBusy}
+        error={sheetError}
+        onStep={setStep}
+        onClose={() => setStep(null)}
+        onReport={(reason, note) => void safety("report", { reason, note })}
+        onBlock={() => void safety("block")}
+      />
     </Card>
   );
 }

@@ -2726,6 +2726,104 @@ await expectOk("server removes the test booking", "server", "delete from public.
   await db.exec(`reset role; delete from public.bids where booking_id in (${JN}, ${JF}, ${JS}, ${JK}, ${JD}, ${JX}, ${JW}); delete from public.bookings where id in (${JN}, ${JF}, ${JS}, ${JK}, ${JD}, ${JX}, ${JW});`);
 }
 
+// --- Migration 0073: report and block in the trip chat, chat rules accepted -------------------
+{
+  const CB = "'10000000-0000-0000-0000-000000000730'";
+  const TRIP = "'40000000-0000-0000-0000-000000000001'";
+  await expectOk("0073: server adds a confirmed trip with a driver", "server", `
+    insert into public.bookings (id, client_id, trip_id, service_type, total_price, driver_payout, platform_fee, status, assigned_driver_id, scheduled_at)
+    values (${CB}, '${U.client}', ${TRIP}, 'transfer', 100, 80, 20, 'confirmed', '${U.driver}', now() + interval '2 days')`);
+
+  // Reports: written by the server only, read and handled by admins only.
+  await expectOk("0073: server saves a traveller's report", "server",
+    `insert into public.chat_reports (booking_id, reporter_role, driver_id, reason, note) values (${CB}, 'client', '${U.driver}', 'harassment', 'He was rude')`);
+  await expectOk("0073: server saves a driver's report", "server",
+    `insert into public.chat_reports (booking_id, reporter_role, reporter_id, driver_id, reason) values (${CB}, 'driver', '${U.driver}', '${U.driver}', 'off_platform')`);
+  await expectBlocked("0073: unknown report reason refused", "server",
+    `insert into public.chat_reports (booking_id, reporter_role, reason) values (${CB}, 'client', 'spam')`);
+  await expectBlocked("0073: report note over 500 characters refused", "server",
+    `insert into public.chat_reports (booking_id, reporter_role, reason, note) values (${CB}, 'client', 'other', repeat('x', 501))`);
+  await expectBlocked("0073: a report can't come from the team", "server",
+    `insert into public.chat_reports (booking_id, reporter_role, reason) values (${CB}, 'admin', 'other')`);
+  await expectRows("0073: admin reads the reports", "admin", `select * from public.chat_reports where booking_id = ${CB}`, 2);
+  for (const who of ["anon", "client", "driver", "pending"]) {
+    await expectRows(`0073: ${who} cannot read reports`, who, "select * from public.chat_reports", 0);
+    await expectBlocked(`0073: ${who} cannot write a report directly`, who,
+      `insert into public.chat_reports (booking_id, reporter_role, reason) values (${CB}, 'client', 'other')`);
+    await expectBlocked(`0073: ${who} cannot mark a report handled`, who,
+      `update public.chat_reports set handled_at = now() where booking_id = ${CB}`, { affected: 0 });
+    await expectBlocked(`0073: ${who} cannot delete a report`, who, `delete from public.chat_reports where booking_id = ${CB}`, { affected: 0 });
+  }
+  await expectOk("0073: admin marks a report handled", "admin",
+    `update public.chat_reports set handled_at = now(), handled_by = '${U.admin}' where booking_id = ${CB} and reporter_role = 'client'`);
+  await expectRows("0073: …it is handled", "admin", `select 1 from public.chat_reports where booking_id = ${CB} and handled_at is not null`, 1);
+
+  // Rules accepted before the first message: drivers per account, travellers per trip.
+  await expectOk("0073: server records a driver's acceptance", "server",
+    `insert into public.chat_rules_acceptances (party, user_id, version) values ('driver', '${U.driver}', 'v1')`);
+  await expectBlocked("0073: …once per version", "server",
+    `insert into public.chat_rules_acceptances (party, user_id, version) values ('driver', '${U.driver}', 'v1')`);
+  await expectOk("0073: server records a traveller's acceptance for the trip", "server",
+    `insert into public.chat_rules_acceptances (party, trip_id, version) values ('client', ${TRIP}, 'v1')`);
+  await expectBlocked("0073: …once per trip and version", "server",
+    `insert into public.chat_rules_acceptances (party, trip_id, version) values ('client', ${TRIP}, 'v1')`);
+  await expectBlocked("0073: a driver acceptance needs the account", "server",
+    `insert into public.chat_rules_acceptances (party, trip_id, version) values ('driver', ${TRIP}, 'v2')`);
+  await expectRows("0073: admin reads acceptances", "admin", "select * from public.chat_rules_acceptances", 2);
+  for (const who of ["anon", "client", "driver", "pending"]) {
+    await expectRows(`0073: ${who} cannot read acceptances`, who, "select * from public.chat_rules_acceptances", 0);
+    await expectBlocked(`0073: ${who} cannot record an acceptance directly`, who,
+      `insert into public.chat_rules_acceptances (party, user_id, version) values ('driver', '${U.pending}', 'v1')`);
+  }
+  await expectBlocked("0073: admins cannot write acceptances either", "admin",
+    `insert into public.chat_rules_acceptances (party, user_id, version) values ('driver', '${U.pending}', 'v9')`);
+
+  // Blocks: written by the server, lifted by an admin; while active only the team can write.
+  await expectOk("0073: messages go through before a block", "server",
+    `select public.post_chat_message(${CB}, null, 'client', 'Hello driver', null, null)`);
+  await expectOk("0073: server saves the traveller's block", "server",
+    `insert into public.chat_blocks (booking_id, driver_id, blocked_by_role) values (${CB}, '${U.driver}', 'client')`);
+  await expectBlocked("0073: one active block per booking and driver", "server",
+    `insert into public.chat_blocks (booking_id, driver_id, blocked_by_role, blocked_by) values (${CB}, '${U.driver}', 'driver', '${U.driver}')`);
+  await expectBlocked("0073: blocked: the traveller can't write", "server",
+    `select public.post_chat_message(${CB}, null, 'client', 'Are you there?', null, null)`);
+  await expectBlocked("0073: blocked: the driver can't write", "server",
+    `select public.post_chat_message(${CB}, '${U.driver}', 'driver', 'Hello?', null, null)`);
+  await expectOk("0073: blocked: our team still writes", "server",
+    `select public.post_chat_message(${CB}, '${U.admin}', 'admin', 'Please message us on WhatsApp.', null, null)`);
+  await expectRows("0073: admin reads the block", "admin", `select * from public.chat_blocks where booking_id = ${CB} and lifted_at is null`, 1);
+  for (const who of ["anon", "client", "driver", "pending"]) {
+    await expectRows(`0073: ${who} cannot read blocks`, who, "select * from public.chat_blocks", 0);
+    await expectBlocked(`0073: ${who} cannot block directly`, who,
+      `insert into public.chat_blocks (booking_id, driver_id, blocked_by_role) values (${CB}, '${U.pending}', 'client')`);
+    await expectBlocked(`0073: ${who} cannot lift a block`, who,
+      `update public.chat_blocks set lifted_at = now() where booking_id = ${CB}`, { affected: 0 });
+    await expectBlocked(`0073: ${who} cannot delete a block`, who, `delete from public.chat_blocks where booking_id = ${CB}`, { affected: 0 });
+  }
+  await expectRows("0073: still blocked after those attempts", "admin", `select 1 from public.chat_blocks where booking_id = ${CB} and lifted_at is null`, 1);
+
+  // A new driver starts with an open chat; the old block stays on record.
+  await db.exec(`update public.bookings set assigned_driver_id = '${U.pending}' where id = ${CB}`);
+  await expectOk("0073: another driver on the trip: the traveller writes again", "server",
+    `select public.post_chat_message(${CB}, null, 'client', 'Hi new driver', null, null)`);
+  await db.exec(`update public.bookings set assigned_driver_id = '${U.driver}' where id = ${CB}`);
+  await expectBlocked("0073: back to the blocked driver: blocked again", "server",
+    `select public.post_chat_message(${CB}, '${U.driver}', 'driver', 'Hello?', null, null)`);
+
+  await expectOk("0073: admin lifts the block", "admin",
+    `update public.chat_blocks set lifted_at = now(), lifted_by = '${U.admin}' where booking_id = ${CB} and lifted_at is null`);
+  await expectOk("0073: lifted: the driver writes again", "server",
+    `select public.post_chat_message(${CB}, '${U.driver}', 'driver', 'Sorry for the trouble.', null, null)`);
+  await expectOk("0073: and the chat can be blocked again later", "server",
+    `insert into public.chat_blocks (booking_id, driver_id, blocked_by_role, blocked_by) values (${CB}, '${U.driver}', 'driver', '${U.driver}')`);
+  await expectRows("0073: chat_report is a team alert kind", "server",
+    "select 1 where (select pg_get_constraintdef(oid) from pg_constraint where conname = 'team_alerts_kind_check') ~ 'chat_report'", 1);
+  await expectOk("0073: the team can mute chat reports", "admin",
+    `insert into public.admin_alert_prefs (admin_id, muted_kinds) values ('${U.admin}', array['chat_report']) on conflict (admin_id) do update set muted_kinds = excluded.muted_kinds`);
+
+  await db.exec(`reset role; delete from public.admin_alert_prefs where admin_id = '${U.admin}'; delete from public.chat_rules_acceptances; delete from public.trip_chats where booking_id = ${CB}; delete from public.bookings where id = ${CB};`);
+}
+
 // --- Report -----------------------------------------------------------------------------------
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);

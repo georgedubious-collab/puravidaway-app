@@ -167,6 +167,22 @@ check("password: any length ready", review.codeReady("a", true), true);
   check("explore: PlaceSearch accepts then: \"when\"", /then\?: "when"/.test(navTs), true);
 }
 
+// Report and block in the trip chat (Google Play, 2026-12-29): "⋯" in the chat header, steps in an
+// in-app panel, the rules accepted before the first message, a banner while blocked.
+{
+  const detail = readFileSync(join(root, "apps/client/src/screens/TripDetail.tsx"), "utf8");
+  const sheet = readFileSync(join(root, "apps/client/src/screens/ChatSafety.tsx"), "utf8");
+  check("chat: ⋯ menu in the header", /headerRight:[\s\S]{0,200}ChatMenuButton/.test(detail), true);
+  check("chat: report and block go to the safety route with the trip code", /api<ChatAnswer>\("\/chat\/" \+ id \+ "\/safety", \{ action, trip: token, lang, \.\.\.extra \}\)/.test(detail), true);
+  check("chat: rules card instead of the message box until accepted", /open && !rulesAccepted \? \(\s*<RulesCard/.test(detail), true);
+  check("chat: blocked banner", /\{blocked \? <BlockedBanner \/> : null\}/.test(detail), true);
+  check("chat: Block only when the server offers it", /canBlock \? \(/.test(sheet), true);
+  check("chat: no system dialogs", /Alert\.alert/.test(sheet) || /Alert\.alert/.test(detail), false);
+  check("chat: report has a note box capped at 500", /maxLength=\{REPORT_NOTE_MAX\}/.test(sheet), true);
+  check("chat: English first with Spanish", /t\("Report", "Reportar"\)/.test(sheet) && /t\("Block", "Bloquear"\)/.test(sheet), true);
+  check("chat: a refusal for the rules shows the rules card", /res\.data\?\.code === "rules"\) setRulesAccepted\(false\)/.test(detail), true);
+}
+
 if (failures.length) {
   console.error(failures.join("\n"));
   console.error(`\n${failures.length} failed, ${passed} passed`);
