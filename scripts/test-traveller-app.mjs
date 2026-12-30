@@ -112,6 +112,15 @@ for (const [file, langs] of [
   const text = readFileSync(join(root, file), "utf8").replace(/\s+/g, " ");
   for (const l of langs) check(`${file} gives the fee (${l})`, text.includes(fee[l]), true);
 }
+// Cards are charged at booking (2026-12-19): website text that promises a payment link after
+// confirmation, or "nothing is charged now", must sit behind the card switch (audit 2026-12-30).
+const linkLater = /secure (payment )?link|enlace (de pago )?seguro|Nothing is charged now|No se cobra nada ahora/;
+const cardSwitch = /CARD_CHECKOUT|STRIPE_ENABLED|\.card\b/;
+for (const p of customer.filter((x) => x.startsWith(join(root, "src") + "/"))) {
+  const text = readFileSync(p, "utf8");
+  const says = text.split("\n").some((line) => !/^\s*(\*|\/\/|\/\*)/.test(line) && linkLater.test(line));
+  if (says) check(`${relative(root, p)} promises a payment link without the card switch`, cardSwitch.test(text), true);
+}
 const confirm = readFileSync(join(root, "apps/client/src/screens/book/Confirm.tsx"), "utf8");
 check("app Confirm mentions the card fee (en)", confirm.includes("minus the card fee"), true);
 check("app Confirm mentions the card fee (es)", confirm.includes("menos la comisión de la tarjeta"), true);

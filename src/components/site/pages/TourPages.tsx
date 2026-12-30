@@ -27,7 +27,7 @@ import {
   tourPerPersonCents,
   type TourPage,
 } from "@/lib/tours";
-import { guarantees } from "@/lib/trust";
+import { CARD_CHECKOUT, guarantees } from "@/lib/trust";
 import { GuideCta, GuideFaqs, LinkPills, RidesTable, formatGuideDate } from "../GuideParts";
 import { JsonLd } from "../JsonLd";
 import { Photo } from "../Photo";
@@ -192,8 +192,8 @@ export async function TourDetailPage({ page, lang }: { page: TourPage; lang: Pub
             <p>
               {t(
                 lang,
-                `Pay online in full (we send a secure link once your trip is confirmed), or pay your driver in cash with a ${cashFee} cash booking fee.`,
-                `Pague en línea el total (le enviamos un enlace seguro cuando su viaje esté confirmado), o pague a su conductor en efectivo con un cargo por reserva en efectivo del ${cashFee}.`,
+                `Pay online in full (${CARD_CHECKOUT ? "by card when you book; your card is charged then" : "we send a secure link once your trip is confirmed"}), or pay your driver in cash with a ${cashFee} cash booking fee.`,
+                `Pague en línea el total (${CARD_CHECKOUT ? "con tarjeta al reservar; su tarjeta se cobra en ese momento" : "le enviamos un enlace seguro cuando su viaje esté confirmado"}), o pague a su conductor en efectivo con un cargo por reserva en efectivo del ${cashFee}.`,
               )}
             </p>
           </div>
@@ -569,8 +569,8 @@ export async function ToursIndexPage({ lang }: { lang: PublicLang }) {
             t(lang, "Add rides to the same trip if you need to get there, and send your request. You pay by card when you book, or your driver in cash on the day.", "Agregue traslados al mismo viaje si los necesita para llegar, y envíe su solicitud. Usted paga con tarjeta al reservar, o al conductor en efectivo el día del servicio."),
             t(
               lang,
-              `Pay online in full (we send a secure link once your trip is confirmed), or pay your driver in cash with a ${formatBpsPercent(catalog.cashFeeBps)} cash booking fee.`,
-              `Pague en línea el total (le enviamos un enlace seguro cuando su viaje esté confirmado), o pague a su conductor en efectivo con un cargo por reserva en efectivo del ${formatBpsPercent(catalog.cashFeeBps)}.`,
+              `Pay online in full (${CARD_CHECKOUT ? "by card when you book; your card is charged then" : "we send a secure link once your trip is confirmed"}), or pay your driver in cash with a ${formatBpsPercent(catalog.cashFeeBps)} cash booking fee.`,
+              `Pague en línea el total (${CARD_CHECKOUT ? "con tarjeta al reservar; su tarjeta se cobra en ese momento" : "le enviamos un enlace seguro cuando su viaje esté confirmado"}), o pague a su conductor en efectivo con un cargo por reserva en efectivo del ${formatBpsPercent(catalog.cashFeeBps)}.`,
             ),
           ].map((x) => (
             <li key={x} className="flex gap-2">

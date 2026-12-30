@@ -30,7 +30,7 @@ import { formatScheduledAtFor } from "@/lib/dates";
 import { SITE_URL } from "@/lib/email";
 import { parsePublicLang } from "@/lib/publicLang";
 import { cardFeeOf } from "@/lib/cardHold";
-import { ensureCardFees } from "@/lib/stripePayments";
+import { STRIPE_ENABLED, ensureCardFees } from "@/lib/stripePayments";
 import { REFUND_METHODS, cancelledByText, isoToCrLocal, refundMethodText, ruleText, type CancelledBy, type RefundRule } from "@/lib/refundPolicy";
 import { SIGN_MAX, shortName } from "@/lib/sign";
 import { WA_KINDS, vehicleText, waButtonLabel, waLink, waMessage, waUnavailable } from "@/lib/whatsappMessages";
@@ -298,10 +298,16 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
             `Depósito del 20% (solicitud antigua): ${usd(Math.round(Number(b.total_price) * 20) / 100)} de ${usd(b.total_price)}`,
             `20% deposit (old request): ${usd(Math.round(Number(b.total_price) * 20) / 100)} of ${usd(b.total_price)}`,
           )
-        : t(
-            `En línea, pago completo: ${usd(due)} (envíe el enlace de pago una vez confirmada)`,
-            `Online in full: ${usd(due)} (send the payment link once confirmed)`,
-          );
+        : STRIPE_ENABLED
+          ? // Cards on (2026-12-19): the traveller pays on Stripe when booking, or later from the trip page.
+            t(
+              `En línea, pago completo: ${usd(due)} (con tarjeta en Stripe; el viajero paga al reservar o desde la página de su viaje)`,
+              `Online in full: ${usd(due)} (by card on Stripe; the traveller pays when booking or from their trip page)`,
+            )
+          : t(
+              `En línea, pago completo: ${usd(due)} (envíe el enlace de pago una vez confirmada)`,
+              `Online in full: ${usd(due)} (send the payment link once confirmed)`,
+            );
   const guest: TripContact = b.trips ?? { guest_name: null, guest_email: null, guest_phone: null };
   const phoneDigits = guest.guest_phone?.replace(/\D/g, "") ?? "";
   const asked = prefsSummary(b.preferences, lang);
