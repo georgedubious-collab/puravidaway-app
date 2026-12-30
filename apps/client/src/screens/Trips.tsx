@@ -22,6 +22,7 @@ export function bookingStage(b: AppBooking, lang: Lang = "en"): { text: string; 
   if (b.status === "in_progress") return { text: t("On the road", "En ruta"), icon: "car" };
   if (b.status === "completed") return { text: t("Completed", "Completado"), tone: "grey", icon: "checkmark-circle" };
   if (b.status === "cancelled") return { text: t("Cancelled", "Cancelado"), tone: "red", icon: "close-circle" };
+  if (b.status === "confirmed" && b.driverArrived) return { text: t("Driver has arrived", "Su conductor ya llegó"), tone: "sky", icon: "location" };
   if (b.status === "confirmed")
     return b.driverOnTheWay ? { text: t("Driver on the way", "Conductor en camino"), tone: "sky", icon: "navigate" } : { text: t("Confirmed", "Confirmado"), icon: "checkmark-circle" };
   if (b.status === "pending_bids") return { text: t("Finding your driver", "Buscando su conductor"), tone: "amber", icon: "search" };
@@ -150,7 +151,7 @@ export function Trips() {
       renderSectionHeader={({ section }) => <Text style={[T.h2, { marginTop: 4 }]}>{section.title}</Text>}
       renderItem={({ item: { booking: b } }) => {
         const stage = bookingStage(b, lang);
-        const live = b.status === "in_progress" || b.driverOnTheWay;
+        const live = b.status === "in_progress" || b.driverOnTheWay || (b.status === "confirmed" && b.driverArrived === true);
         return (
           <Pressable
             accessibilityRole="button"

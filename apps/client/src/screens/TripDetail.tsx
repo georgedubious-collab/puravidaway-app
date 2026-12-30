@@ -108,7 +108,9 @@ export function TripDetail() {
   }
 
   // Driver assigned and the ride is close or under way: the map-first view.
-  const liveView = Boolean(b.driver) && (b.status === "confirmed" || b.status === "in_progress") && (b.driverOnTheWay || b.status === "in_progress" || Boolean(loc));
+  // The driver's position reached the pickup point and the trip hasn't started (server, 2026-12-30).
+  const arrived = b.status === "confirmed" && b.driverArrived === true;
+  const liveView = Boolean(b.driver) && (b.status === "confirmed" || b.status === "in_progress") && (b.driverOnTheWay || arrived || b.status === "in_progress" || Boolean(loc));
   const [fromLabel, toLabel] = b.kind === "transfer" && b.title.includes(" → ") ? b.title.split(" → ") : [undefined, undefined];
   const pickupAt = pointForLabel(fromLabel);
   const dropAt = pointForLabel(toLabel);
@@ -122,7 +124,7 @@ export function TripDetail() {
   if (loc) points.push({ lat: loc.lat, lng: loc.lng, kind: "driver" });
   const line = loc && target ? [{ lat: loc.lat, lng: loc.lng }, target] : !loc && pickupAt && dropAt ? [pickupAt, dropAt] : undefined;
   const hasMap = liveView && points.length > 0;
-  const etaMin = b.status === "confirmed" && loc?.etaAt ? Math.round((new Date(loc.etaAt).getTime() - Date.now()) / 60000) : null;
+  const etaMin = !arrived && b.status === "confirmed" && loc?.etaAt ? Math.round((new Date(loc.etaAt).getTime() - Date.now()) / 60000) : null;
   const pickupTime = b.scheduledAt ? crDateTime(b.scheduledAt, lang).split(" · ").pop() : undefined;
 
   return (
@@ -152,9 +154,11 @@ export function TripDetail() {
               <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text accessibilityRole="header" style={[T.h2, { fontWeight: "800" }]}>
-                    {b.status === "in_progress" ? t("You're on the road", "Ya va en ruta") : b.driverOnTheWay ? t("Your driver is on the way", "Su conductor va en camino") : t("Your driver is confirmed", "Su conductor está confirmado")}
+                    {b.status === "in_progress" ? t("You're on the road", "Ya va en ruta") : arrived ? t("Your driver has arrived", "Su conductor ya llegó") : b.driverOnTheWay ? t("Your driver is on the way", "Su conductor va en camino") : t("Your driver is confirmed", "Su conductor está confirmado")}
                   </Text>
-                  {b.status === "confirmed" && loc?.etaAt ? (
+                  {arrived ? (
+                    <Text style={T.small}>{t("Your driver has arrived at the pickup point.", "Su conductor ya llegó al punto de recogida.")}</Text>
+                  ) : b.status === "confirmed" && loc?.etaAt ? (
                     <Text style={T.small}>
                       {t("Arriving around ", "Llega alrededor de las ")}
                       <Text style={{ fontWeight: "700", color: C.text }}>{crDateTime(loc.etaAt, lang).split(" · ").pop()}</Text>

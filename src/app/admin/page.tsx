@@ -266,6 +266,12 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
   const { data: liveLocs } = liveDriverIds.length
     ? await supabase.from("driver_locations").select("driver_id, recorded_at, eta_at, late_min").in("driver_id", liveDriverIds).returns<LocRow[]>()
     : { data: [] as LocRow[] };
+  // When each driver reached the pickup (bookings.arrived_at, migration 0075). Read on its own so
+  // Inicio still loads in the minutes between a deploy and the migration.
+  const { data: arrivals } = liveToday.length
+    ? await supabase.from("bookings").select("id, arrived_at").in("id", liveToday.map((b) => b.id)).returns<{ id: string; arrived_at: string | null }[]>()
+    : { data: [] as { id: string; arrived_at: string | null }[] };
+  const arrivedAt = (id: string) => (arrivals ?? []).find((a) => a.id === id)?.arrived_at ?? null;
   const timeOf = (iso: string | null | undefined) => formatTime12h(scheduledParts(iso)?.time ?? "", lang);
   const todayState = (b: Pickup): { text: string; ok: boolean } => {
     const who = driverName(b.assigned_driver_id);
@@ -276,6 +282,8 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
     const loc = (liveLocs ?? []).find((l) => l.driver_id === b.assigned_driver_id);
     if (!loc || isStaleLocation(loc.recorded_at, now)) return { text: `${short} · ${t("sin ubicación", "no location")}`, ok: false };
     if (b.status === "in_progress") return { text: `${short} · ${t("en ruta", "on the road")} · ${agoText(loc.recorded_at, now, lang)}`, ok: true };
+    // Already at the pickup (bookings.arrived_at, migration 0075): not late, whatever an old estimate says.
+    if (arrivedAt(b.id)) return { text: `${short} · ${t("llegó a la recogida", "arrived at pickup")} ${timeOf(arrivedAt(b.id))}`, ok: true };
     const late = loc.late_min ?? 0;
     const eta = loc.eta_at ? ` · ${t("llega", "arrives")} ${timeOf(loc.eta_at)}` : "";
     if (late > 5) return { text: `${short} · ${t(`${late} min tarde`, `${late} min late`)}${eta}`, ok: false };

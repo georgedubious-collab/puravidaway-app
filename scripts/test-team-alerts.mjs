@@ -28,6 +28,7 @@ console.warn = () => {};
 const wp = await import("../src/lib/webPush.ts");
 const rules = await import("../src/lib/teamAlertRules.ts");
 const core = await import("../src/lib/teamAlertCore.ts");
+const arrival = await import("../src/lib/pickupArrival.ts");
 console.warn = warn;
 
 let passed = 0;
@@ -331,6 +332,52 @@ eq("500 → failed (kept)", wp.pushOutcome(500), "failed");
   // No dedupe key: always sends (used for events that only happen once by nature).
   const r8 = await core.deliverTeamAlert({ ...deps, store: memoryStore([sub("A", "https://push.example/a1")], {}), fetchImpl: async () => ({ status: 201 }) }, "tonight", { push: msg });
   eq("no key: sent", r8.pushed, 1);
+}
+
+// --- Arrival at the pickup (2026-12-30): a driver who is there is not late -------------------
+{
+  const { distanceMeters, lateAlertDue, pickupProgress, pickupNudgeDue, pickupNudgeText, ARRIVED_RADIUS_M, LEFT_PICKUP_M, LATE_ALERT_MIN } = arrival;
+  const hotel = { lat: 9.9981, lng: -84.1166 };
+  const north = (m) => ({ lat: hotel.lat + m / 111195, lng: hotel.lng });
+  eq("the numbers: 300 m to arrive, 1 km to have left, 20 min late", [ARRIVED_RADIUS_M, LEFT_PICKUP_M, LATE_ALERT_MIN], [300, 1000, 20]);
+  ok("distance: same point is 0 m", distanceMeters(hotel, hotel) === 0);
+  ok("distance: 250 m north is about 250 m", Math.abs(distanceMeters(hotel, north(250)) - 250) < 2);
+  ok("distance: 1 km east at this latitude", Math.abs(distanceMeters(hotel, { lat: hotel.lat, lng: hotel.lng + 1000 / (111195 * Math.cos((hotel.lat * Math.PI) / 180)) }) - 1000) < 5);
+  eq("distance: missing coordinates give null", [distanceMeters(null, hotel), distanceMeters(hotel, { lat: NaN, lng: 1 })], [null, null]);
+
+  // Late alert: the old rule, unless the driver has been at the pickup or is there now.
+  const late = { lateMin: 40, alreadyAlerted: false, arrivedAt: null, metersFromPickup: 12000 };
+  ok("40 min late, far away, never arrived: alert", lateAlertDue(late) === true);
+  ok("exactly 20 min late: no alert (more than 20)", lateAlertDue({ ...late, lateMin: 20 }) === false);
+  ok("already alerted: not again", lateAlertDue({ ...late, alreadyAlerted: true }) === false);
+  ok("the real case: arrived, drove off with the travellers, 40 min 'late' back to the hotel: NO alert",
+    lateAlertDue({ ...late, arrivedAt: "2026-12-30T14:41:00Z" }) === false);
+  ok("not stamped yet but within 300 m of the pickup: NO alert", lateAlertDue({ ...late, metersFromPickup: 280 }) === false);
+  ok("301 m away and late: alert", lateAlertDue({ ...late, metersFromPickup: 301 }) === true);
+  ok("distance unknown and late: alert as before", lateAlertDue({ ...late, metersFromPickup: null }) === true);
+
+  // What /admin/live and the traveller see before the trip is started.
+  const base = { status: "confirmed", arrivedAt: "2026-12-30T14:41:00Z", metersFromPickup: 40, speedMps: 0 };
+  eq("not arrived: nothing special", pickupProgress({ ...base, arrivedAt: null }), "heading");
+  eq("arrived and still there: at the pickup", pickupProgress(base), "at_pickup");
+  eq("arrived, 3 km away and moving: probably driving the client", pickupProgress({ ...base, metersFromPickup: 3000, speedMps: 14 }), "left_with_client");
+  eq("arrived, 3 km away but standing still: no hint", pickupProgress({ ...base, metersFromPickup: 3000, speedMps: 0 }), "at_pickup");
+  eq("arrived, 3 km away, speed unknown: no hint", pickupProgress({ ...base, metersFromPickup: 3000, speedMps: null }), "at_pickup");
+  eq("arrived, 900 m away and moving (circling the block): no hint", pickupProgress({ ...base, metersFromPickup: 900, speedMps: 8 }), "at_pickup");
+  eq("trip started: the arrival no longer matters", pickupProgress({ ...base, status: "in_progress", metersFromPickup: 3000, speedMps: 14 }), "started");
+
+  // One reminder to the DRIVER, never the team.
+  const nudge = { status: "confirmed", arrivedAt: "2026-12-30T14:41:00Z", nudgedAt: null, metersFromPickup: 1500 };
+  ok("arrived, not started, 1.5 km from the pickup: remind the driver", pickupNudgeDue(nudge) === true);
+  ok("already reminded: once only", pickupNudgeDue({ ...nudge, nudgedAt: "2026-12-30T14:55:00Z" }) === false);
+  ok("still within 1 km: no reminder", pickupNudgeDue({ ...nudge, metersFromPickup: 1000 }) === false);
+  ok("never arrived: no reminder", pickupNudgeDue({ ...nudge, arrivedAt: null }) === false);
+  ok("trip started: no reminder", pickupNudgeDue({ ...nudge, status: "in_progress" }) === false);
+  ok("distance unknown: no reminder", pickupNudgeDue({ ...nudge, metersFromPickup: null }) === false);
+  const es = pickupNudgeText("es");
+  const en = pickupNudgeText("en");
+  ok("reminder in Spanish by default, with the button's name", es.body === "¿Ya recogió a su cliente? Toque «Cliente recogido» para iniciar el viaje." && es.title.length > 0);
+  ok("reminder in English for drivers who use the app in English", /picked up/i.test(en.body) && en.body.includes("Client picked up") && en.title.length > 0);
 }
 
 console.log(`${passed} checks passed, ${failures.length} failed`);

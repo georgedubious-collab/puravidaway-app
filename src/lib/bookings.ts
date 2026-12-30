@@ -111,6 +111,10 @@ export interface BookingRow {
   /** Automatic messages (docs/PROJECT.md §4.7, migration 0045): when each went out (or was skipped). */
   reminder_traveller_at?: string | null;
   reminder_driver_at?: string | null;
+  /** When the driver's position first reached the pickup, before the trip started (migration 0075). */
+  arrived_at?: string | null;
+  /** When the driver was reminded to tap "Cliente recogido" after leaving the pickup (once). */
+  pickup_nudge_at?: string | null;
   followup_sent_at?: string | null;
   /** When the driver tapped "I'm on my way" (migration 0029). */
   en_route_at?: string | null;

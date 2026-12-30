@@ -2,6 +2,9 @@ import "server-only";
 import { formatScheduledAt } from "./dates";
 import { ADMIN_EMAIL, SITE_URL } from "./email";
 import { trafficMinutes } from "./googleMaps";
+import { LATE_ALERT_MIN, distanceMeters, lateAlertDue, pickupNudgeDue, pickupNudgeText } from "./pickupArrival";
+import { arrivalMarks } from "./pickupArrivalStore";
+import { sendPush } from "./push";
 import { createSupabaseAdminClient } from "./supabase/admin";
 import { adminBookingPath, sendTeamAlert } from "./teamAlerts";
 import { alertText, positionFor } from "./teamAlertRules";
@@ -16,8 +19,15 @@ import { alertText, positionFor } from "./teamAlertRules";
  * /admin/live. If the driver would arrive more than LATE_ALERT_MIN after the
  * pickup time, the team is emailed and pushed once per booking so they can react
  * (src/lib/teamAlerts.ts).
+ *
+ * Once the driver has been at the pickup (bookings.arrived_at, stamped by the database from the
+ * reported position, migration 0075) the driver is not late and nothing is estimated any more:
+ * a driver who then drives off without tapping "Cliente recogido" is reminded on their own phone
+ * (once); the team is not alerted. Rules: src/lib/pickupArrival.ts. (Jorge, 2026-12-30.)
  */
-export const LATE_ALERT_MIN = 20;
+export { LATE_ALERT_MIN };
+/** After the pickup time, a trip that never started is still watched this long once the driver arrived (for the reminder). */
+const ARRIVED_WATCH_MS = 3 * 3600000;
 /** A position older than this is too old to estimate from (a parked car's last position is still where it is). */
 const MAX_POSITION_AGE_MS = 3 * 3600000;
 /** This close to the pickup, a driver with no position at all is itself an emergency. */
@@ -91,8 +101,8 @@ async function alertTeam(
  * drivers with a known position, and raise the alarm when a driver has shared no
  * position at all within NO_SIGNAL_ALERT_MIN minutes of the pickup.
  */
-export async function checkAllEtas(): Promise<{ trips: number; checked: number; alerts: number }> {
-  const out = { trips: 0, checked: 0, alerts: 0 };
+export async function checkAllEtas(): Promise<{ trips: number; checked: number; alerts: number; nudges: number }> {
+  const out = { trips: 0, checked: 0, alerts: 0, nudges: 0 };
   try {
     const db = createSupabaseAdminClient();
     if (!db) return out;
@@ -102,10 +112,16 @@ export async function checkAllEtas(): Promise<{ trips: number; checked: number; 
       .select("id, booking_ref, scheduled_at, origin, destination, trip_id, en_route_at, late_alert_at, assigned_driver_id")
       .eq("status", "confirmed")
       .not("assigned_driver_id", "is", null)
-      .gte("scheduled_at", new Date(now - 30 * 60000).toISOString())
+      .gte("scheduled_at", new Date(now - ARRIVED_WATCH_MS).toISOString())
       .lte("scheduled_at", new Date(now + 6 * 3600000).toISOString())
       .limit(200);
-    const upcoming = (rows ?? []).filter((b) => b.en_route_at || new Date(b.scheduled_at as string).getTime() <= now + 3 * 3600000);
+    const marks = await arrivalMarks(db, (rows ?? []).map((b) => b.id as string));
+    // As before: pickups from 30 minutes ago on. Older ones only while a driver who arrived hasn't started the trip.
+    const upcoming = (rows ?? []).filter((b) => {
+      const at = new Date(b.scheduled_at as string).getTime();
+      if (at < now - 30 * 60000 && !marks.get(b.id as string)?.arrived_at) return false;
+      return Boolean(b.en_route_at) || at <= now + 3 * 3600000;
+    });
     out.trips = upcoming.length;
     if (!upcoming.length) return out;
     const { data: locs } = await db
@@ -121,9 +137,12 @@ export async function checkAllEtas(): Promise<{ trips: number; checked: number; 
       if (position === "this_trip") {
         const r = await checkDriverEta(driverId);
         if (r.checked) out.checked++;
-        if (r.checked && (r.lateMin ?? 0) > LATE_ALERT_MIN && !b.late_alert_at) out.alerts++;
+        if (r.alerted) out.alerts++;
+        if (r.nudged) out.nudges++;
         continue;
       }
+      // The driver has been at the pickup: "no driver location" would be a false alarm too.
+      if (marks.get(b.id as string)?.arrived_at) continue;
       const minutesToPickup = Math.round((new Date(b.scheduled_at as string).getTime() - now) / 60000);
       if (minutesToPickup <= NO_SIGNAL_ALERT_MIN && !b.late_alert_at) {
         await alertTeam(db, { ...b, driverId } as AlertBooking, "no_location", { minutes: minutesToPickup }, `NO DRIVER LOCATION: ${b.booking_ref} · pickup in ${Math.max(0, minutesToPickup)} min`, [
@@ -205,6 +224,33 @@ export async function alertOverdueTrips(): Promise<number> {
 export interface EtaResult {
   checked: boolean;
   lateMin?: number;
+  /** The driver has been at the pickup: nothing is estimated. */
+  arrived?: boolean;
+  /** This check sent the team the late-driver alert. */
+  alerted?: boolean;
+  /** This check reminded the driver to tap "Cliente recogido". */
+  nudged?: boolean;
+}
+
+/**
+ * The driver arrived, the trip isn't started and the car is more than 1 km from the pickup: one
+ * push to the DRIVER's phone (bookings.pickup_nudge_at is claimed first). Spanish unless they use
+ * the app in English. Never the team.
+ */
+async function nudgeDriver(db: Db, bookingId: string, driverId: string): Promise<boolean> {
+  const claimed = await db
+    .from("bookings")
+    .update({ pickup_nudge_at: new Date().toISOString() })
+    .eq("id", bookingId)
+    .eq("status", "confirmed")
+    .eq("assigned_driver_id", driverId)
+    .not("arrived_at", "is", null)
+    .is("pickup_nudge_at", null)
+    .select("id");
+  if (!claimed.data?.length) return false;
+  const { data: who } = await db.from("profiles").select("app_lang").eq("id", driverId).maybeSingle();
+  const sent = await sendPush([driverId], { ...pickupNudgeText(who?.app_lang === "en" ? "en" : "es"), data: { screen: "trip", id: bookingId } }, "driver");
+  return sent > 0;
 }
 
 export async function checkDriverEta(driverId: string): Promise<EtaResult> {
@@ -230,6 +276,15 @@ export async function checkDriverEta(driverId: string): Promise<EtaResult> {
     if (!b || b.status !== "confirmed" || !b.scheduled_at || typeof pickup?.lat !== "number" || typeof pickup?.lng !== "number") {
       return { checked: false };
     }
+    const metersFromPickup = distanceMeters({ lat: loc.lat, lng: loc.lng }, { lat: pickup.lat, lng: pickup.lng });
+    const marks = (await arrivalMarks(db, [b.id])).get(b.id);
+    if (marks?.arrived_at) {
+      // Already at the pickup once: not late, nothing to estimate. Left without starting the trip? Remind the driver.
+      const nudged = pickupNudgeDue({ status: b.status, arrivedAt: marks.arrived_at, nudgedAt: marks.pickup_nudge_at, metersFromPickup })
+        ? await nudgeDriver(db, b.id, driverId)
+        : false;
+      return { checked: false, arrived: true, nudged };
+    }
     const pickupMs = new Date(b.scheduled_at).getTime();
     // Each check costs a Google traffic request: every 5 minutes in the last hour, every 10 before that.
     const every = pickupMs - now <= 60 * 60000 ? 5 * 60000 : 10 * 60000;
@@ -247,14 +302,16 @@ export async function checkDriverEta(driverId: string): Promise<EtaResult> {
       .update({ eta_at: new Date(etaMs).toISOString(), late_min: lateMin, eta_checked_at: new Date(now).toISOString() })
       .eq("driver_id", driverId);
 
-    if (lateMin > LATE_ALERT_MIN && !b.late_alert_at) {
+    let alerted = false;
+    if (lateAlertDue({ lateMin, alreadyAlerted: Boolean(b.late_alert_at), arrivedAt: null, metersFromPickup })) {
+      alerted = true;
       const positionAge = Math.round((now - new Date(loc.recorded_at).getTime()) / 60000);
       await alertTeam(db, { ...b, driverId }, "late_driver", { lateMin }, `LATE DRIVER: ${b.booking_ref} · about ${lateMin} min late`, [
         `The driver is about ${minutes} minutes from the pickup with current traffic and would arrive about ${lateMin} minutes late.`,
         positionAge > 10 ? `Their last position is ${positionAge} minutes old (parked, no signal, or the app stopped sharing).` : "",
       ]);
     }
-    return { checked: true, lateMin };
+    return { checked: true, lateMin, alerted };
   } catch (e) {
     console.error("[eta]", e);
     return { checked: false };

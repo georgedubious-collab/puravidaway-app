@@ -2824,6 +2824,74 @@ await expectOk("server removes the test booking", "server", "delete from public.
   await db.exec(`reset role; delete from public.admin_alert_prefs where admin_id = '${U.admin}'; delete from public.chat_rules_acceptances; delete from public.trip_chats where booking_id = ${CB}; delete from public.bookings where id = ${CB};`);
 }
 
+// --- Migration 0075: arrival at the pickup is recorded from the driver's position -------------
+{
+  const PA = "'10000000-0000-0000-0000-000000000751'"; // confirmed, pickup in 30 minutes, pickup point known
+  const PN = "'10000000-0000-0000-0000-000000000752'"; // confirmed, pickup in 40 minutes, pickup point unknown
+  const arrived = (id) => `select 1 from public.bookings where id = ${id} and arrived_at is not null`;
+  await expectRows("0075: 250 m is 250 m (haversine)", "server", "select 1 where abs(public.distance_m(9.9981, -84.1166, 9.9981 + 250.0 / 111195, -84.1166) - 250) < 2", 1);
+  await expectOk("0075: driver agrees to share location", "driver", "select public.set_location_consent(true)");
+  await expectOk("0075: server adds a trip with a known pickup point", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, status, assigned_driver_id, scheduled_at, origin, origin_coords, drive_minutes)
+    values (${PA}, '${U.client}', 'transfer', 100, 'confirmed', '${U.driver}', now() + interval '30 minutes', 'Hotel', '{"lat": 9.9981, "lng": -84.1166}', 120)`);
+  await expectRows("0075: a new trip has no arrival", "admin", arrived(PA), 0);
+  await expectRows("0075: a position 5 km away is accepted", "driver", "select 1 where public.report_location(9.9981 + 5000.0 / 111195, -84.1166, 10, 15, 0)", 1);
+  await expectRows("0075: …and does not count as arrived", "admin", arrived(PA), 0);
+  await expectOk("0075: server stores a late estimate", "server", `update public.driver_locations set eta_at = now() + interval '1 hour', late_min = 40 where driver_id = '${U.driver}'`);
+  await expectRows("0075: a different driver's position near the pickup is refused (no trip window)", "pending", "select 1 where not public.report_location(9.9981, -84.1166, 10, 0, 0)", 1);
+  await expectRows("0075: …and stamps nothing", "admin", arrived(PA), 0);
+  await expectBlocked("0075: the driver cannot write arrived_at directly", "driver", `update public.bookings set arrived_at = now() where id = ${PA}`, { affected: 0 });
+  await expectBlocked("0075: nor the reminder mark", "driver", `update public.bookings set pickup_nudge_at = now() where id = ${PA}`, { affected: 0 });
+  await expectBlocked("0075: a client cannot either", "client", `update public.bookings set arrived_at = now() where id = ${PA}`, { affected: 0 });
+  await expectRows("0075: a rough position (accuracy 2 km) near the pickup does not count", "driver", "select 1 where public.report_location(9.9981, -84.1166, 2000, 0, 0)", 1);
+  await expectRows("0075: …no arrival from a rough position", "admin", arrived(PA), 0);
+  await expectRows("0075: 200 m from the pickup is accepted", "driver", "select 1 where public.report_location(9.9981 + 200.0 / 111195, -84.1166, 10, 2, 0)", 1);
+  await expectRows("0075: …and stamps the arrival", "admin", arrived(PA), 1);
+  await expectRows("0075: …and clears the arrival estimate", "admin", `select 1 from public.driver_locations where driver_id = '${U.driver}' and eta_at is null and late_min is null`, 1);
+  await expectOk("0075: server notes the arrival time as 10 minutes ago", "server", `update public.bookings set arrived_at = now() - interval '10 minutes' where id = ${PA}`);
+  await expectRows("0075: another position at the pickup is accepted", "driver", "select 1 where public.report_location(9.9981, -84.1166, 10, 0, 0)", 1);
+  await expectRows("0075: …the arrival is stamped once (the first time stays)", "admin", `select 1 from public.bookings where id = ${PA} and arrived_at < now() - interval '9 minutes'`, 1);
+  await expectRows("0075: driving 5 km away keeps the arrival", "driver", "select 1 where public.report_location(9.9981 + 5000.0 / 111195, -84.1166, 10, 15, 0)", 1);
+  await expectRows("0075: …still arrived", "admin", arrived(PA), 1);
+  await expectOk("0075: server marks the driver's reminder as sent", "server", `update public.bookings set pickup_nudge_at = now() where id = ${PA}`);
+  await expectOk("0075: a change that isn't the driver or the pickup keeps it", "admin", `update public.bookings set flight_or_hotel_notes = 'Room 12', destination = 'SJO' where id = ${PA}`);
+  await expectRows("0075: …still arrived, reminder still marked", "admin", `select 1 from public.bookings where id = ${PA} and arrived_at is not null and pickup_nudge_at is not null`, 1);
+  await expectOk("0075: the team moves the pickup time", "admin", `update public.bookings set scheduled_at = now() + interval '45 minutes' where id = ${PA}`);
+  await expectRows("0075: a new pickup time clears the arrival and the reminder mark", "admin", `select 1 from public.bookings where id = ${PA} and arrived_at is null and pickup_nudge_at is null`, 1);
+  await expectRows("0075: back at the pickup: arrived again", "driver", "select 1 where public.report_location(9.9981, -84.1166, 10, 0, 0)", 1);
+  await expectRows("0075: …stamped for the new time", "admin", arrived(PA), 1);
+  await expectOk("0075: the team moves the pickup place", "admin", `update public.bookings set origin = 'Other hotel', origin_coords = '{"lat": 10.2, "lng": -84.3}' where id = ${PA}`);
+  await expectRows("0075: a new pickup place clears the arrival", "admin", arrived(PA), 0);
+  await expectRows("0075: the old place no longer counts", "driver", "select 1 where public.report_location(9.9981, -84.1166, 10, 0, 0)", 1);
+  await expectRows("0075: …not arrived at the new place", "admin", arrived(PA), 0);
+  await expectRows("0075: at the new place", "driver", "select 1 where public.report_location(10.2, -84.3, 10, 0, 0)", 1);
+  await expectRows("0075: …arrived", "admin", arrived(PA), 1);
+  await expectOk("0075: a saved road route on the same pickup point is not a new place", "admin", `update public.bookings set origin_coords = '{"lat": 10.2, "lng": -84.3, "route": {"totalMinutes": 120}}' where id = ${PA}`);
+  await expectRows("0075: …still arrived", "admin", arrived(PA), 1);
+  await expectOk("0075: server gives the other driver a vehicle-free assignment", "server", `update public.bookings set assigned_driver_id = '${U.pending}', assigned_vehicle_id = null where id = ${PA}`);
+  await expectRows("0075: a new driver clears the arrival", "admin", arrived(PA), 0);
+  await expectOk("0075: server gives the trip back, pickup more than an hour away", "server", `update public.bookings set assigned_driver_id = '${U.driver}', scheduled_at = now() + interval '2 hours' where id = ${PA}`);
+  await expectRows("0075: at the pickup two hours early is accepted", "driver", "select 1 where public.report_location(10.2, -84.3, 10, 0, 0)", 1);
+  await expectRows("0075: …but arrival only counts from one hour before the pickup", "admin", arrived(PA), 0);
+  await expectOk("0075: server brings the pickup to 20 minutes from now", "server", `update public.bookings set scheduled_at = now() + interval '20 minutes' where id = ${PA}`);
+  await expectRows("0075: at the pickup again", "driver", "select 1 where public.report_location(10.2, -84.3, 10, 0, 0)", 1);
+  await expectRows("0075: …arrived", "admin", arrived(PA), 1);
+  await expectRows("0075: driver taps Client picked up", "driver", `select public.driver_set_trip_status(${PA}, 'in_progress') as ref`, 1);
+  await expectOk("0075: server clears the arrival on the started trip to prove it is not stamped again", "server", `update public.bookings set arrived_at = null where id = ${PA}`);
+  await expectRows("0075: a position on a trip in progress", "driver", "select 1 where public.report_location(10.2, -84.3, 10, 0, 0)", 1);
+  await expectRows("0075: …does not stamp an arrival (only before the trip starts)", "admin", arrived(PA), 0);
+  await expectOk("0075: server ends that trip", "server", `update public.bookings set status = 'completed' where id = ${PA}`);
+  await expectOk("0075: server adds a trip without a pickup point", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, status, assigned_driver_id, scheduled_at, origin)
+    values (${PN}, '${U.client}', 'transfer', 100, 'confirmed', '${U.driver}', now() + interval '40 minutes', 'Somewhere')`);
+  await expectRows("0075: a position for a trip without a pickup point is accepted", "driver", "select 1 where public.report_location(10.2, -84.3, 10, 0, 0)", 1);
+  await expectRows("0075: …and never counts as arrived", "admin", arrived(PN), 0);
+  await expectRows("0075: drivers still cannot read booking rows", "driver", "select * from public.bookings", 0);
+  await expectRows("0075: report_location still returns only true/false", "admin", "select 1 from pg_proc where proname = 'report_location' and pg_get_function_result(oid) = 'boolean' and prosecdef", 1);
+  await expectOk("0075: driver withdraws consent", "driver", "select public.set_location_consent(false)");
+  await db.exec(`reset role; delete from public.bookings where id in (${PA}, ${PN});`);
+}
+
 // --- Report -----------------------------------------------------------------------------------
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);
