@@ -838,7 +838,7 @@ are 9 PM–7 AM Costa Rica time, as for the rating reminder. Each is marked in t
 - **1. Day-before reminder** (`src/lib/dayBeforeReminders.ts`, `/api/cron/trip-reminders`): for
   every booking that is `confirmed` with a driver assigned, when the pickup is **20 to 28 hours
   away** and it is not quiet hours, ONE push + email to the traveller (in `trips.language`) and ONE
-  push + email to the driver (Spanish, or English if `profiles.app_lang = 'en'`). If the whole
+  push + email to the driver (Spanish, or English if `profiles.app_lang = 'en'`). A driver who is suspended or rejected but still assigned gets no reminder (2026-12-30); the traveller still does. If the whole
   20–28 h window falls in quiet hours (pickups between about 1 and 3 AM), it goes out at 7 AM,
   still before the pickup. Bookings **confirmed less than 20 hours before the pickup** get none
   (`bookings.confirmed_at`, stamped by trigger whenever the status becomes confirmed; the
@@ -1618,7 +1618,7 @@ decides which jobs the driver receives, §5.3, migration 0038) ·
 "electric vehicle, if available" request, not a category and no price change, §5.3, migration 0042) ·
 `ins_policy_number` · `ins_insurance_expiry` date · `dekra_inspection_expiry` date ·
 `marchamo_year` int · `has_wifi` · `child_seats` · `stroller_space` · `pet_friendly` · `documents` jsonb (`insurance`, `dekra`, `marchamo`,
-`vehicle_registration`, `plate_photo`) · `photos` jsonb array (ordered, first = main photo; at least 2 on an approved vehicle; at most 8 from the app and website, 12 in the database) · `status` · `note` ·
+`vehicle_registration`, `plate_photo`; since 2026-12-30 "Aprobar vehículo" refuses a vehicle with any required document, photo or detail missing, like the driver approval) · `photos` jsonb array (ordered, first = main photo; at least 2 on an approved vehicle; at most 8 from the app and website, 12 in the database) · `status` · `note` ·
 `needs_review` · `reviewed_at` · `reviewed_by` · `created_at`
 
 **Driver and vehicle photos (2026-11-12, Jorge: "upload several pictures, selfie plus car pics, shown

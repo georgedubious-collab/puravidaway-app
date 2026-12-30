@@ -1018,7 +1018,14 @@ test.describe("T4 drivers", () => {
         ins_insurance_expiry: "2099-01-01",
         dekra_inspection_expiry: "2099-01-01",
         marchamo_year: 2099,
-        documents: { insurance: `${ana.id}/vehicles/2/insurance-0.pdf`, dekra: `${ana.id}/vehicles/2/dekra-0.pdf`, marchamo: `${ana.id}/vehicles/2/marchamo-0.pdf` },
+        // Every required vehicle document: approving refuses a vehicle with any missing (2026-12-30).
+        documents: {
+          insurance: `${ana.id}/vehicles/2/insurance-0.pdf`,
+          dekra: `${ana.id}/vehicles/2/dekra-0.pdf`,
+          marchamo: `${ana.id}/vehicles/2/marchamo-0.pdf`,
+          vehicle_registration: `${ana.id}/vehicles/2/vehicle_registration-0.pdf`,
+          plate_photo: `${ana.id}/vehicles/2/plate_photo-0.jpg`,
+        },
         photos: [`${ana.id}/vehicles/2/photo-0.jpg`, `${ana.id}/vehicles/2/photo-1.jpg`],
       })
       .select("id")

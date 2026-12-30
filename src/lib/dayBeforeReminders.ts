@@ -89,7 +89,16 @@ export async function sendDayBeforeReminders(now = new Date()): Promise<{ checke
   if (error) return { ...out, error: error.message };
   const rows = data ?? [];
   out.checked = rows.length;
-  const plan = planDayBeforeReminders(now, rows);
+  // The assigned drivers' status: a suspended or rejected driver gets no reminder (2026-12-30).
+  const driverIds = [...new Set(rows.map((r) => r.assigned_driver_id).filter((x): x is string => Boolean(x)))];
+  const { data: kycRows } = driverIds.length
+    ? await db.from("drivers").select("id, kyc_status").in("id", driverIds)
+    : { data: [] as { id: string; kyc_status: string }[] };
+  const kyc = new Map((kycRows ?? []).map((d) => [d.id as string, d.kyc_status as string]));
+  const plan = planDayBeforeReminders(
+    now,
+    rows.map((r) => ({ ...r, driver_kyc_status: r.assigned_driver_id ? (kyc.get(r.assigned_driver_id) ?? "unknown") : null })),
+  );
   if (!plan.traveller.length && !plan.driver.length) return out;
 
   const catalog = await getCatalog();

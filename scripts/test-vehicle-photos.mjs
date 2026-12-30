@@ -8,6 +8,7 @@
  * on an approved vehicle, can't delete storage files) is checked by `npm run test:db`.
  */
 import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import * as photos from "../src/lib/vehiclePhotos.ts";
 
 let passed = 0;
@@ -22,6 +23,22 @@ const root = new URL("..", import.meta.url).pathname;
 const read = (p) => readFileSync(root + p, "utf8");
 
 // --- The cap and the minimum, the same on the website and in the driver app ---------------------
+// driverKyc.ts imports its neighbours without ".ts"; add it for Node, then load it.
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith(".") && !/\.[a-z]+$/.test(specifier)) return nextResolve(`${specifier}.ts`, context);
+    return nextResolve(specifier, context);
+  },
+});
+const kycLib = await import("../src/lib/driverKyc.ts");
+// Approving a vehicle needs its documents and photos, like approving a driver (2026-12-30).
+{
+  const full = { plate: "AB123", make_model: "Geely EX5", year: 2026, passenger_capacity: 4, ins_insurance_expiry: "2030-01-01", dekra_inspection_expiry: "2027-11-01", marchamo_year: 2027, documents: Object.fromEntries(kycLib.VEHICLE_DOCS.filter((d) => d.required).map((d) => [d.key, "x/" + d.key])), photos: ["a", "b"] };
+  check("complete vehicle can be approved", kycLib.vehicleApprovalProblem(full, "es"), null);
+  const bare = { ...full, documents: {}, photos: [] };
+  check("vehicle without documents is refused", typeof kycLib.vehicleApprovalProblem(bare, "es") === "string" && /Todavía falta/.test(kycLib.vehicleApprovalProblem(bare, "es")), true);
+  check("refusal in English too", /Still missing/.test(kycLib.vehicleApprovalProblem(bare, "en") ?? ""), true);
+}
 check("cap", photos.MAX_VEHICLE_PHOTOS, 8);
 check("minimum", photos.MIN_VEHICLE_PHOTOS, 2);
 const app = read("apps/driver/src/upload.ts");
