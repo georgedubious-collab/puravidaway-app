@@ -10,6 +10,8 @@ export interface ApiResult<T = unknown> {
   ok: boolean;
   error?: string;
   data?: T;
+  /** The HTTP status of the answer; missing when the server wasn't reached. */
+  status?: number;
 }
 
 export async function api<T = unknown>(path: string, body?: Record<string, unknown>): Promise<ApiResult<T>> {
@@ -26,7 +28,7 @@ export async function api<T = unknown>(path: string, body?: Record<string, unkno
     const json = (await res.json().catch(() => null)) as (T & { ok?: boolean; error?: string }) | null;
     if (!json) return { ok: false, error: "We couldn't reach the server. Check your connection." };
     // A refusal keeps its other fields too (e.g. promoInvalid on a trip request).
-    return json.ok ? { ok: true, data: json } : { ok: false, error: json.error ?? "Something went wrong.", data: json };
+    return json.ok ? { ok: true, data: json, status: res.status } : { ok: false, error: json.error ?? "Something went wrong.", data: json, status: res.status };
   } catch {
     return { ok: false, error: "We couldn't reach the server. Check your connection." };
   }

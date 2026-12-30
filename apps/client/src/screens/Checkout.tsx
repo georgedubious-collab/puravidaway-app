@@ -5,6 +5,7 @@ import { Alert, Animated, Easing, Platform, ScrollView, View } from "react-nativ
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api";
 import { useBooking } from "../booking";
+import { cardSettled, checkoutView, withdrawRefusal } from "../checkoutState";
 import { useDemo } from "../demo";
 import { usd } from "../format";
 import { success } from "../haptics";
@@ -99,8 +100,9 @@ export function Checkout() {
     setBusy(false);
   }
   // Paid or held once the trips reload: every online booking of this trip has nothing left to pay.
+  // A withdrawn (cancelled) request has nothing left to pay either, and is not "paid" (checkoutState.ts).
   const trip = trips.find((x) => x.token === tripToken);
-  const cardDone = Boolean(cardCheckout && trip && trip.bookings.length > 0 && trip.bookings.every((b) => !b.payByCard));
+  const cardDone = cardSettled({ cardCheckout, withdrawn, bookings: trip?.bookings });
   const cardHeld = cardDone && Boolean(trip?.bookings.some((b) => (b.heldUsd ?? 0) > 0));
   useEffect(() => {
     if (cardDone && !paid) {
@@ -119,15 +121,17 @@ export function Checkout() {
     setError("");
     const res = await api("/client/cancel-request", { trip: tripToken });
     setBusy(false);
-    if (!res.ok) return setError(res.error ?? t("We couldn't change this request. Please try again.", "No pudimos cambiar esta solicitud. Inténtelo de nuevo."));
+    // The server's refusals are English only, so the app words them itself.
+    const refusal = withdrawRefusal(res.status, change);
+    if (!res.ok) return setError(t(refusal.en, refusal.es));
+    // Mark it withdrawn before the trips reload, so the reload can't read as "paid".
+    if (!(change && draft)) setWithdrawn(true);
     void reload();
     if (change && draft) {
       resetPlan(draft);
       if (draft.kind === "tour" && draft.tourId) nav.reset({ index: 1, routes: [{ name: "Tabs" }, { name: "TourDetail", params: { id: draft.tourId } }] });
       else nav.reset({ index: 1, routes: [{ name: "Tabs" }, { name: "BookRide" }] });
-      return;
     }
-    setWithdrawn(true);
   }
 
   function confirmCancel() {
@@ -146,19 +150,20 @@ export function Checkout() {
     nav.reset({ index: 0, routes: [{ name: "Tabs", params: { screen: "Trips" } }] });
   }
 
-  const canPayNow = payOnline && !paid && (testCheckout || Boolean(cardCheckout)) && Boolean(tripToken);
+  const view = checkoutView({ paid, withdrawn });
+  const canPayNow = payOnline && view === "sent" && (testCheckout || Boolean(cardCheckout)) && Boolean(tripToken);
   return (
     <ScrollView style={S.screen} contentContainerStyle={{ paddingTop: insets.top + SP.xl, paddingHorizontal: SP.page, paddingBottom: insets.bottom + SP.xl, gap: SP.lg }} showsVerticalScrollIndicator={false}>
       <Bar style="dark" />
       <View style={{ alignItems: "center", gap: 8, paddingBottom: 4 }}>
-        <SuccessMark done={paid} />
+        <SuccessMark done={view === "paid"} />
         <Text accessibilityRole="header" style={[T.display, { textAlign: "center" }]}>
-          {paid ? t("Payment received", "Pago recibido") : withdrawn ? t("Request cancelled", "Solicitud cancelada") : t("Request sent", "Solicitud enviada")}
+          {view === "cancelled" ? t("Request cancelled", "Solicitud cancelada") : view === "paid" ? t("Payment received", "Pago recibido") : t("Request sent", "Solicitud enviada")}
         </Text>
         <Text style={[T.body, { textAlign: "center" }]}>
-          {withdrawn
+          {view === "cancelled"
             ? t("Nothing was charged. You can book again any time.", "No se cobró nada. Puede reservar de nuevo cuando quiera.")
-            : paid
+            : view === "paid"
             ? cardHeld
               ? t("Thank you! Your card is held and charged once your driver is confirmed.", "¡Gracias! Su tarjeta queda retenida y se cobra cuando su conductor esté confirmado.")
               : t("Thank you! Your trip is paid.", "¡Gracias! Su viaje está pagado.")
@@ -167,18 +172,20 @@ export function Checkout() {
               : t("We got your request. Nothing has been charged.", "Recibimos su solicitud. No se ha cobrado nada.")}
         </Text>
       </View>
-      <Card>
-        <Text style={T.label}>{t("What happens next", "Qué sigue")}</Text>
-        <IconLine icon="person-circle-outline" color={C.emerald} text={t("Our team confirms your driver and pickup time.", "Nuestro equipo confirma su conductor y la hora de recogida.")} />
-        <IconLine icon="notifications-outline" color={C.emerald} text={t("You get a notification and an email.", "Recibirá una notificación y un correo electrónico.")} />
-        <IconLine icon="map-outline" color={C.emerald} text={t("The trip is in My trips, with your driver, the car and a chat.", "El viaje aparece en Mis viajes, con su conductor, el vehículo y un chat.")} />
-      </Card>
+      {view === "cancelled" ? null : (
+        <Card>
+          <Text style={T.label}>{t("What happens next", "Qué sigue")}</Text>
+          <IconLine icon="person-circle-outline" color={C.emerald} text={t("Our team confirms your driver and pickup time.", "Nuestro equipo confirma su conductor y la hora de recogida.")} />
+          <IconLine icon="notifications-outline" color={C.emerald} text={t("You get a notification and an email.", "Recibirá una notificación y un correo electrónico.")} />
+          <IconLine icon="map-outline" color={C.emerald} text={t("The trip is in My trips, with your driver, the car and a chat.", "El viaje aparece en Mis viajes, con su conductor, el vehículo y un chat.")} />
+        </Card>
+      )}
 
-      {withdrawn ? (
+      {view === "cancelled" ? (
         <Card>
           <IconLine icon="checkmark-circle-outline" color={C.emerald} text={t("Your request was cancelled. Nothing was charged.", "Su solicitud fue cancelada. No se cobró nada.")} />
         </Card>
-      ) : payOnline && !paid ? (
+      ) : payOnline && view === "sent" ? (
         <Card>
           <View style={S.row}>
             <Text style={T.bodyStrong}>{t("To pay online", "Por pagar en línea")}</Text>
@@ -224,7 +231,7 @@ export function Checkout() {
           )}
         </Card>
       ) : null}
-      {!payOnline ? (
+      {!payOnline && view !== "cancelled" ? (
         <Card>
           <IconLine icon="cash-outline" text={t("You'll pay your driver in cash on the day. The amount is in My trips.", "Pagará a su conductor en efectivo el día del viaje. El monto está en Mis viajes.")} />
         </Card>
