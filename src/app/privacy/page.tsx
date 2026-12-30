@@ -241,7 +241,9 @@ export default function PrivacyPage() {
           account, straight away. Your bookings and their payments and messages stay as accounting
           records (section 7), booked rides still go ahead, and you can still open each trip with the
           link in your booking email. Deleting the account doesn’t cancel a ride: to cancel, contact us
-          first.
+          first. In the driver app, My account → “Delete my account” does the same for drivers once no
+          trip is still assigned or unsettled. Step by step, and how to ask us without the app:{" "}
+          <Link href="/delete-account">Delete your account</Link>.
         </p>
         <p>
           To use any of these rights, message us (section 10) from the email or phone number you used,
