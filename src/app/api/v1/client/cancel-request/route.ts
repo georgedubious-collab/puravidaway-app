@@ -1,4 +1,5 @@
 import { TRIP_TOKEN } from "@/lib/bookings";
+import { refreshDemand } from "@/lib/demandRefresh";
 import { unpaidRequestCancellable } from "@/lib/cardHold";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { json, signedIn } from "../../shared";
@@ -47,6 +48,7 @@ export async function POST(req: Request) {
     .select("id");
   if (upErr) return json({ ok: false, error: "Please try again in a moment." }, 503);
   const cancelled = (done ?? []).map((r) => r.id as string);
+  if (cancelled.length) refreshDemand();
   if (cancelled.length) {
     await db.from("booking_events").insert(
       cancelled.map((id) => ({

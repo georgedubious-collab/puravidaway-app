@@ -40,7 +40,7 @@ export interface PinnedPrice {
  *     seeded by migration 0058).
  *   - La Fortuna (Arenal) ↔ Monteverde, about 4–5% under Daytrip's $197 low / $200 sedan
  *     (Jorge, 2026-12-30; the formula was 25% under). Added to the live table by hand at
- *     /admin/pricing, so no migration seeds it.
+ *     /admin/pricing; migration 0074 seeds the same prices where the pair has none.
  */
 const PINNED_ROUTES: readonly (readonly [HubId, HubId, readonly (readonly [string, number])[]])[] = [
   ["SJO", "PuertoJimenez", [["economy", 48900], ["sedan", 49900], ["suv", 54900], ["4x4", 58500], ["van", 60500]]],

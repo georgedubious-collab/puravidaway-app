@@ -89,6 +89,7 @@ ride price = max( minimum fare,  base + per-km × road km + per-hour × drive ho
              × vehicle factor
              × area factor (where drivers are scarce)
              × season multiplier (already in the database)
+             × busy-day factor for the pickup date (§4.6; 1.00 while it is switched off)
              × night-pickup premium (only when the pickup is at night; built 2026-11-11,
                `docs/PROJECT.md` §6.6: +20% from 10 PM to 4 AM, values in the database)
              + stops (as extras, §5) + ferry / boat costs
@@ -151,10 +152,11 @@ Pickups and local companies.** Three changes, all made by hand in the live datab
    | ---: | ---: | ---: | ---: | ---: |
    | $187 | $192 | $230 | $250 | $259 |
 
-A database built only from the migrations (the test database of `npm run test:db` and
-`npm run e2e:full`) still has the earlier values: minimum $120, high ×1.15, peak ×1.25 and no
-La Fortuna ↔ Monteverde pin. Those tests check the rules with those numbers and were left as
-they are.
+Since migration 0074 (2026-12-30) a database built only from the migrations (the test database
+of `npm run test:db` and `npm run e2e:full`, or a rebuild) has the same values: minimum $60,
+every season ×1.00 and the La Fortuna ↔ Monteverde pin. The migration only changes a value that
+is still the old seeded one, so on the live database, already changed by hand, it does nothing.
+The tests that expected the old numbers were updated in the same pull request.
 
 **Puerto Jiménez (added 2026-11-12, for Jorge to review):** same formula, no special case. SJO →
 Puerto Jiménez 370 km / 6 h → Standard **$423** (Daytrip Sedan $530, Lite $518), back $486 with
@@ -235,6 +237,88 @@ formula covers everything, and fixed prices exist where marketing needs a round 
 Code: `src/lib/pinnedPrices.ts` (the rule), `rideDriveCents()` in `src/lib/pricing.ts` (the one
 place it is applied), table `pinned_route_prices` (public read, admin write). Tests:
 `npm run test:pinned`, `npm run test:db`. Assumptions for Jorge: `docs/PROJECT.md` §9 #26.
+
+### 4.6 Busy-day pricing — built 2026-12-30 (migration 0074), switched OFF until Jorge turns it on
+
+Jorge, 2026-12-30: "can we use some sort of system where the prices go higher or lower based
+off demand instead of just doing it by periods". Three options were put to him; he chose
+**option 1 now** (this section) and **option 3 later**, once there is data (full dynamic
+pricing from searches, how far ahead people book and how popular a route is).
+
+**The rule.** Jorge sets one number, how many rides a day the team can handle (the *daily
+capacity*), and the steps. All of it is at `/admin/pricing` → "Precios por demanda (días llenos)":
+
+| Setting | Default | Limits |
+| :--- | :--- | :--- |
+| On / off | **off** | |
+| Rides a day we can handle | 10 | 0–1000 (0 = no busy-day pricing) |
+| Step 1: from this % full → this much more | 70% → +10% | surcharge 0–30% |
+| Step 2: from this % full → this much more | 90% → +20% | surcharge 0–30%, never below step 1 |
+| Quiet day: below this % full → this much less | 0% → 0% (off) | discount 0–15% |
+
+- **How full a day is** = bookings with a pickup on that **Costa Rica calendar day** ÷ the daily
+  capacity. Rides and day tours both count (each needs a driver and a vehicle). A pickup at
+  11:30 PM belongs to that day, not to the next one (the database stores UTC).
+- **Which bookings count:** posted and waiting for a driver (`pending_bids`), `confirmed`,
+  `in_progress`, `completed`, and `pending_payment` once something has been paid (a card payment
+  waiting for the team). **Not counted:** cancelled bookings, requests nobody has paid for yet
+  (including a cash request the team has not accepted) and test bookings (a payment marked `test`).
+- With capacity 10: 7 or 8 rides → +10%; 9 or more → +20%. The comparison is done in whole
+  numbers (rides × 100 against % × capacity), so 7 of 10 is exactly 70%. A day never costs more
+  than +30% or less than −15% because of demand, whatever is stored: the form, the database and
+  the code each refuse or cap it.
+- **Where the factor goes in the price:** exactly where the season multiplier goes, and the two
+  multiply (`priceSeasonForYmd()` in `src/lib/catalogModel.ts`). So it applies to the ride and
+  its stops, to day tours, and **on top of a pinned route price**, as the season does (§4.5: a
+  pin replaces the formula, not what comes after it). The night premium is worked out on the
+  busy-day price. Ferries, the cash fee, promo codes and the commission keep their formulas;
+  the driver's payout (80% after pass-throughs) rises with the price.
+- **A booking keeps its price.** The factor is only used when a price is made. Nothing
+  re-prices a booking when its day fills up or empties later. (When the team moves a booking to
+  another date or place, the edit form shows today's price for the new date next to the old one
+  and keeps the old price unless the team chooses the new one, as before.)
+- **Travellers see no label.** No "+10% busy day" badge on the website or in the app: they see
+  the price for their date. The app's quote still has its `season` field, which stays the
+  season's own name and percentage (0 today). The Terms and the cancellation page now say
+  "Prices can vary by date; the price shown before you book is the price you pay", and the
+  site no longer says "no surge" (it keeps "no fuel surcharge" and "price confirmed before
+  you pay").
+- **The team sees it.** Under the settings, `/admin/pricing` lists the next days that have
+  rides: date, rides, % full and the price change.
+- **Quiet-day discount, a warning.** A date far in the future is almost always empty, so with
+  the discount on, nearly every far-off date is discounted, not just slow days next week. That
+  is why it is off by default; a discount that only applies close to the date belongs to
+  option 3.
+
+**How it is built.**
+
+- The rule is one small file of whole-number arithmetic, `src/lib/demandPricing.ts`
+  (`demandFactorBps`, `buildDemandCalendar`, `demandMultiplierBps`).
+- The server counts the rides per day (`busy_day_counts()`, migration 0074) and turns them into
+  a multiplier per date for the next 365 days. **Only the multipliers, and only for the dates
+  that differ, travel inside the catalog** the website and the apps already receive
+  (`catalog.demand`); ride counts and the capacity never leave the server.
+- The website (which prices in the browser), the app's quote API and the server's re-check when
+  a request is sent all call the same function with that catalog, so they agree to the cent.
+- The counts are read again every 5 minutes, and at once when a booking is made, paid, posted,
+  cancelled or moved, or a price setting is saved (`refreshDemand()`). A visitor whose page was
+  loaded before a date crossed a step is told "Some prices have changed since you added them.
+  Please check the new totals and send again", with the new totals, by the check that already
+  existed (`priceTripItems` in `src/app/trip/actions.ts`); nobody is charged a price they did
+  not see.
+- If the counts cannot be read, prices are the plain ones (never a guess).
+- Tests: `npm run test:busy-day` (the steps and their edges, the cap, the discount, off,
+  capacity 0, season × demand, pinned routes, night, ferries, tours, payout, website = server,
+  the "prices changed" case, the team's table) and `npm run test:db` (who may change the
+  settings, the limits, Costa Rica day boundaries, which bookings count, what a visitor or a
+  traveller can count, the migration run twice).
+
+**For option 3 (data, from 2026-12-30).** Table `quote_search_counts`: per day, town pair and
+travel date, how many price quotes were asked. Numbers only: no person, no IP address, no hotel
+name (a typed place counts as its nearest town). Only the team can read it. **Today it is
+filled by the customer app's quotes only**; the website works prices out in the browser without
+asking the server, so its searches are not counted yet (that needs a small extra request from
+the page, left for the option 3 work).
 
 ## 5. Stops as paid extras (Jorge 2026-11-08)
 

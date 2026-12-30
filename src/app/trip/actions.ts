@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { localizeCatalog, placeNameFor } from "@/lib/catalogEs";
 import { getCatalog } from "@/lib/catalogSource";
+import { refreshDemand } from "@/lib/demandRefresh";
 import { requireRole } from "@/lib/auth";
 import { cashAllowed, itemPaymentMode, parsePaymentMode } from "@/lib/cart";
 import { noticeRefuses, tooSoonMessage } from "@/lib/bookingNotice";
@@ -337,6 +338,8 @@ async function saveTripRequest(input: TripRequestInput, team: TeamEntry | null):
       return { ok: false, error: "We couldn't save your request. Please try again or send it on WhatsApp." };
     }
     const refs = (data ?? []).map((r) => r.booking_ref as string);
+    // Busy-day pricing: count the days' rides again for the next price shown.
+    refreshDemand();
     // One redemption per discounted booking (counts towards the code's limits; money report).
     if (promo) {
       const redemptions = (data ?? [])

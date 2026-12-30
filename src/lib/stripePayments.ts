@@ -14,6 +14,7 @@ import {
   type PayableBooking,
 } from "./cardHold";
 import { todayInCostaRica } from "./dates";
+import { refreshDemand } from "./demandRefresh";
 import { ADMIN_EMAIL, SITE_URL } from "./email";
 import { sendHeldNotices } from "./requestNotices";
 import { createSupabaseAdminClient } from "./supabase/admin";
@@ -271,6 +272,8 @@ async function addToBooking(db: Db, bookingId: string, d: { held?: number; paid?
     console.error("[stripe] booking amount not saved", bookingId, up.error.message);
     return false;
   }
+  // A paid request now counts towards its day (busy-day pricing).
+  if (d.paid) refreshDemand();
   return true;
 }
 

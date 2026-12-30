@@ -3,6 +3,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { EXTRA_AREAS, HUBS, isStopEntrance, type HubId } from "@/lib/catalog";
 import { PIN_CLASS_ALIAS } from "@/lib/pinnedPrices";
+import { DEMAND_MAX_CAPACITY, DEMAND_MAX_DISCOUNT_BPS, DEMAND_MAX_FILL_PCT, DEMAND_MAX_SURCHARGE_BPS } from "@/lib/demandPricing";
 import { CATALOG_TAG } from "@/lib/catalogSource";
 import { requireRole } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -56,6 +57,13 @@ const FIELD_ES: Record<string, string> = {
   night_premium_percent: "Recargo nocturno",
   night_start_hour: "Desde (hora)",
   night_end_hour: "Hasta (hora)",
+  demand_daily_capacity: "Traslados por día que podemos atender",
+  demand_step1_fill_pct: "Paso 1: desde (% lleno)",
+  demand_step1_percent: "Paso 1: recargo",
+  demand_step2_fill_pct: "Paso 2: desde (% lleno)",
+  demand_step2_percent: "Paso 2: recargo",
+  demand_quiet_fill_pct: "Día tranquilo: por debajo de (% lleno)",
+  demand_quiet_percent: "Día tranquilo: descuento",
   ride_base_fare: "Tarifa base",
   ride_per_km: "Por km",
   ride_per_hour: "Por hora de manejo",
@@ -425,6 +433,69 @@ async function saveNightPremiumImpl(fd: FormData) {
 
 export async function saveNightPremium(_prev: FormState, fd: FormData): Promise<FormState> {
   return run(() => saveNightPremiumImpl(fd));
+}
+
+/**
+ * Busy-day pricing (migration 0074, src/lib/demandPricing.ts): on / off, the rides per day the
+ * team can handle, two steps (from X% full → +Y%) and an optional quiet-day discount. Percentages
+ * are whole numbers in the form and stored as basis points. Never above +30% or below −15%; the
+ * database refuses those too.
+ */
+async function saveDemandPricingImpl(fd: FormData) {
+  await requireRole("admin", "/admin/pricing");
+  const whole = (key: string, min: number, max: number) => {
+    const n = decimal(fd, key, min, max);
+    if (!Number.isInteger(n)) throw new InputError(`${fieldEs(key)}: debe ser un número entero de ${min} a ${max}`, `${fieldEn(key)} must be a whole number, ${min}–${max}`);
+    return n;
+  };
+  const capacity = whole("demand_daily_capacity", 0, DEMAND_MAX_CAPACITY);
+  const step1Pct = whole("demand_step1_fill_pct", 1, DEMAND_MAX_FILL_PCT);
+  const step2Pct = whole("demand_step2_fill_pct", 1, DEMAND_MAX_FILL_PCT);
+  const step1 = whole("demand_step1_percent", 0, DEMAND_MAX_SURCHARGE_BPS / 100);
+  const step2 = whole("demand_step2_percent", 0, DEMAND_MAX_SURCHARGE_BPS / 100);
+  const quietPct = whole("demand_quiet_fill_pct", 0, 100);
+  const quiet = whole("demand_quiet_percent", 0, DEMAND_MAX_DISCOUNT_BPS / 100);
+  const enabled = checked(fd, "demand_enabled");
+  if (step2Pct < step1Pct || step2 < step1) {
+    throw new InputError(
+      "El paso 2 debe empezar en un % igual o mayor que el paso 1 y cobrar un recargo igual o mayor.",
+      "Step 2 must start at the same or a higher % than step 1 and charge the same or a higher surcharge.",
+    );
+  }
+  if (quietPct > step1Pct) {
+    throw new InputError(
+      "El límite del día tranquilo no puede ser mayor que el % del paso 1.",
+      "The quiet-day limit can't be above step 1's %.",
+    );
+  }
+  if (enabled && capacity === 0) {
+    throw new InputError(
+      "Para activar los precios por demanda, indique cuántos traslados por día podemos atender (1 o más).",
+      "To switch busy-day pricing on, enter how many rides a day we can handle (1 or more).",
+    );
+  }
+  const supabase = (await createSupabaseServerClient())!;
+  const { data, error } = await supabase
+    .from("pricing_settings")
+    .upsert({
+      id: true,
+      demand_enabled: enabled,
+      demand_daily_capacity: capacity,
+      demand_step1_fill_pct: step1Pct,
+      demand_step1_bps: step1 * 100,
+      demand_step2_fill_pct: step2Pct,
+      demand_step2_bps: step2 * 100,
+      demand_quiet_fill_pct: quietPct,
+      demand_quiet_bps: quiet * 100,
+    })
+    .select("id");
+  if (error) throw new Error(error.message);
+  if (!data?.length) throw NOTHING_SAVED;
+  done();
+}
+
+export async function saveDemandPricing(_prev: FormState, fd: FormData): Promise<FormState> {
+  return run(() => saveDemandPricingImpl(fd));
 }
 
 /** Gulf of Nicoya ferry fares per crossing in colones, and the colones-per-dollar rate (migration 0015). */

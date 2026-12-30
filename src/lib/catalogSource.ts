@@ -22,9 +22,13 @@ import {
 } from "./catalog";
 import { BUILT_IN_CATALOG, type CatalogData } from "./catalogModel";
 import { CUSTOM_STOP_LIMITS_DEFAULT, type CustomStopLimits } from "./customStops";
+import { addDays, todayInCostaRica } from "./dates";
+import { DEMAND_SETTINGS_DEFAULT, DEMAND_WINDOW_DAYS, buildDemandCalendar, readDemandSettings, type DayCount, type DemandSettings } from "./demandPricing";
+import { DEMAND_TAG } from "./demandRefresh";
 import { NIGHT_PREMIUM_DEFAULT, type NightPremium } from "./nightPremium";
 import { DRIVER_COMMISSION_BPS_DEFAULT } from "./payout";
 import { PINNED_PRICES_DEFAULT, readPinnedPrices } from "./pinnedPrices";
+import { createSupabaseAdminClient } from "./supabase/admin";
 import { createSupabasePublicClient } from "./supabase/server";
 
 export const CATALOG_TAG = "catalog";
@@ -42,7 +46,8 @@ export async function getCatalog(): Promise<CatalogData> {
   const db = createSupabasePublicClient();
   if (!db) return BUILT_IN_CATALOG;
   try {
-    return await cachedDatabaseCatalog();
+    const { catalog, demandSettings } = await cachedDatabaseCatalog();
+    return await withDemand(catalog, demandSettings);
   } catch (e) {
     // Not cached: the next visitor tries the database again instead of
     // seeing old built-in prices for an hour.
@@ -52,12 +57,48 @@ export async function getCatalog(): Promise<CatalogData> {
 }
 
 /** Only successful database reads are cached (a thrown error is never stored). */
-const cachedDatabaseCatalog = unstable_cache(loadDatabaseCatalog, ["catalog-v11"], {
+const cachedDatabaseCatalog = unstable_cache(loadDatabaseCatalog, ["catalog-v12"], {
   tags: [CATALOG_TAG],
   revalidate: 3600,
 });
 
-async function loadDatabaseCatalog(): Promise<CatalogData> {
+/**
+ * Busy-day pricing (src/lib/demandPricing.ts): add the multiplier of each date that differs
+ * from the plain price. The rides per day are counted with the server's own key and stay here;
+ * the catalog (which goes to the browser and the apps) only gets the multipliers. When it is
+ * switched off, or the counts can't be read, the catalog is returned as it is: plain prices.
+ */
+async function withDemand(catalog: CatalogData, settings: DemandSettings): Promise<CatalogData> {
+  if (!settings.enabled || settings.dailyCapacity <= 0) return catalog;
+  const from = todayInCostaRica();
+  const to = addDays(from, DEMAND_WINDOW_DAYS);
+  try {
+    return { ...catalog, demand: buildDemandCalendar(await cachedDayCounts(from, to), settings, from, to) };
+  } catch (e) {
+    console.error("[PuraVidaWay] Busy-day pricing skipped (plain prices); the day counts could not be read:", e);
+    return catalog;
+  }
+}
+
+/**
+ * Rides per Costa Rica day (busy_day_counts(), migration 0074). Re-read every 5 minutes and at
+ * once when a booking is made, paid, cancelled or moved (refreshDemand()), or a price setting
+ * is saved. A failed read throws and is never cached.
+ */
+const cachedDayCounts = unstable_cache(loadDayCounts, ["demand-day-counts-v1"], {
+  tags: [CATALOG_TAG, DEMAND_TAG],
+  revalidate: 300,
+});
+
+async function loadDayCounts(from: string, to: string): Promise<DayCount[]> {
+  const db = createSupabaseAdminClient();
+  if (!db) throw new Error("the server key is not set");
+  const { data, error } = await db.rpc("busy_day_counts", { p_from: from, p_to: to });
+  if (error) throw error;
+  return ((data ?? []) as { day: string; rides: number }[]).map((r) => ({ day: String(r.day), rides: Number(r.rides) }));
+}
+
+async function loadDatabaseCatalog(): Promise<{ catalog: CatalogData; demandSettings: DemandSettings }> {
   const db = createSupabasePublicClient()!;
   {
     const [vehicles, stops, tours, seasons, ranges, settings, hubPricing, pinned] = await Promise.all([
@@ -94,7 +135,7 @@ async function loadDatabaseCatalog(): Promise<CatalogData> {
       if (f !== null && (AREA_IDS as readonly string[]).includes(h.hub_id)) areaFactorBps[h.hub_id as AreaId] = f;
     }
 
-    return {
+    const catalog: CatalogData = {
       source: "database",
       vehicles: vehicles.data.map((v) => ({
         id: v.id,
@@ -176,7 +217,11 @@ async function loadDatabaseCatalog(): Promise<CatalogData> {
       pinnedPrices,
       customStopLimits: readCustomStopLimits(settings.data),
       driverCommissionBps: bpsOrNull(settings.data?.driver_commission_bps == null ? null : Number(settings.data.driver_commission_bps) / 10000, 0, 5000) ?? DRIVER_COMMISSION_BPS_DEFAULT,
+      // Filled in per request by withDemand(); the cached catalog itself never holds it.
+      demand: null,
     };
+    // The busy-day settings (daily capacity, steps) stay on the server, next to the catalog.
+    return { catalog, demandSettings: settings.error ? DEMAND_SETTINGS_DEFAULT : readDemandSettings(settings.data) };
   }
 }
 

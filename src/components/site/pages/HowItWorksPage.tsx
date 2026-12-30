@@ -34,7 +34,7 @@ export function HowItWorksPage({ lang, cashFeeBps }: { lang: PublicLang; cashFee
       },
       {
         title: "See a fixed price",
-        text: "See a fixed price per vehicle, with the season already included, before you book. The price you see is the price you pay: no surge and no fuel surcharge.",
+        text: "See a fixed price per vehicle, with the season already included, before you book. The price you see is the price you pay, with no fuel surcharge.",
       },
       {
         title: "Send your request and choose how to pay",
@@ -60,7 +60,7 @@ export function HowItWorksPage({ lang, cashFeeBps }: { lang: PublicLang; cashFee
       },
       {
         title: "Vea un precio fijo",
-        text: "Vea un precio fijo por vehículo, con la temporada ya incluida, antes de reservar. El precio que ve es el que paga: sin tarifas dinámicas ni recargo por combustible.",
+        text: "Vea un precio fijo por vehículo, con la temporada ya incluida, antes de reservar. El precio que ve es el que paga, sin recargo por combustible.",
       },
       {
         title: "Envíe su solicitud y elija cómo pagar",

@@ -24,6 +24,7 @@ import {
   type VehicleClass,
 } from "./catalog";
 import { CUSTOM_STOP_LIMITS_DEFAULT, type CustomStopLimits } from "./customStops";
+import { combineBps, demandMultiplierBps, type DemandCalendar } from "./demandPricing";
 import { NIGHT_PREMIUM_DEFAULT, type NightPremium } from "./nightPremium";
 import { DRIVER_COMMISSION_BPS_DEFAULT } from "./payout";
 import { PINNED_PRICES_DEFAULT, type PinnedPrice } from "./pinnedPrices";
@@ -63,6 +64,12 @@ export interface CatalogData {
   pinnedPrices: PinnedPrice[];
   /** Limits for "add your own stop" (pricing_settings, migration 0057; src/lib/customStops.ts). */
   customStopLimits: CustomStopLimits;
+  /**
+   * Busy-day pricing (src/lib/demandPricing.ts, migration 0074): the multiplier of each travel
+   * date that differs from the plain price, or null when it is off. Multipliers only: how many
+   * rides a day has is never part of the catalog.
+   */
+  demand: DemandCalendar | null;
 }
 
 /**
@@ -83,6 +90,18 @@ export function seasonForYmd(ymd: string, catalog: CatalogData): Season {
     if (s && (!best || s.priority > best.priority)) best = s;
   }
   return best ?? catalog.seasons.find((s) => s.isDefault) ?? catalog.seasons[0];
+}
+
+/**
+ * The season to PRICE a travel date with: the date's season with its multiplier × the date's
+ * busy-day multiplier (demandMultiplierBps). Every price for a date uses this one; the plain
+ * seasonForYmd() is only for showing the season's own name and percentage, so busy-day pricing
+ * never appears as a label.
+ */
+export function priceSeasonForYmd(ymd: string, catalog: CatalogData): Season {
+  const season = seasonForYmd(ymd, catalog);
+  const demandBps = demandMultiplierBps(ymd, catalog);
+  return demandBps === 10000 ? season : { ...season, multiplierBps: combineBps(season.multiplierBps, demandBps) };
 }
 
 /** Built-in season dates: high Dec–Apr, peak Dec 20–Jan 5 and Palm Sunday → Easter Sunday. */
@@ -123,4 +142,5 @@ export const BUILT_IN_CATALOG: CatalogData = {
   nightPremium: NIGHT_PREMIUM_DEFAULT,
   pinnedPrices: PINNED_PRICES_DEFAULT,
   customStopLimits: CUSTOM_STOP_LIMITS_DEFAULT,
+  demand: null,
 };
