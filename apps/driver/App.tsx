@@ -192,6 +192,12 @@ function Home({ session }: { session: Session }) {
     await supabase.auth.signOut();
   }
 
+  /** The account was deleted on the server: stop location and forget the sign-in on this phone. */
+  async function afterDeleted() {
+    await stopTracking().catch(() => {});
+    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+  }
+
   function go(s: Section) {
     setSection(s);
     setTripId(null);
@@ -249,6 +255,7 @@ function Home({ session }: { session: Session }) {
             driver={driver}
             vehicles={vehicles}
             onSignOut={signOut}
+            onDeleted={() => void afterDeleted()}
             location={location}
           />
         )}

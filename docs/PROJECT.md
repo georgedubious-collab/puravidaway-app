@@ -2062,7 +2062,17 @@ multi-day trips were retired (§1, §5.5) and are not on the roadmap.
     not be Jorge personally or Costa Rica Travel Planner, or the store would show that name as the
     seller (brand separation, §10). Check ICT / tax registration needs with the notary.
 15. **Account deletion and data retention.** Both stores require users to be able to delete their
-    account. **Decided for travellers (Jorge, 2026-12-19), built:** traveller app → Account →
+    account. **Drivers (2026-12-30), built:** driver app → My account → "Delete my account" (two
+    taps, it explains first), `POST /api/v1/driver/delete-account`. Refused while a trip is still
+    assigned (not completed or cancelled: the team reassigns it first) or a completed trip isn't
+    settled (`driverDeletionRefusal`, `src/lib/accountDeletion.ts`, `npm run test:account-deletion`);
+    team accounts refused. Otherwise it writes who drove each of their bookings into the booking's
+    history (`booking_events`, action `assignment`, because `bookings.assigned_driver_id` is emptied),
+    unlinks their chat messages (kept on the bookings), deletes every file in their folder of
+    `driver-kyc-docs`, their push tokens and the sign-in, which removes the profile, driver record,
+    vehicles, offers, reviews, location and calendar (on delete cascade). Public page for both
+    stores: `/delete-account` (ES `/es/eliminar-cuenta`), linked from the Privacy Policy; by email or
+    WhatsApp without the app, done within 30 days. **Decided for travellers (Jorge, 2026-12-19), built:** traveller app → Account →
     "Delete my account" (two taps on the same screen; it explains first) removes the sign-in, its
     profile (name, phone, email saved with the account) and every push token, at once. Bookings,
     past and upcoming, stay for accounting with `client_id` emptied; rides still happen; trips stay
@@ -2337,7 +2347,8 @@ These take weeks, so they can start before any app code:
    a two-week closed test with outside testers before publishing; verify the current rule.)
 4. **Public privacy policy and terms pages** on the website — both stores require the link.
 5. **Account deletion** inside the apps, plus a web link (§9 #15). Traveller app: built
-   2026-12-19. Driver app and the web link: still to do.
+   2026-12-19. Driver app and the public page `/delete-account` (ES `/es/eliminar-cuenta`, the link
+   for both stores' forms): built 2026-12-30.
 6. **Privacy forms**: Apple's privacy labels and Google's Data safety form (contact details,
    location for drivers, photos/documents for KYC).
 7. **Reviewer test logins**: a demo traveller and a demo approved driver with sample trips, so

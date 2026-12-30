@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { watchErrors } from "./helpers";
 
 /** Every main public page opens, has a heading, and reports no errors in the browser. */
-const PAGES = ["/", "/es", "/transfers", "/tours", "/how-it-works", "/our-drivers", "/faq", "/contact", "/cancellation", "/terms", "/privacy", "/login"];
+const PAGES = ["/", "/es", "/transfers", "/tours", "/how-it-works", "/our-drivers", "/faq", "/contact", "/cancellation", "/terms", "/privacy", "/delete-account", "/es/eliminar-cuenta", "/login"];
 
 for (const path of PAGES) {
   test(`${path} opens without errors`, async ({ page }) => {

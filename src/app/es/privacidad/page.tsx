@@ -269,7 +269,10 @@ export default function PrivacidadPage() {
           sus teléfonos y los datos guardados con la cuenta. Sus reservas, con sus pagos y mensajes, se
           conservan como registros contables (sección 7), los traslados reservados se realizan igual y
           puede seguir abriendo cada viaje con el enlace de su correo de reserva. Eliminar la cuenta no
-          cancela ningún traslado: para cancelar, contáctenos primero.
+          cancela ningún traslado: para cancelar, contáctenos primero. En la app para conductores, Mi
+          cuenta → «Eliminar mi cuenta» hace lo mismo para conductores cuando no queda ningún viaje
+          asignado o sin liquidar. Paso a paso, y cómo pedirlo sin la app:{" "}
+          <Link href="/es/eliminar-cuenta">Eliminar su cuenta</Link>.
         </p>
         <p>
           Para ejercer cualquiera de estos derechos, escríbanos (sección 10) desde el correo electrónico

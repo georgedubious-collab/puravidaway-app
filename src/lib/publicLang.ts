@@ -39,6 +39,8 @@ export const ES_PATHS: Record<string, string> = {
   "/terms": "/es/terminos",
   "/privacy": "/es/privacidad",
   "/cancellation": "/es/cancelacion",
+  // Account deletion: the public link both app stores ask for (2026-12-30).
+  "/delete-account": "/es/eliminar-cuenta",
   // Index pages; the route pages and guides themselves are matched by prefix below.
   "/transfers": "/es/traslados",
   "/destinations": "/es/destinos",

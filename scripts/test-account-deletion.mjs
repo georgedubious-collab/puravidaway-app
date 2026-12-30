@@ -46,6 +46,22 @@ check("route reads no id from the body", /body\.(id|userId|user_id|email)/.test(
 check("route never writes bookings or trips", /from\("(bookings|trips|payments)"\)/.test(code), false);
 check("route checks the drivers table", /from\("drivers"\)/.test(code), true);
 
+// Drivers (driver app, Jorge 2026-12-30): allowed only once nothing is pending with them.
+{
+  const r = (bookings, role = "driver") => rules.driverDeletionRefusal({ role, bookings }, "en");
+  check("a driver with no trips may delete", r([]), null);
+  check("an applicant (still role client) may delete", r([], "client"), null);
+  check("only finished and settled trips → may delete", r([{ status: "completed", driver_settled_at: "2026-12-01" }, { status: "cancelled", driver_settled_at: null }]), null);
+  check("an upcoming trip → refused", typeof r([{ status: "confirmed", driver_settled_at: null }]), "string");
+  check("a trip in progress → refused", typeof r([{ status: "in_progress", driver_settled_at: null }]), "string");
+  check("a trip waiting for payment → refused", typeof r([{ status: "pending_payment", driver_settled_at: null }]), "string");
+  check("a completed trip not settled yet → refused", typeof r([{ status: "completed", driver_settled_at: null }]), "string");
+  check("upcoming trip wins the message", r([{ status: "confirmed", driver_settled_at: null }]).includes("upcoming"), true);
+  check("unsettled message says settle", r([{ status: "completed", driver_settled_at: null }]).includes("settle"), true);
+  check("a team member → refused", typeof r([], "admin"), "string");
+  check("Spanish refusal", rules.driverDeletionRefusal({ role: "driver", bookings: [{ status: "confirmed", driver_settled_at: null }] }, "es").startsWith("Tiene"), true);
+}
+
 if (failures.length) {
   console.error(failures.join("\n"));
   console.error(`\n${failures.length} failed, ${passed} passed`);
