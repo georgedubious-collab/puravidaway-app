@@ -1,0 +1,1 @@
+- 2026-12-30 — Claude — Store reviewer sign-in: one address (`REVIEW_EMAIL` on the server, `EXPO_PUBLIC_REVIEW_EMAIL` in both apps) gets the normal "code sent" reply without an email, and signs in to the driver and traveller apps with a password set in Supabase; every other email still uses the 6-digit code.

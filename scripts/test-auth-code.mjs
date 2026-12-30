@@ -179,6 +179,38 @@ check("limit message (es)", (await ac.handleCodeRequest(req({ lang: "es" }), wor
   check("booking, Supabase refuses → error", [out.ok, out.status], [false, 500]);
 }
 
+// --- Store reviewer address (REVIEW_EMAIL): no email, no account, never blocked ---------------
+check("review match ignores case and spaces", ac.isReviewEmail(" Review@Example.COM ", " review@example.com"), true);
+check("review: unset never matches", ac.isReviewEmail("review@example.com", undefined), false);
+check("review: empty never matches", ac.isReviewEmail("review@example.com", "  "), false);
+check("review: empty email with empty setting", ac.isReviewEmail("", ""), false);
+check("review: another email", ac.isReviewEmail("ana@example.com", "review@example.com"), false);
+check("review: look-alike", ac.isReviewEmail("review@example.com.evil.io", "review@example.com"), false);
+for (const [channel, purpose] of [["app", "driver"], ["app", "booking"], ["app", "trips"], ["web", "login"], ["web", "driver"]]) {
+  // Turnstile configured and every limit used up: the reviewer still gets the normal reply.
+  const { deps, log } = world({ turnstile: "good", limit: "ip_hour" });
+  const out = await ac.handleCodeRequest(req({ email: " Review@Example.com", channel, purpose, reviewEmail: "review@example.com" }), deps);
+  const normal = await ac.handleCodeRequest(req({ channel, purpose, turnstileToken: "good" }), world({ trips: ["ana@example.com"] }).deps);
+  check(`reviewer ${channel}/${purpose}: same reply as a normal send`, [out.ok, out.status, out.neutral, out.message], [true, 200, normal.neutral, normal.message]);
+  check(`reviewer ${channel}/${purpose}: nothing checked, created or sent`,
+    [log.turnstileCalls, log.allowCalls, log.created.length, log.confirmed.length, log.sent.length], [0, 0, 0, 0, 0]);
+}
+{
+  const { deps } = world();
+  const out = await ac.handleCodeRequest(req({ email: "review@example.com", purpose: "admin", reviewEmail: "review@example.com" }), deps);
+  check("reviewer: unknown purpose still refused", [out.ok, out.status], [false, 400]);
+}
+for (const reviewEmail of [undefined, "", "   "]) {
+  const { deps, log } = world();
+  const out = await ac.handleCodeRequest(req({ email: "review@example.com", purpose: "driver", reviewEmail }), deps);
+  check(`no reviewer setting (${JSON.stringify(reviewEmail)}): normal flow`, [out.ok, log.allowCalls, log.created.length, log.sent.length], [true, 1, 1, 1]);
+}
+{
+  const { deps, log } = world();
+  const out = await ac.handleCodeRequest(req({ purpose: "driver", reviewEmail: "review@example.com" }), deps);
+  check("reviewer set, other email: normal flow", [out.ok, log.allowCalls, log.created, log.sent], [true, 1, ["ana@example.com"], ["ana@example.com"]]);
+}
+
 // --- Turnstile server check (fake Cloudflare) ------------------------------------------------
 {
   let sentBody = null;

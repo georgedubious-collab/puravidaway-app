@@ -18,6 +18,9 @@
  *     login    website /login: existing accounts only (except next=/driver, which sends `driver`)
  * - For `trips` and `login` the reply never says whether the email has an account or trips:
  *   "If this email …, we've sent a code".
+ * - The app-store reviewer address (`reviewEmail`, from the server-only REVIEW_EMAIL; unset =
+ *   no special case) gets the normal success reply without Turnstile, rate limits, an account
+ *   lookup or an email: the reviewer signs in with a password in the apps instead (2026-12-30).
  *
  * This file has no imports, so `npm run test:auth-code` runs it directly in Node.
  * The database side (rate-limit table and functions) is migration 0050.
@@ -46,6 +49,12 @@ export const PURPOSES: Record<CodeChannel, readonly CodePurpose[]> = {
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const normaliseEmail = (v: unknown): string => (typeof v === "string" ? v.trim().toLowerCase() : "");
 export const validEmail = (e: string): boolean => e.length <= 254 && EMAIL.test(e);
+
+/** True only when a reviewer address is configured and `email` is it (case and spaces ignored). */
+export const isReviewEmail = (email: unknown, reviewEmail: unknown): boolean => {
+  const r = normaliseEmail(reviewEmail);
+  return r !== "" && normaliseEmail(email) === r;
+};
 
 export type LimitResult = "ok" | "email_hour" | "email_day" | "ip_hour";
 
@@ -76,6 +85,8 @@ export interface CodeRequest {
   turnstileToken?: unknown;
   ip: string;
   channel: CodeChannel;
+  /** The app-store reviewer address (server env REVIEW_EMAIL); empty or missing = none. */
+  reviewEmail?: string;
 }
 
 export type CodeOutcome =
@@ -119,13 +130,23 @@ export const CODE_MESSAGES = {
     ),
 } as const;
 
-/** The whole decision, in order: email → purpose → Turnstile → rate limit → account → send. */
+/** The whole decision, in order: email → purpose → reviewer → Turnstile → rate limit → account → send. */
 export async function handleCodeRequest(req: CodeRequest, deps: CodeDeps): Promise<CodeOutcome> {
   const lang = parseLang(req.lang);
   const email = normaliseEmail(req.email);
   if (!validEmail(email)) return { ok: false, status: 400, error: CODE_MESSAGES.badEmail(lang), reason: "email" };
   const purpose = req.purpose as CodePurpose;
   if (!PURPOSES[req.channel].includes(purpose)) return { ok: false, status: 400, error: CODE_MESSAGES.badPurpose(lang), reason: "purpose" };
+
+  const neutral = purpose === "trips" || purpose === "login";
+  const neutralMessage = purpose === "trips" ? CODE_MESSAGES.neutralTrips(lang) : CODE_MESSAGES.neutralLogin(lang);
+
+  // The reviewer signs in with a password: same reply as a real send, nothing else happens.
+  if (isReviewEmail(email, req.reviewEmail)) {
+    return neutral
+      ? { ok: true, status: 200, neutral: true, message: neutralMessage, sent: false }
+      : { ok: true, status: 200, neutral: false, message: CODE_MESSAGES.sent(lang), sent: false };
+  }
 
   if (req.channel === "web" && deps.verifyTurnstile) {
     const token = typeof req.turnstileToken === "string" ? req.turnstileToken : "";
@@ -135,8 +156,6 @@ export async function handleCodeRequest(req: CodeRequest, deps: CodeDeps): Promi
   const limit = await deps.allow(req.ip, email);
   if (limit !== "ok") return { ok: false, status: 429, error: CODE_MESSAGES.limited(lang), reason: limit };
 
-  const neutral = purpose === "trips" || purpose === "login";
-  const neutralMessage = purpose === "trips" ? CODE_MESSAGES.neutralTrips(lang) : CODE_MESSAGES.neutralLogin(lang);
   const st = await deps.status(email);
 
   let exists = Boolean(st.userId);
