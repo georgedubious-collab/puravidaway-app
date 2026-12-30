@@ -119,6 +119,8 @@ export interface BookingRow {
   /** When the driver tapped "I'm on my way" (migration 0029). */
   en_route_at?: string | null;
   created_at: string;
+  /** The pickup → drop-off road for the live map's line (migration 0076; src/lib/liveRoute.ts). */
+  road_route?: unknown;
 }
 
 /** One open job as drivers see it (`driver_jobs()`): town-level route, payout, never the client's price. */

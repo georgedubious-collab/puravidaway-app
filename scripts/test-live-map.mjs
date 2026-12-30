@@ -54,6 +54,30 @@ for (const [name, skin] of [["day", m.DAY_SKIN], ["night", m.NIGHT_SKIN]]) {
 }
 eq("day and night are different skins", m.DAY_SKIN.background !== m.NIGHT_SKIN.background && m.DAY_SKIN.car !== m.NIGHT_SKIN.car, true);
 
+// The road line (2026-12-30).
+// Google's documented example: "_p~iF~ps|U_ulLnnqC_mqNvxq`@" = (38.5,-120.2) (40.7,-120.95) (43.252,-126.453).
+eq("polyline: Google's example decodes", m.decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@"), [
+  { lat: 38.5, lng: -120.2 },
+  { lat: 40.7, lng: -120.95 },
+  { lat: 43.252, lng: -126.453 },
+]);
+eq("polyline: garbage draws nothing", [m.decodePolyline(""), m.decodePolyline("_p~iF"), m.decodePolyline("!!!!"), m.decodePolyline(null)], [[], [], [], []]);
+eq("polyline: one point is no line", m.decodePolyline("_p~iF~ps|U"), []);
+eq("polyline: too long refused", m.decodePolyline("_p~iF~ps|U".repeat(3000)), []);
+const pick = { lat: 10.0, lng: -84.2 };
+const drop = { lat: 9.4, lng: -84.15 };
+const saved = { polyline: "abc", to: { lat: 10.0002, lng: -84.2002 }, from: { lat: 9.9, lng: -84.1 } };
+eq("stored line: leads to this pickup (a few metres off is the same)", m.storedLine(saved, pick), "abc");
+eq("stored line: a line to another place is stale", m.storedLine(saved, drop), null);
+eq("stored line: start checked when asked", [m.storedLine(saved, pick, { lat: 9.9, lng: -84.1 }), m.storedLine(saved, pick, pick), m.storedLine(saved, pick, null)], ["abc", null, null]);
+eq("stored line: nothing, a failed lookup or no place", [m.storedLine(null, pick), m.storedLine({ to: pick }, pick), m.storedLine({ polyline: "", to: pick }, pick), m.storedLine(saved, null)], [null, null, null, null]);
+eq("lines: on the way to the pickup", m.routeLines("confirmed", false, "A", "B"), { now: "A", next: "B" });
+eq("lines: waiting at the pickup", m.routeLines("confirmed", true, "A", "B"), { now: null, next: "B" });
+eq("lines: on the road", m.routeLines("in_progress", false, "A", "B"), { now: "B", next: null });
+eq("lines: finished or cancelled draw nothing", [m.routeLines("completed", false, "A", "B"), m.routeLines("cancelled", false, "A", "B")], [{ now: null, next: null }, { now: null, next: null }]);
+eq("lines: missing lines stay missing", m.routeLines("confirmed", false, null, null), { now: null, next: null });
+eq("skins: line colours are hex", [m.DAY_SKIN.line, m.DAY_SKIN.lineNext, m.NIGHT_SKIN.line, m.NIGHT_SKIN.lineNext].every((c) => /^#[0-9A-F]{6}$/i.test(c)), true);
+
 // Addresses.
 eq("fallback map centres on the position", m.osmFallbackSrc({ lat: 10, lng: -84 }, 0.5), "https://www.openstreetmap.org/export/embed.html?bbox=-84.5,9.5,-83.5,10.5&layer=mapnik&marker=10,-84");
 const src = new URL(m.googleMapsScriptSrc("KEY 1&x", "es", "cb"));
@@ -69,6 +93,7 @@ const trip = readFileSync(new URL("../src/app/trip/[token]/page.tsx", import.met
 const tripMap = trip.slice(trip.indexOf("<LiveMap"), trip.indexOf("/>", trip.indexOf("<LiveMap")));
 eq("traveller's map: no team traffic button", /trafficToggle/.test(tripMap), false);
 eq("traveller's map: only the position, heading and their own places", /phone|full_name|payout/.test(tripMap), false);
+eq("traffic colours on the line are not requested (Enterprise rate)", /TRAFFIC_ON_POLYLINE|speedReadingIntervals/.test(readFileSync(new URL("../src/lib/googleMaps.ts", import.meta.url), "utf8")), false);
 
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);

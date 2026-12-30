@@ -333,15 +333,17 @@ export async function resolveTransfer<
 
 /**
  * Drive time in minutes between two points with live traffic, or null when Google
- * can't say. Used only for the lateness check (src/lib/eta.ts): never cached, and
- * billed at Google's traffic-aware rate, so callers must throttle.
+ * can't say, plus the road as Google's encoded polyline (overview quality; null when
+ * missing). Used only for the lateness check (src/lib/eta.ts): never cached, and
+ * billed at Google's traffic-aware rate, so callers must throttle. The plain polyline
+ * keeps the same rate; traffic colours on it would not (Enterprise), so they are not asked for.
  */
-export async function trafficMinutes(a: LatLng, b: LatLng): Promise<number | null> {
+export async function trafficRoute(a: LatLng, b: LatLng): Promise<{ minutes: number; polyline: string | null } | null> {
   try {
-    if (straightKm(a, b) < 0.15) return 0;
+    if (straightKm(a, b) < 0.15) return { minutes: 0, polyline: null };
     const data = await google("https://routes.googleapis.com/directions/v2:computeRoutes", {
       method: "POST",
-      fieldMask: "routes.duration",
+      fieldMask: "routes.duration,routes.polyline.encodedPolyline",
       body: {
         origin: { location: { latLng: { latitude: a.lat, longitude: a.lng } } },
         destination: { location: { latLng: { latitude: b.lat, longitude: b.lng } } },
@@ -349,8 +351,41 @@ export async function trafficMinutes(a: LatLng, b: LatLng): Promise<number | nul
         routingPreference: "TRAFFIC_AWARE",
       },
     });
-    const seconds = Number(String((data.routes as { duration?: string }[] | undefined)?.[0]?.duration ?? "").replace(/s$/, ""));
-    return Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds / 60) : null;
+    const r = (data.routes as { duration?: string; polyline?: { encodedPolyline?: string } }[] | undefined)?.[0];
+    const seconds = Number(String(r?.duration ?? "").replace(/s$/, ""));
+    if (!Number.isFinite(seconds) || seconds < 0) return null;
+    const line = r?.polyline?.encodedPolyline;
+    return { minutes: Math.ceil(seconds / 60), polyline: typeof line === "string" && line ? line : null };
+  } catch {
+    return null;
+  }
+}
+
+/** Drive time only (see trafficRoute). */
+export async function trafficMinutes(a: LatLng, b: LatLng): Promise<number | null> {
+  return (await trafficRoute(a, b))?.minutes ?? null;
+}
+
+/**
+ * The road between two points as Google's encoded polyline, without traffic (Essentials, the
+ * cheapest rate), or null. For the live map's pickup → drop-off line (src/lib/liveRoute.ts),
+ * looked up once per booking and stored there.
+ */
+export async function roadPolyline(a: LatLng, b: LatLng): Promise<string | null> {
+  try {
+    if (straightKm(a, b) < 0.15) return null;
+    const data = await google("https://routes.googleapis.com/directions/v2:computeRoutes", {
+      method: "POST",
+      fieldMask: "routes.polyline.encodedPolyline",
+      body: {
+        origin: { location: { latLng: { latitude: a.lat, longitude: a.lng } } },
+        destination: { location: { latLng: { latitude: b.lat, longitude: b.lng } } },
+        travelMode: "DRIVE",
+        routingPreference: "TRAFFIC_UNAWARE",
+      },
+    });
+    const line = (data.routes as { polyline?: { encodedPolyline?: string } }[] | undefined)?.[0]?.polyline?.encodedPolyline;
+    return typeof line === "string" && line ? line : null;
   } catch {
     return null;
   }

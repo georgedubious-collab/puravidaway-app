@@ -1,0 +1,1 @@
+- 2026-12-30 — Claude — Live map road line: the team's live map and the traveller's trip page now draw the road the car will take (to the pickup in full colour, on to the drop-off faint), from the arrival check Google already answers and one cheap lookup per booking (migration 0076). No live-traffic colours on the line (Google's Enterprise rate); the "Tráfico" button covers that.

@@ -1,7 +1,7 @@
 import "server-only";
 import { formatScheduledAt } from "./dates";
 import { ADMIN_EMAIL, SITE_URL } from "./email";
-import { trafficMinutes } from "./googleMaps";
+import { trafficRoute } from "./googleMaps";
 import { LATE_ALERT_MIN, distanceMeters, lateAlertDue, pickupNudgeDue, pickupNudgeText } from "./pickupArrival";
 import { arrivalMarks } from "./pickupArrivalStore";
 import { sendPush } from "./push";
@@ -290,17 +290,23 @@ export async function checkDriverEta(driverId: string): Promise<EtaResult> {
     const every = pickupMs - now <= 60 * 60000 ? 5 * 60000 : 10 * 60000;
     if (loc.eta_checked_at && now - new Date(loc.eta_checked_at).getTime() < every - 15000) return { checked: false };
 
-    const minutes = await trafficMinutes({ lat: loc.lat, lng: loc.lng }, { lat: pickup.lat, lng: pickup.lng });
+    const road = await trafficRoute({ lat: loc.lat, lng: loc.lng }, { lat: pickup.lat, lng: pickup.lng });
+    const minutes = road?.minutes ?? null;
     if (minutes === null) {
       await db.from("driver_locations").update({ eta_checked_at: new Date(now).toISOString() }).eq("driver_id", driverId);
       return { checked: false };
     }
     const etaMs = now + minutes * 60000;
     const lateMin = Math.round((etaMs - pickupMs) / 60000);
-    await db
-      .from("driver_locations")
-      .update({ eta_at: new Date(etaMs).toISOString(), late_min: lateMin, eta_checked_at: new Date(now).toISOString() })
-      .eq("driver_id", driverId);
+    const etaFields = { eta_at: new Date(etaMs).toISOString(), late_min: lateMin, eta_checked_at: new Date(now).toISOString() };
+    // The road to the pickup for the live map's line (same Google answer, no extra request).
+    const etaRoute = road?.polyline ? { polyline: road.polyline, to: { lat: pickup.lat, lng: pickup.lng } } : null;
+    const saved = await db.from("driver_locations").update({ ...etaFields, eta_route: etaRoute }).eq("driver_id", driverId);
+    // Safety net for the minutes between a deploy and its database update (migration 0076):
+    // the arrival estimate is never lost because the line's column isn't there yet.
+    if (saved.error && /eta_route/.test(saved.error.message ?? "")) {
+      await db.from("driver_locations").update(etaFields).eq("driver_id", driverId);
+    }
 
     let alerted = false;
     if (lateAlertDue({ lateMin, alreadyAlerted: Boolean(b.late_alert_at), arrivedAt: null, metersFromPickup })) {
