@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SITE_URL } from "../config";
 import { useT, type Lang } from "../i18n";
@@ -55,11 +55,18 @@ export function SignIn() {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[S.screen, { backgroundColor: C.emeraldDark }]}>
+    // "padding" on Android too (2026-12-29): with the app drawn edge to edge, Android no longer
+    // shrinks the screen for the keyboard, so the email box ended up hidden behind it. The
+    // ScrollView lets the card scroll into view on short phones.
+    <KeyboardAvoidingView behavior="padding" style={[S.screen, { backgroundColor: C.emeraldDark }]}>
       <View style={{ position: "absolute", top: 0, right: 0, paddingTop: insets.top + 12, paddingRight: 20, zIndex: 1 }}>
         <LangToggle />
       </View>
-      <View style={{ flex: 1, justifyContent: "center", padding: 24, gap: 24 }}>
+      <ScrollView
+        contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24, paddingTop: insets.top + 56, gap: 24 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         <View style={{ gap: 14 }}>
           <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: C.emeraldBright, alignItems: "center", justifyContent: "center" }}>
             <Ionicons name="car-sport" size={32} color="#fff" />
@@ -125,7 +132,7 @@ export function SignIn() {
             </>
           )}
         </View>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }

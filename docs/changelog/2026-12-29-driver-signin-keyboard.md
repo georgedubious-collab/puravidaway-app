@@ -1,0 +1,1 @@
+- 2026-12-29 — Claude — Driver app sign-in: the screen now moves up for the keyboard on Android too and can scroll, so the email box and code box are no longer hidden behind the keyboard.
