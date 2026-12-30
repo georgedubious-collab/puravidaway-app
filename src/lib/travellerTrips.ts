@@ -3,6 +3,7 @@ import { WHATSAPP_NUMBER, bookedItemName } from "./catalog";
 import { getCatalog } from "./catalogSource";
 import { isStoredCustomStop } from "./customStops";
 import { onlineDueCents } from "./cardHold";
+import { arrivalMarks } from "./pickupArrivalStore";
 import { signEditable, signShown } from "./sign";
 import { STRIPE_ENABLED } from "./stripePayments";
 import { createSupabaseAdminClient } from "./supabase/admin";
@@ -43,6 +44,8 @@ export interface AppBooking {
    * before the pickup, or once on the way, until the trip ends). Null otherwise.
    */
   driverLocation: { lat: number; lng: number; recordedAt: string; etaAt: string | null; lateMin: number | null } | null;
+  /** The driver has reached the pickup point and the trip hasn't started: say so instead of an estimate. */
+  driverArrived: boolean;
   /** Chat messages from the driver or our team the traveller hasn't read yet (badge). */
   unreadChat: number;
   /**
@@ -165,6 +168,11 @@ export async function tripsForEmail(email: string): Promise<{ trips: AppTrip[]; 
     return l ? { lat: l.lat, lng: l.lng, recordedAt: l.recorded_at, etaAt: l.eta_at, lateMin: l.late_min } : null;
   };
 
+  // Reached the pickup already (bookings.arrived_at, migration 0075): "your driver has arrived" instead of an estimate.
+  const arrivals = await arrivalMarks(db, shown.filter((b) => b.status === "confirmed").map((b) => b.id));
+
+  // App builds from before 2026-12-30 show any estimate they are given: once arrived, send none.
+  const clearEta = (l: AppBooking["driverLocation"], arrived: boolean): AppBooking["driverLocation"] => (l && arrived ? { ...l, etaAt: null, lateMin: null } : l);
   const view = (b: (typeof rows)[number]): AppBooking => {
     const visible = shown.includes(b);
     const d = visible ? dRows.find((x) => x.id === b.assigned_driver_id) : undefined;
@@ -181,6 +189,7 @@ export async function tripsForEmail(email: string): Promise<{ trips: AppTrip[]; 
       scheduledAt: b.scheduled_at,
       status: b.status,
       driverOnTheWay: b.status === "confirmed" && Boolean(b.en_route_at),
+      driverArrived: Boolean(visible && b.status === "confirmed" && arrivals.get(b.id)?.arrived_at),
       passengers: b.passenger_count,
       dueUsd: Math.max(0, Math.round((Number(b.total_price) + Number(b.cash_fee ?? 0) - Number(b.amount_paid ?? 0)) * 100) / 100),
       paymentMode: b.payment_mode,
@@ -211,7 +220,7 @@ export async function tripsForEmail(email: string): Promise<{ trips: AppTrip[]; 
           }
         : null,
       myRating: (reviews.data as { booking_id: string; stars: number }[] | null)?.find((r) => r.booking_id === b.id)?.stars ?? null,
-      driverLocation: locationFor(b.id, visible ? (b.assigned_driver_id as string) : null),
+      driverLocation: clearEta(locationFor(b.id, visible ? (b.assigned_driver_id as string) : null), Boolean(arrivals.get(b.id)?.arrived_at)),
       unreadChat: unreadFor(b.id),
       sign:
         b.service_type === "transfer"

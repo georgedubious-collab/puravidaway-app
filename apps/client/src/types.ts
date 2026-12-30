@@ -24,6 +24,8 @@ export interface AppBooking {
   myRating: number | null;
   /** Where the driver is, only while they share location for this booking. */
   driverLocation: { lat: number; lng: number; recordedAt: string; etaAt: string | null; lateMin: number | null } | null;
+  /** The driver has reached the pickup point and the trip hasn't started (absent from older servers). */
+  driverArrived?: boolean;
   /** Unread chat messages from the driver or our team. Older servers don't send it. */
   unreadChat?: number;
   /**

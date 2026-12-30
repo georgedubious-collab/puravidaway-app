@@ -485,7 +485,12 @@ export default async function TripPage({ params, searchParams }: Props) {
                       ? t("You're on the road", "Usted va en ruta")
                       : t(`Where ${driver.firstName} is now`, `Dónde está ${driver.firstName} ahora`)}
                   </p>
-                  {b.status === "confirmed" && locationOf(b.id)!.eta_at && (
+                  {b.status === "confirmed" && b.arrived_at && (
+                    <p className="text-sm font-bold text-emerald-800">
+                      {t("Your driver has arrived at the pickup point.", "Su conductor ya llegó al punto de recogida.")}
+                    </p>
+                  )}
+                  {b.status === "confirmed" && !b.arrived_at && locationOf(b.id)!.eta_at && (
                     <p className="text-sm text-slate-700">
                       {t(
                         `Arriving at your pickup around ${formatScheduledAtFor(locationOf(b.id)!.eta_at, "en").split(" · ").pop()} with current traffic.`,
