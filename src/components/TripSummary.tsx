@@ -456,8 +456,8 @@ export function TripSummary({ trip }: { trip: TripState }) {
         <p className="text-xs text-slate-500 text-center">
           {CARD_CHECKOUT && totals.onlineCents > 0
             ? t(
-                "Next you pay by card on Stripe's secure page; your card is charged now. Cancel 24 hours or more before pickup and we refund what you paid minus the card processing fee (usually 3% to 5%). If we can't serve your trip, we refund you in full.",
-                "Luego paga con tarjeta en la página segura de Stripe; su tarjeta se cobra ahora. Si cancela 24 horas o más antes de la recogida, le reembolsamos lo que pagó menos la comisión de procesamiento de la tarjeta (por lo general del 3% al 5%). Si no podemos atender su viaje, le devolvemos todo.",
+                "Next you pay by card on Stripe's secure page; your card is charged now. Cancel 24 hours or more before pickup and we refund what you paid minus the card processing fee (usually about 3% to 6%). If we can't serve your trip, we refund you in full.",
+                "Luego paga con tarjeta en la página segura de Stripe; su tarjeta se cobra ahora. Si cancela 24 horas o más antes de la recogida, le reembolsamos lo que pagó menos la comisión de procesamiento de la tarjeta (por lo general entre el 3% y el 6%). Si no podemos atender su viaje, le devolvemos todo.",
               )
             : t(
                 "Nothing is charged now. Our team confirms availability and your pickup times by email and in your trip chat",

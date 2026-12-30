@@ -66,7 +66,7 @@ export function Account() {
           <Divider />
           <ListRow icon="lock-closed-outline" title={t("Privacy policy", "Política de privacidad")} onPress={() => void WebBrowser.openBrowserAsync(SITE_URL + "/privacy")} />
           <Divider />
-          <ListRow icon="calendar-clear-outline" title={t("Cancellation policy", "Política de cancelación")} detail={t("Free up to 24 hours before pickup", "Gratis hasta 24 horas antes de la recogida")} onPress={() => void WebBrowser.openBrowserAsync(SITE_URL + "/cancellation")} />
+          <ListRow icon="calendar-clear-outline" title={t("Cancellation policy", "Política de cancelación")} detail={t("Refund up to 24 hours before pickup, minus the card fee", "Reembolso hasta 24 horas antes de la recogida, menos la comisión de la tarjeta")} onPress={() => void WebBrowser.openBrowserAsync(SITE_URL + "/cancellation")} />
         </View>
       </Card>
       {email !== null ? (

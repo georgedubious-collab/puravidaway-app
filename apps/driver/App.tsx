@@ -36,7 +36,11 @@ export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   useEffect(() => {
     void supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    const { data } = supabase.auth.onAuthStateChange((_event, s) => {
+      setSession(s);
+      // Signed out in any way (not only "Cerrar sesión", e.g. an expired session): stop sharing the location.
+      if (!s) void stopTracking();
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 

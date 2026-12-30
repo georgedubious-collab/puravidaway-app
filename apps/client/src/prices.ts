@@ -1,12 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api, type ApiResult } from "./api";
 import { TOWNS } from "./format";
+import { priceCache } from "./priceCache";
 import type { OwnStop, Place, RideQuote, Tour } from "./types";
 
 /**
  * Prices always come from the server (POST /client/quote, GET /client/tours).
- * This file only remembers answers while the app is open, so going back and
- * forth between booking steps never asks the same question twice.
+ * This file remembers answers for up to 10 minutes (priceCache.ts), so going
+ * back and forth between booking steps doesn't ask the same question twice.
  */
 
 /** Today + n days in Costa Rica (UTC−6), as YYYY-MM-DD. */
@@ -40,7 +41,9 @@ export interface QuoteInput {
   lang: "en" | "es";
 }
 
-const quotes = new Map<string, RideQuote>();
+// Answers are reused for 10 minutes at most, and all dropped by clearPrices() when the server
+// says a price changed (booking.tsx), so the traveller sees the new price and can send again.
+const quotes = priceCache<RideQuote>();
 
 /** The price of a ride. The request body is exactly what the server expects; good answers are remembered. */
 export async function fetchQuote(q: QuoteInput): Promise<ApiResult<{ quote: RideQuote }>> {
@@ -53,7 +56,13 @@ export async function fetchQuote(q: QuoteInput): Promise<ApiResult<{ quote: Ride
   return res;
 }
 
-const tourLists = new Map<string, { tours: Tour[]; cashFeeBps: number }>();
+const tourLists = priceCache<{ tours: Tour[]; cashFeeBps: number }>();
+
+/** Forget every remembered price (the server said one changed). */
+export function clearPrices(): void {
+  quotes.clear();
+  tourLists.clear();
+}
 
 /** The day tours with prices for a date and group size. */
 export async function fetchTours(date: string, pax: number, lang: "en" | "es" = "en"): Promise<ApiResult<{ tours: Tour[]; cashFeeBps: number }>> {

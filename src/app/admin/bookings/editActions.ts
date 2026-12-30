@@ -10,6 +10,7 @@ import {
   changeLabel,
   changeValue,
   currentMoney,
+  listedPayoutPatch,
   moneyPatch,
   parseEditInput,
   scheduleResets,
@@ -187,6 +188,8 @@ export async function saveBookingEdit(
     const patch = {
       ...plan.patch,
       ...(money ? moneyPatch(before, money) : {}),
+      // A job reopened later goes back to the payout it was listed at: keep that at the new usual split.
+      ...(money && plan.price.state === "new" ? listedPayoutPatch(b, plan.price.update) : {}),
       ...scheduleResets(plan.changes, String(plan.patch.scheduled_at ?? b.scheduled_at ?? ""), nowMs),
     };
     const db = (await createSupabaseServerClient())!;

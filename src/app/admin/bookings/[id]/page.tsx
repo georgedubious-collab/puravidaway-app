@@ -46,6 +46,7 @@ import { Icon, PhoneSectionTitle, SoftChip } from "@/components/admin/ui";
 import { statusView } from "@/lib/adminBookings";
 import { shortPlace } from "@/lib/adminDisplay";
 import { primaryAction, publishFields, secondaryActions } from "@/lib/adminPhone";
+import { assignmentKey, keepCurrentOption } from "@/lib/bookingSave";
 import { busySpan, durationText } from "@/lib/dispatch";
 import { liveMapHref } from "@/lib/liveTrips";
 
@@ -139,7 +140,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
       const rating = ratingBand(bits?.rating_avg, bits?.rating_count);
       // The traveller asked for an electric vehicle: offers made with one come first.
       const electricMiss = Boolean(b.preferences?.electric) && !(drivers ?? []).flatMap((d) => d.driver_vehicles).find((x) => x.id === o.vehicle_id)?.is_electric;
-      return { o, match, home, trips: mine.length, rank: offerRank({ match, home, trips: mine.length, amount: Number(o.bid_amount), rating, electricMiss }) };
+      return { o, match, home, trips: mine.length, rank: offerRank({ match, home, trips: mine.length, rating, electricMiss }) };
     })
     .sort((x, y) => compareRanks(x.rank, y.rank));
   const gapText = (m: ReturnMatch) => (m.gapMinutes >= 60 ? `${Math.floor(m.gapMinutes / 60)} h` : `${m.gapMinutes} min`);
@@ -222,7 +223,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
   const tripDay = scheduledParts(b.scheduled_at)?.ymd;
   const { data: daysOff } = tripDay ? await supabase.from("driver_unavailable").select("driver_id").eq("day", tripDay) : { data: [] };
   const unavailable = new Set((daysOff ?? []).map((u) => u.driver_id as string));
-  const options = (drivers ?? []).flatMap((d) =>
+  const approvedOptions = (drivers ?? []).flatMap((d) =>
     d.driver_vehicles
       .filter((v) => v.status === "approved")
       .map((v) => {
@@ -244,6 +245,14 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
       }),
   );
   const current = b.assigned_driver_id && b.assigned_vehicle_id ? `${b.assigned_driver_id}:${b.assigned_vehicle_id}` : "";
+  // The driver already on the booking stays in the list even when suspended or the vehicle is no
+  // longer approved (⚠), so saving the page doesn't silently remove them (src/lib/bookingSave.ts).
+  const options = keepCurrentOption(
+    approvedOptions,
+    current,
+    `${waDriver?.full_name ?? t("Conductor", "Driver")} — ${waVehicle?.make_model ?? t("vehículo", "vehicle")} ${waVehicle?.plate ?? ""}`,
+    t("conductor o vehículo ya no aprobado", "driver or vehicle no longer approved"),
+  );
   // The assigned vehicle's category can't serve the booked class: a clear warning for the team.
   const assignedVehicle = (drivers ?? []).flatMap((d) => d.driver_vehicles).find((v) => v.id === b.assigned_vehicle_id);
   const categoryMismatch =
@@ -780,11 +789,11 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
 
       {(offers ?? []).length > 0 && (
         <div id="offers" className="scroll-mt-20">
-        <Card title={t("Ofertas de los conductores", "Drivers' offers")}>
+        <Card title={t("Conductores que lo quieren", "Drivers who want it")}>
           <p className="text-xs leading-relaxed text-[#5F6F67]">
             {t(
-              `Pago sugerido ${b.driver_payout != null ? usd(b.driver_payout) : "—"}. Ordenadas para usted: primero un conductor con viaje de regreso, luego la mejor calificación (los conductores nuevos cuentan como 4.0), luego los conductores que viven cerca, luego la oferta más baja y luego quien tiene menos viajes con nosotros. Al aceptar una se asigna el conductor, se confirma la reserva y se rechazan las demás. Las ofertas nuevas aparecen solas.`,
-              `Suggested payout ${b.driver_payout != null ? usd(b.driver_payout) : "—"}. Sorted for you: a driver with a return trip first, then the better rating (new drivers count as 4.0), then drivers based nearby, then the lower offer, then fewer trips with us. Accepting one assigns the driver, confirms the booking and declines the rest. New offers appear by themselves.`,
+              `Pago al conductor ${b.driver_payout != null ? usd(b.driver_payout) : "—"} (los conductores ya no proponen otro monto). Ordenados para usted: primero un conductor con viaje de regreso, luego la mejor calificación (los conductores nuevos cuentan como 4.0), luego los conductores que viven cerca y luego quien tiene menos viajes con nosotros. Al aceptar uno se asigna el conductor, se confirma la reserva y se rechazan los demás. Los nuevos aparecen solos.`,
+              `Driver payout ${b.driver_payout != null ? usd(b.driver_payout) : "—"} (drivers no longer propose another amount). Sorted for you: a driver with a return trip first, then the better rating (new drivers count as 4.0), then drivers based nearby, then fewer trips with us. Accepting one assigns the driver, confirms the booking and declines the rest. New ones appear by themselves.`,
             )}
           </p>
           <ul className="mt-3 divide-y divide-[#EDF1EE]">
@@ -820,9 +829,10 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                   {o.note && <p className="italic text-[#33443C]">&ldquo;{o.note}&rdquo;</p>}
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                  <span className={`text-lg font-extrabold ${Number(o.bid_amount) > Number(b.driver_payout ?? 0) ? "text-[#B45309]" : "text-[#047857]"}`}>
-                    {usd(o.bid_amount)}
-                  </span>
+                  {/* Open: what accepting pays (the booking's payout). Accepted: what was paid. */}
+                  {(o.status === "submitted" || o.status === "accepted") && (
+                    <span className="text-lg font-extrabold text-[#047857]">{usd(o.status === "accepted" ? o.bid_amount : (b.driver_payout ?? 0))}</span>
+                  )}
                   {o.status === "submitted" && b.status === "pending_bids" ? (
                     <AdminActionForm
                       action={acceptOffer}
@@ -833,8 +843,8 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                         {
                           kind: "always",
                           message: t(
-                            `Se asigna a ${nameOf(o.driver_id)}, la reserva queda confirmada con un pago al conductor de ${usd(o.bid_amount)}, y las demás ofertas se rechazan. El conductor y el viajero reciben un aviso.`,
-                            `${nameOf(o.driver_id)} gets the job, the booking is confirmed with a driver payout of ${usd(o.bid_amount)}, and the other offers are declined. The driver and the traveller are notified.`,
+                            `Se asigna a ${nameOf(o.driver_id)}, la reserva queda confirmada con un pago al conductor de ${usd(b.driver_payout ?? 0)}, y las demás ofertas se rechazan. El conductor y el viajero reciben un aviso.`,
+                            `${nameOf(o.driver_id)} gets the job, the booking is confirmed with a driver payout of ${usd(b.driver_payout ?? 0)}, and the other offers are declined. The driver and the traveller are notified.`,
                           ),
                         },
                       ]}
@@ -883,6 +893,9 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
             ]}
           >
             <input type="hidden" name="id" value={b.id} />
+            {/* What the page showed when it opened: a save is refused if someone changed the booking meanwhile (src/lib/bookingSave.ts). */}
+            <input type="hidden" name="status_was" value={b.status} />
+            <input type="hidden" name="assignment_was" value={assignmentKey(b)} />
             <div className="grid gap-4 sm:grid-cols-2">
               <label className={field.label}>
                 {t("Estado", "Status")}
@@ -940,7 +953,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               <textarea name="admin_notes" rows={3} defaultValue={note?.notes ?? ""} className={field.textarea} />
             </label>
           </AdminActionForm>
-          {options.length === 0 && (
+          {approvedOptions.length === 0 && (
             <p className="mt-3 text-sm text-[#5F6F67]">
               {t(
                 "Todavía no hay conductores aprobados con un vehículo aprobado. Apruébelos en",
@@ -1103,6 +1116,16 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                         </select>
                       </label>
                     </div>
+                    <label className={field.label}>
+                      {t("Si el monto es distinto al reembolso a deber: ¿por qué?", "If the amount differs from the refund owed: why?")}
+                      <input name="paid_reason" maxLength={500} className={field.input} />
+                      <span className={field.hint}>
+                        {t(
+                          `Como máximo lo recibido (${usd(refund.amount_received)}). Queda en el historial.`,
+                          `At most what was received (${usd(refund.amount_received)}). Recorded in the history.`,
+                        )}
+                      </span>
+                    </label>
                   </AdminActionForm>
                 )}
                 {refund.refund_paid_amount && (
@@ -1215,7 +1238,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                 },
               ]}
             >
-              {publishFields(b.id).map(([k, v]) => (
+              {publishFields(b.id, b).map(([k, v]) => (
                 <input key={k} type="hidden" name={k} value={v} />
               ))}
             </AdminActionForm>

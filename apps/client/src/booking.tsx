@@ -3,7 +3,8 @@ import { api } from "./api";
 import { cleanSignText, hasContactDetails, signBlocked as signTextBlocked } from "./contact";
 import { plural, usd } from "./format";
 import { useT } from "./i18n";
-import { HUBS, crDatePlus, fetchQuote, fetchTours, time12, validDate } from "./prices";
+import { HUBS, clearPrices, crDatePlus, fetchQuote, fetchTours, time12, validDate } from "./prices";
+import { wasRepriced } from "./priceCache";
 import type { Chosen, OwnStop, Place, Prefs, RideQuote, Sent, Tour } from "./types";
 
 /**
@@ -198,6 +199,8 @@ export function BookingProvider({
   const [tours, setTours] = useState<Tour[] | null>(demo?.tours ?? null);
   const [toursFee, setToursFee] = useState(isDemo ? 1000 : 0);
   const [toursError, setToursError] = useState("");
+  // Goes up when the server says a price changed: the ride and tour prices are asked again.
+  const [priceRound, setPriceRound] = useState(0);
 
   const set = useCallback((patch: Partial<BookingState>) => dispatch({ type: "set", patch }), []);
   const toggleStop = useCallback((id: string) => dispatch({ type: "toggleStop", id }), []);
@@ -249,7 +252,7 @@ export function BookingProvider({
       live = false;
       if (timer) clearTimeout(timer);
     };
-  }, [routeKey, stopsKey, ownKey, timeKey, fromId, toId, date, pax, isDemo, lang]);
+  }, [routeKey, stopsKey, ownKey, timeKey, fromId, toId, date, pax, isDemo, lang, priceRound]);
 
   // ---- Tours: loaded while a tour is being planned.
   const toursKey = state.kind === "tour" && validDate(date) ? date + "|" + pax : "";
@@ -267,7 +270,7 @@ export function BookingProvider({
     return () => {
       live = false;
     };
-  }, [toursKey, date, pax, isDemo, lang]);
+  }, [toursKey, date, pax, isDemo, lang, priceRound]);
 
   // ---- What follows from the choices (same rules as the first version of the app).
   const vehicle = quote?.vehicles.find((v) => v.id === state.vehicleId) ?? quote?.vehicles[0];
@@ -443,6 +446,12 @@ export function BookingProvider({
       ...(pr ? { promoCode: pr.code, promoDiscountCents: pr.discountCents } : {}),
     });
     if (!res.ok || !res.data) {
+      // A price changed since it was shown: forget the remembered prices and ask again, so the
+      // new total is on screen and the traveller can send again.
+      if (wasRepriced(res.data)) {
+        clearPrices();
+        setPriceRound((n) => n + 1);
+      }
       // The code no longer applies: it comes off and the field says so. A different discount: check again.
       if (res.data?.promoInvalid) {
         setApplied(null);

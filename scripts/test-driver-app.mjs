@@ -1,0 +1,78 @@
+/**
+ * Cases for the driver app (apps/driver/src/appRules.ts and where the screens use it).
+ *
+ *   npm run test:driver-app        (Node 22.15+; Node runs the TypeScript directly)
+ *
+ * 1. Offers: the vehicle an offer is sent with is worked out on every screen draw, so a job
+ *    list that loads before the driver's vehicles never leaves the offer button greyed out.
+ * 2. Availability calendar: the three refusals of set_unavailable() (migration 0032) are
+ *    shown in Spanish (the app's default), in English only when the app is in English.
+ * 3. Location sharing stops when the driver is signed out: on a sign-out the app didn't start
+ *    (expired session) and when report_location is refused for lack of a signed-in driver.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = new URL("..", import.meta.url).pathname;
+const rules = await import("../apps/driver/src/appRules.ts");
+
+let passed = 0;
+const failures = [];
+const check = (name, got, want) => {
+  if (got === want) passed++;
+  else failures.push(`${name}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
+};
+const src = (p) => readFileSync(join(root, p), "utf8");
+
+// --- 1. The vehicle an offer goes out with.
+const a = { id: "veh-a" };
+const b = { id: "veh-b" };
+check("no vehicles yet", rules.chosenVehicleId([], ""), "");
+check("vehicles arrived after the job: first one", rules.chosenVehicleId([a, b], ""), "veh-a");
+check("picked one kept", rules.chosenVehicleId([a, b], "veh-b"), "veh-b");
+check("picked one removed: first one", rules.chosenVehicleId([a], "veh-b"), "veh-a");
+check("picked one removed, none left", rules.chosenVehicleId([], "veh-b"), "");
+const jobs = src("apps/driver/src/screens/Jobs.tsx");
+check("Jobs.tsx works the vehicle out on every draw", /chosenVehicleId\(vehicles, vehicleId\)/.test(jobs), true);
+check("Jobs.tsx sends the worked-out vehicle", /vehicle_id: chosen\b/.test(jobs), true);
+check("Jobs.tsx no longer disables on the stored pick", /disabled=\{!vehicleId/.test(jobs), false);
+
+// --- 2. Calendar refusals, word for word as the database raises them.
+const migration = src("supabase/migrations/20261109000032_driver_calendar.sql");
+const raised = [...migration.matchAll(/raise exception '([^']+)'/g)].map((m) => m[1]);
+const calendar = [
+  "Only drivers have a calendar.",
+  "Pick a day from today up to a year ahead.",
+  "You have a trip that day. Contact support to reassign it before blocking the day.",
+];
+for (const m of calendar) {
+  check(`database still raises "${m}"`, raised.includes(m), true);
+  const es = rules.calendarErrorText(m, "es");
+  check(`"${m}" has a Spanish text`, typeof es === "string" && es.length > 0 && es !== m, true);
+  check(`"${m}" Spanish is formal (usted)`, /\b(tú|tu|tienes|elige|contacta|puedes)\b/i.test(es ?? ""), false);
+  check(`"${m}" in English stays`, rules.calendarErrorText(m, "en"), m);
+}
+check("Spanish trip refusal", rules.calendarErrorText(calendar[2], "es"), "Tiene un viaje ese día. Pida a nuestro equipo que lo reasigne antes de bloquear el día.");
+check("unknown message", rules.calendarErrorText("connection reset", "es"), null);
+const cal = src("apps/driver/src/screens/Calendar.tsx");
+check("Calendar.tsx uses the Spanish texts", /calendarErrorText\(error\.message, lang\)/.test(cal), true);
+
+// --- 3. Signed out: stop sharing the location.
+check("no error", rules.isSignedOutError(null), false);
+check("anon may not call report_location", rules.isSignedOutError({ code: "42501", message: "permission denied for function report_location" }), true);
+check("expired token", rules.isSignedOutError({ code: "PGRST301", message: "JWT expired" }), true);
+check("bad token", rules.isSignedOutError({ code: "PGRST303", message: "JWT cryptographic operation failed" }), true);
+check("401", rules.isSignedOutError({ status: 401, message: "Unauthorized" }), true);
+check("network error is not signed out", rules.isSignedOutError({ message: "TypeError: Network request failed" }), false);
+check("server error is not signed out", rules.isSignedOutError({ code: "57014", message: "canceling statement due to statement timeout" }), false);
+const tracking = src("apps/driver/src/tracking.ts");
+check("tracking.ts stops on a signed-out refusal", /isSignedOutError\(err\)\)\s*return await stopTracking\(\)/.test(tracking), true);
+const app = src("apps/driver/App.tsx");
+check("App.tsx stops tracking when the session ends", /onAuthStateChange\([\s\S]{0,300}if \(!s\) void stopTracking\(\)/.test(app), true);
+
+if (failures.length) {
+  console.error(failures.join("\n"));
+  console.error(`\n${failures.length} failed, ${passed} passed`);
+  process.exit(1);
+}
+console.log(`${passed} driver app checks passed`);

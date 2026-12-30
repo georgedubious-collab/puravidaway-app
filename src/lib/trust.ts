@@ -221,8 +221,8 @@ export function guarantees(cashFeeBps: number, lang: "en" | "es" = "en"): Guaran
 /**
  * The four short claims under the home page's booking form. Each is true today
  * and is spelled out elsewhere: the price is fixed before payment (guarantees),
- * cancellation is free up to 24 h before pickup on rides and day tours
- * (/cancellation), every partner driver is interviewed and background-checked
+ * cancelling up to 24 h before pickup on rides and day tours is refunded,
+ * minus the card fee on card payments (/cancellation), every partner driver is interviewed and background-checked
  * (DRIVER_CHECKS), and our own team answers on WhatsApp. No hours are promised:
  * round-the-clock staffing isn't confirmed, so never "24/7".
  */
