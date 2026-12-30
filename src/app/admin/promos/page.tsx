@@ -4,7 +4,8 @@ import { Card, Chip, DataTable, EmptyState, Notice, PageHeader, Td, Th, field, l
 import { requireRole } from "@/lib/auth";
 import { usd } from "@/lib/bookings";
 import { todayInCostaRica } from "@/lib/dates";
-import { promoStatus, promoValueText, type PromoCodeRow, type PromoStatus } from "@/lib/promo";
+import { getCatalog } from "@/lib/catalogSource";
+import { maxPromoPercent, promoStatus, promoValueText, type PromoCodeRow, type PromoStatus } from "@/lib/promo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { makeT, type TeamLang } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
@@ -33,6 +34,7 @@ export default async function PromosPage() {
   const lang = await getTeamLang();
   const t = makeT(lang);
   const db = (await createSupabaseServerClient())!;
+  const maxPct = maxPromoPercent(await getCatalog());
   const [codes, reds] = await Promise.all([
     db
       .from("promo_codes")
@@ -105,7 +107,7 @@ export default async function PromosPage() {
           ]}
           className="space-y-4"
         >
-          <PromoFields lang={lang} />
+          <PromoFields lang={lang} maxPct={maxPct} />
         </AdminActionForm>
       </Card>
 
@@ -154,7 +156,7 @@ export default async function PromosPage() {
                             className="space-y-4"
                           >
                             <input type="hidden" name="id" value={c.id} />
-                            <PromoFields lang={lang} code={c} />
+                            <PromoFields lang={lang} code={c} maxPct={maxPct} />
                           </AdminActionForm>
                           <AdminActionForm
                             action={setPromoActive}
@@ -256,7 +258,7 @@ function StatusChip({ status, lang }: { status: PromoStatus; lang: TeamLang }) {
 }
 
 /** The fields of one code (new or existing). */
-function PromoFields({ lang, code }: { lang: TeamLang; code?: CodeRow }) {
+function PromoFields({ lang, code, maxPct }: { lang: TeamLang; code?: CodeRow; maxPct: number }) {
   const t = makeT(lang);
   const n = (v: number | string | null | undefined) => (v == null ? "" : String(Number(v)));
   return (
@@ -280,7 +282,12 @@ function PromoFields({ lang, code }: { lang: TeamLang; code?: CodeRow }) {
       <label className={field.label}>
         {t("Descuento", "Discount")}
         <input name="value" required inputMode="decimal" defaultValue={n(code?.value)} className={field.input} />
-        <span className={field.hint}>{t("10 = 10 % o $10", "10 = 10% or $10")}</span>
+        <span className={field.hint}>
+          {t(
+            `10 = 10 % o $10. Máximo real: ${maxPct} % del precio (el descuento se reparte con el conductor y nuestra parte nunca pasa de nuestra comisión); un código mayor se queda en ${maxPct} %.`,
+            `10 = 10% or $10. Real maximum: ${maxPct}% of the price (the discount is shared with the driver and our half never exceeds our commission); a bigger code stops at ${maxPct}%.`,
+          )}
+        </span>
       </label>
       <label className={field.label}>
         {t("Se aplica a", "Applies to")}

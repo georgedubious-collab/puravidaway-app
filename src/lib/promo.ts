@@ -22,7 +22,7 @@
  * Pure functions only (shared by the server, the tests and the admin pages). The server parts
  * (loading a code, usage counts, the rate limit) are in src/lib/promoServer.ts.
  */
-import { splitPayout } from "./payout";
+import { DRIVER_COMMISSION_BPS_DEFAULT, splitPayout } from "./payout";
 import type { CatalogData } from "./catalogModel";
 
 export type PromoType = "percent" | "fixed";
@@ -120,6 +120,15 @@ export function maxDiscountCents(item: PromoItemInput, catalog?: Pick<CatalogDat
   const { feeCents } = splitPayout(total, pass, catalog, costs);
   const commission = Math.max(0, feeCents - costs);
   return Math.max(0, Math.min(sharedCents(item), 2 * commission));
+}
+
+/**
+ * The biggest percent a code can really take off (shown on the team's promo form): twice the
+ * platform's commission, since the platform's half never exceeds it. 20% commission → 40%.
+ */
+export function maxPromoPercent(catalog?: Pick<CatalogData, "driverCommissionBps">): number {
+  const bps = catalog?.driverCommissionBps ?? DRIVER_COMMISSION_BPS_DEFAULT;
+  return Math.max(0, Math.min(100, Math.floor((2 * bps) / 100)));
 }
 
 /**

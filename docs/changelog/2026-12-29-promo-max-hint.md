@@ -1,0 +1,1 @@
+- 2026-12-29 — Claude — Team promo form: the Discount field now says the real limit (40% of the price with the 20% commission; a bigger code stops there), worked out from the commission setting (`maxPromoPercent`, `test:pinned`).
