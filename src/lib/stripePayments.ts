@@ -84,6 +84,10 @@ export async function startTripCheckout(tripToken: string, origin: string): Prom
       // Klarna, Cash App, Amazon Pay etc. stay off even if switched on in Stripe's dashboard: they
       // are US-only, settle days later, or cost more.
       allowed_payment_method_types: ["card"],
+      // US dollars only (Jorge, 2026-12-29): Stripe's Adaptive Pricing offered colones and other
+      // local currencies with a 2–4% markup for the traveller. Off here as well as in Stripe's
+      // dashboard, so a dashboard change can't bring it back.
+      adaptive_pricing: { enabled: false },
       locale: es ? "es" : "en",
       customer_email: trip.guest_email ?? undefined,
       line_items: due.map(({ b, cents }) => {
