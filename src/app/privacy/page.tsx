@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <LegalPage
-      updated="2026-12-18"
+      updated="2026-12-19"
       title="Privacy Policy"
       intro={
         <p>
@@ -235,6 +235,14 @@ export default function PrivacyPage() {
           <li>object to or restrict how we use it;</li>
           <li>withdraw consent at any time, without affecting earlier use.</li>
         </ul>
+        <p>
+          <strong>Deleting your app account.</strong> In our traveller app, Account → “Delete my
+          account” removes your sign-in, your phones’ notification tokens and the details saved with the
+          account, straight away. Your bookings and their payments and messages stay as accounting
+          records (section 7), booked rides still go ahead, and you can still open each trip with the
+          link in your booking email. Deleting the account doesn’t cancel a ride: to cancel, contact us
+          first.
+        </p>
         <p>
           To use any of these rights, message us (section 10) from the email or phone number you used,
           or include your booking reference, so we can check it’s you. We answer within 5 business days
