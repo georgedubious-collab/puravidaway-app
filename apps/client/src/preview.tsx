@@ -167,6 +167,8 @@ const SCREENS: Record<string, Setup> = {
   home: { routes: [tabs("Explore")], email: null, quote: null },
   "home-in": { routes: [tabs("Explore")], quote: null },
   "home-route": { routes: [tabs("Explore")], email: null, state: ride },
+  // No drop-off yet, with the sample prices, to walk "Where to?" → search → date panel → vehicles.
+  "home-new": { routes: [tabs("Explore")], email: null },
   "home-loading": { routes: [tabs("Explore")], email: null, quote: null, demo: { loading: true } },
   menu: { routes: [tabs("Explore"), { name: "Menu" }], email: null, quote: null },
   // Booking a ride: places → vehicle → confirm

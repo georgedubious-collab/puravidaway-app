@@ -6,7 +6,8 @@ import { shortDate } from "../DatePicker";
 import { orSimilar, plural } from "../format";
 import { tap } from "../haptics";
 import { useT, type Lang } from "../i18n";
-import { openTrip, useNav } from "../nav";
+import { nextFromExplore, type ExploreTap } from "../exploreFlow";
+import { openRideWithWhen, openTrip, useNav } from "../nav";
 import type { VehicleClass } from "../prices";
 import { upcomingBookings, useSession } from "../session";
 import { C, R, S, SHADOW, SP, T } from "../theme";
@@ -48,16 +49,23 @@ export function Home({ top }: { top: ReactNode }) {
   const next = upcomingBookings(trips)[0]?.booking;
   const stage = next ? bookingStage(next, lang) : null;
 
-  function plan() {
+  /**
+   * With a drop-off chosen, skip "Plan your ride": the vehicles open with "Date, time and
+   * travellers" on top. "Where to?" with none opens the drop-off search, which then does the same.
+   * The From field and "Change route" open "Plan your ride" to change the route (exploreFlow.ts).
+   */
+  function plan(tapped: ExploreTap) {
     tap();
     set({ kind: "ride" });
-    nav.navigate("BookWhere");
+    const step = nextFromExplore(state, tapped);
+    if (step === "search-to") nav.navigate("PlaceSearch", { field: "to", then: "when" });
+    else if (step === "ride-when") openRideWithWhen(nav);
+    else nav.navigate("BookWhere");
   }
   /** Remember the vehicle type as the one wanted; "Choose your vehicle" opens with it selected when the route offers it. */
   function planWith(v: VehicleClass) {
-    tap();
-    set({ kind: "ride", vehicleId: v.id });
-    nav.navigate("BookWhere");
+    set({ vehicleId: v.id });
+    plan("vehicle");
   }
 
   return (
@@ -74,8 +82,8 @@ export function Home({ top }: { top: ReactNode }) {
           <View style={[{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 6, paddingLeft: 14, paddingRight: 10, borderRadius: R.card, backgroundColor: C.card }, SHADOW]}>
             <RouteDots inset={22} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Field label={t("From", "Desde")} value={from?.label} placeholder={t("Where from?", "¿Desde dónde?")} onPress={plan} line />
-              <Field label={t("To", "Hasta")} value={to?.label} placeholder={t("Where to?", "¿A dónde va?")} onPress={plan} />
+              <Field label={t("From", "Desde")} value={from?.label} placeholder={t("Where from?", "¿Desde dónde?")} onPress={() => plan("from")} line />
+              <Field label={t("To", "Hasta")} value={to?.label} placeholder={t("Where to?", "¿A dónde va?")} onPress={() => plan("to")} />
             </View>
             <Pressable
               accessibilityRole="button"
@@ -89,6 +97,18 @@ export function Home({ top }: { top: ReactNode }) {
               </Text>
             </Pressable>
           </View>
+          {to ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("Change route: pickup, drop-off or stops", "Cambiar ruta: recogida, destino o paradas")}
+              hitSlop={8}
+              onPress={() => plan("change")}
+              style={({ pressed }) => ({ alignSelf: "flex-end", flexDirection: "row", alignItems: "center", gap: 4, minHeight: 32, paddingHorizontal: SP.xs, opacity: pressed ? 0.6 : 1 })}
+            >
+              <Ionicons name="swap-vertical" size={16} color={C.emerald} />
+              <Text style={[T.smallStrong, { color: C.emerald }]}>{t("Change route", "Cambiar ruta")}</Text>
+            </Pressable>
+          ) : null}
 
           {next && stage ? (
             <Pressable

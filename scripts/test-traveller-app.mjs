@@ -11,6 +11,8 @@
  *    (apps/client/src/paymentCard.ts, used by screens/TripDetail.tsx).
  * 3. Customer text never promises free cancellation (a card refund keeps the card processing
  *    fee) and gives the fee as "usually about 3% to 6%", in the website and the app.
+ * 4. Explore skips "Plan your ride" once a drop-off is chosen: the vehicles open with the date
+ *    panel on top (apps/client/src/exploreFlow.ts, used by screens/Home.tsx and PlaceSearch.tsx).
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -134,6 +136,35 @@ check("password: any length ready", review.codeReady("a", true), true);
   const signIn = readFileSync(join(root, "apps/client/src/screens/SignIn.tsx"), "utf8");
   check("sign-in: password only on the reviewer path", /\?\s*await supabase\.auth\.signInWithPassword\(\{ email: e, password: code \}\)\s*:\s*await supabase\.auth\.verifyOtp\(/.test(signIn), true);
   check("sign-in: the reviewer comes from EXPO_PUBLIC_REVIEW_EMAIL", /REVIEW_EMAIL/.test(signIn) && !/@costaricaprivatetransfers\.com/.test(signIn), true);
+}
+
+// --- 4. Explore → straight to "Date, time and travellers" once a drop-off is chosen (2026-12-30).
+{
+  const flow = await import("../apps/client/src/exploreFlow.ts");
+  const sjo = { id: "hub:SJO" };
+  const arenal = { id: "hub:Arenal" };
+  const none = { from: sjo, to: null };
+  const both = { from: sjo, to: arenal };
+  const noFrom = { from: null, to: arenal };
+  const empty = { from: null, to: null };
+  check("explore: Where to? with no drop-off opens the drop-off search", flow.nextFromExplore(none, "to"), "search-to");
+  check("explore: no pickup, no drop-off: To still opens the search", flow.nextFromExplore(empty, "to"), "search-to");
+  check("explore: To with a drop-off goes to vehicles + date panel", flow.nextFromExplore(both, "to"), "ride-when");
+  check("explore: vehicle card with a drop-off goes to vehicles + date panel", flow.nextFromExplore(both, "vehicle"), "ride-when");
+  check("explore: vehicle card with no drop-off opens Plan your ride", flow.nextFromExplore(none, "vehicle"), "where");
+  check("explore: From field opens Plan your ride", flow.nextFromExplore(both, "from"), "where");
+  check("explore: Change route opens Plan your ride", flow.nextFromExplore(both, "change"), "where");
+  check("explore: drop-off but no pickup opens Plan your ride", flow.nextFromExplore(noFrom, "to"), "where");
+  check("explore: after picking the drop-off: vehicles + date panel", flow.nextAfterDropOff(both), "ride-when");
+  check("explore: after picking the drop-off with no pickup: Plan your ride", flow.nextAfterDropOff(noFrom), "where");
+
+  const home = readFileSync(join(root, "apps/client/src/screens/Home.tsx"), "utf8");
+  const search = readFileSync(join(root, "apps/client/src/screens/book/PlaceSearch.tsx"), "utf8");
+  const navTs = readFileSync(join(root, "apps/client/src/nav.ts"), "utf8");
+  check("explore: Home decides with nextFromExplore", /nextFromExplore\(/.test(home), true);
+  check("explore: Home opens the drop-off search with then: \"when\"", /navigate\("PlaceSearch", \{ field: "to", then: "when" \}\)/.test(home), true);
+  check("explore: PlaceSearch continues with nextAfterDropOff", /nextAfterDropOff\(/.test(search), true);
+  check("explore: PlaceSearch accepts then: \"when\"", /then\?: "when"/.test(navTs), true);
 }
 
 if (failures.length) {
