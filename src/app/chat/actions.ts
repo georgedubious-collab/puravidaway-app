@@ -80,6 +80,11 @@ interface Ctx {
   };
   /** Server-only traveller details (never from the booking row, which the driver can read). */
   trip: { access_token: string; guest_name: string | null; guest_email: string | null; language?: string | null } | null;
+  /**
+   * Driver only: they read the chat from the moment they were assigned (bookings.driver_assigned_at,
+   * migration 0072), never what the traveller and the team (or a previous driver) said before.
+   */
+  driverSince?: string | null;
 }
 
 const tr = (lang: PublicLang, en: string, es: string) => (lang === "es" ? es : en);
@@ -111,9 +116,13 @@ async function authorize(bookingId: string, viewer: ChatViewer, asked?: unknown)
   if (me.role === "driver" && booking.assigned_driver_id === me.id) {
     const { data: d } = await db.from("drivers").select("kyc_status").eq("id", me.id).maybeSingle();
     if (d?.kyc_status !== "approved") return "Your driver account is paused. Please contact our team.";
+    const stamp = await db.from("bookings").select("driver_assigned_at").eq("id", booking.id).maybeSingle();
+    // The column arrives with migration 0072; in the minutes between a deploy and the migration
+    // the driver reads as before (undefined = no filter). Once it exists, a missing stamp shows nothing.
+    const driverSince = stamp.error ? undefined : ((stamp.data?.driver_assigned_at as string | null | undefined) ?? null);
     // Remember the driver's language so chat pushes to them follow it.
     await db.from("profiles").update({ app_lang: lang }).eq("id", me.id).or(`app_lang.is.null,app_lang.neq.${lang}`);
-    return { db, party: "driver", userId: me.id, lang, booking, trip };
+    return { db, party: "driver", userId: me.id, lang, booking, trip, driverSince };
   }
   return "You don't have access to this chat.";
 }
@@ -139,12 +148,10 @@ async function writable(ctx: Ctx): Promise<{ open: boolean; note?: string }> {
 }
 
 async function load(ctx: Ctx): Promise<ChatMessage[]> {
-  const { data: rows } = await ctx.db
-    .from("trip_chats")
-    .select("id, sender_id, sender_role, message, sent_at")
-    .eq("booking_id", ctx.booking.id)
-    .order("sent_at")
-    .limit(500);
+  if (ctx.party === "driver" && ctx.driverSince === null) return [];
+  let q = ctx.db.from("trip_chats").select("id, sender_id, sender_role, message, sent_at").eq("booking_id", ctx.booking.id);
+  if (ctx.party === "driver" && ctx.driverSince) q = q.gte("sent_at", ctx.driverSince);
+  const { data: rows } = await q.order("sent_at").limit(500);
   const senderIds = [...new Set((rows ?? []).map((r) => r.sender_id).filter((x): x is string => Boolean(x)))];
   const driverWord = tr(ctx.lang, "Driver", "Conductor");
   const names: Record<string, string> = {};

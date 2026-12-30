@@ -91,7 +91,7 @@ test("4. the team posts the ride to the drivers' job board", async ({ browser })
 test("5. a driver waiting for approval sees no jobs", async ({ browser }) => {
   const outsider = await signIn(browser, PEOPLE.outsider.email, "/driver/jobs");
   await outsider.goto("/driver/jobs");
-  await expect(outsider.getByText(/Suggested payout|Pago sugerido/)).toHaveCount(0);
+  await expect(outsider.getByText(/^(Your payout|Su pago)$/)).toHaveCount(0);
   await expect(outsider.getByText("Manuel Antonio")).toHaveCount(0);
   await outsider.context().close();
 });
@@ -100,7 +100,7 @@ test("6. the approved driver sees the job with their payout only, and sends an o
   const driver = await signIn(browser, PEOPLE.driver.email, "/driver/jobs");
   await driver.goto("/driver/jobs");
   // The board shows whole dollars.
-  const suggested = dollars(await driver.getByText(/Suggested payout|Pago sugerido/).first().locator("..").textContent());
+  const suggested = dollars(await driver.getByText(/^(Your payout|Su pago)$/).first().locator("..").textContent());
   expect(suggested).toBe(Math.round(payout));
 
   // Never the client's price or who the client is.
@@ -110,7 +110,7 @@ test("6. the approved driver sees the job with their payout only, and sends an o
   expect(text).not.toContain(PEOPLE.traveller.email);
   expect(text).not.toContain("555 123 4567");
 
-  await act(driver, /Send my offer|Enviar mi oferta/);
+  await act(driver, /I want it|Lo quiero/);
   await expect(driver.getByText(/waiting for the team|esperando al equipo/)).toBeVisible();
   const { data: offers } = await db.from("bids").select("bid_amount, status, driver_id").eq("booking_id", bookingId);
   expect(offers).toHaveLength(1);

@@ -3,6 +3,7 @@ import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { api } from "./api";
+import { isSignedOutError } from "./appRules";
 import { loadLang, tr } from "./i18n";
 import { supabase } from "./supabase";
 
@@ -33,6 +34,8 @@ async function sendPosition(loc: Location.LocationObject, force = false): Promis
     });
     // false = no trip in the window any more (or consent withdrawn): stop sharing.
     if (!err && accepted === false) return await stopTracking();
+    // Refused because nobody is signed in any more (session ended or expired): stop sharing too.
+    if (err && isSignedOutError(err)) return await stopTracking();
     if (!err) await maybeCheckEta();
   } catch {
     /* offline: the next update tries again */

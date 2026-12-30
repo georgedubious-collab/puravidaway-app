@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { bagsFor, useBooking } from "../../booking";
@@ -7,6 +7,7 @@ import { Calendar, longDate } from "../../DatePicker";
 import { pick } from "../../haptics";
 import { useT } from "../../i18n";
 import { useNav } from "../../nav";
+import { MIN_NOTICE_HOURS, bookableTimes, firstBookableDate } from "../../notice";
 import { TIMES, crDatePlus, isNightTime, time12, validDate } from "../../prices";
 import { C, S, SP, T } from "../../theme";
 import { Bar, BottomBar, Btn, Card, Divider, Page, Stepper, Text } from "../../ui";
@@ -73,14 +74,31 @@ function Bags() {
   );
 }
 
+/** Day tours start at 07:00 Costa Rica time (DEFAULT_TOUR_TIME in the website's src/lib/dates.ts). */
+const TOUR_TIME = "07:00";
+
+/** Pickup times this kind of booking can start at: every half hour for a ride, the fixed start for a tour. */
+const startTimes = (kind: string) => (kind === "tour" ? [TOUR_TIME] : TIMES);
+
 function DateCard() {
   const { lang } = useT();
   const { state, set } = useBooking();
   const value = validDate(state.date) ? state.date : crDatePlus(14);
+  // From tomorrow, and never a day with no pickup at least MIN_NOTICE_HOURS away (Costa Rica time).
+  const soonest = firstBookableDate(Date.now(), startTimes(state.kind));
+  const min = soonest > crDatePlus(1) ? soonest : crDatePlus(1);
   return (
     <Card>
       <Text style={[T.h3, { color: C.emerald }]}>{longDate(value, lang)}</Text>
-      <Calendar value={value} min={crDatePlus(1)} onChange={(date) => set({ date })} />
+      <Calendar
+        value={value}
+        min={min}
+        onChange={(date) => {
+          // A pickup time that is too soon on the new day moves to the first one still open.
+          const open = bookableTimes(date, TIMES, Date.now());
+          set(state.kind === "ride" && !open.includes(state.time) && open.length ? { date, time: open[0] } : { date });
+        }}
+      />
     </Card>
   );
 }
@@ -156,7 +174,9 @@ export function TimePicker() {
   // The night window and its percentage, as the server reported them with the last price.
   const night = quote?.night ?? null;
   const list = useRef<FlatList<string>>(null);
-  const index = Math.max(0, TIMES.indexOf(state.time));
+  // Only times at least MIN_NOTICE_HOURS away (Costa Rica time); shorter notice goes through WhatsApp.
+  const [times] = useState(() => bookableTimes(state.date, TIMES, Date.now()));
+  const index = Math.max(0, times.indexOf(state.time));
   useEffect(() => {
     // Open with the chosen time a few rows from the top.
     const id = setTimeout(() => list.current?.scrollToOffset({ offset: Math.max(0, (index - 3) * ROW), animated: false }), 0);
@@ -169,14 +189,20 @@ export function TimePicker() {
       <Bar style="dark" />
       <Text style={[T.small, { paddingHorizontal: SP.page, paddingBottom: SP.sm }]}>
         {t("Times are in Costa Rica time. Pickups at any hour.", "Las horas son en hora de Costa Rica. Recogidas a cualquier hora.") +
-          (night && night.percent ? t(" Night pickups cost " + night.percent + "% more.", " Las recogidas nocturnas cuestan un " + night.percent + "% más.") : "")}
+          (night && night.percent ? t(" Night pickups cost " + night.percent + "% more.", " Las recogidas nocturnas cuestan un " + night.percent + "% más.") : "") +
+          (times.length < TIMES.length
+            ? t(
+                " Online bookings need " + MIN_NOTICE_HOURS + " hours' notice. Sooner? Message us on WhatsApp.",
+                " Las reservas en línea necesitan " + MIN_NOTICE_HOURS + " horas de anticipación. ¿Antes? Escríbanos por WhatsApp.",
+              )
+            : "")}
       </Text>
       <FlatList
         ref={list}
-        data={TIMES}
+        data={times}
         keyExtractor={(x) => x}
         getItemLayout={(_, i) => ({ length: ROW, offset: ROW * i, index: i })}
-        initialNumToRender={TIMES.length}
+        initialNumToRender={times.length}
         contentContainerStyle={{ paddingHorizontal: SP.page, paddingBottom: insets.bottom + SP.xl }}
         accessibilityRole="radiogroup"
         renderItem={({ item }) => {

@@ -14,6 +14,7 @@ import { makeT } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 import { alertTeamDriverRemoved, emailRemovedDriver, logBookingEvent } from "@/lib/crmNotices";
 import { driverChange } from "@/lib/driverChange";
+import { changedSinceOpened } from "@/lib/bookingSave";
 import { settleTripHolds } from "@/lib/stripePayments";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,7 +36,7 @@ export async function acceptOffer(_prev: FormState, fd: FormData): Promise<FormS
     const supabase = (await createSupabaseServerClient())!;
     const { error } = await supabase.rpc("accept_offer", { p_bid: bidId });
     if (error) {
-      if (/^(That offer|This booking|The offer|Only the team)/.test(error.message)) throw new InputError(error.message);
+      if (/^(That offer|This booking|The offer|The payout|The booking has no|Only the team)/.test(error.message)) throw new InputError(error.message);
       throw new Error(error.message);
     }
     const { data: offer } = await supabase.from("bids").select("driver_id, bid_amount").eq("id", bidId).maybeSingle();
@@ -138,6 +139,14 @@ export async function updateBooking(_prev: FormState, fd: FormData): Promise<For
       .select("status, assigned_driver_id, assigned_vehicle_id, trip_id, booking_ref, review_requested_at, service_type, origin, destination")
       .eq("id", id)
       .maybeSingle();
+
+    // A page opened before someone else changed the booking (a driver marked it completed, another
+    // admin assigned a driver, it was cancelled) must not write its old status / driver back.
+    const sentWas = (k: string) => (fd.has(k) ? String(fd.get(k) ?? "") : null);
+    if (changedSinceOpened({ statusWas: sentWas("status_was"), assignmentWas: sentWas("assignment_was") }, before))
+      throw new InputError(
+        t("Esta reserva cambió desde que la abrió. Recargue la página.", "This booking changed since you opened it. Please reload the page."),
+      );
 
     // CRM part 3 (Jorge, 2026-11-12): cancelling goes through "Cancelar reserva" (refund by the policy).
     if (status === "cancelled" && before && before.status !== "cancelled")

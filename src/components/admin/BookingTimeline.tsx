@@ -77,6 +77,9 @@ export function describeEvent(e: BookingEvent, lang: TeamLang, who: { driver: Lo
         detail: a.refund_reason ? `“${String(a.refund_reason)}”` : undefined,
       };
     case "refund_paid":
+      // The team's reason when the amount paid differs from the refund owed (2026-12-19).
+      if (a.reason && !a.amount)
+        return { title: t("Motivo del monto del reembolso pagado", "Why the refund paid differs"), detail: `“${String(a.reason)}”` };
       return a.amount
         ? { title: `${t("Reembolso pagado", "Refund paid")}: ${money(a.amount)}`, detail: `${String(a.on ?? "")} · ${refundMethodText(String(a.method ?? ""), lang)}` }
         : { title: t("Pago del reembolso deshecho", "Refund payment undone") };

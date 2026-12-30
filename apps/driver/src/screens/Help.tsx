@@ -12,15 +12,15 @@ const FAQ: { q: [string, string]; a: [string, string] }[] = [
   {
     q: ["¿Cómo consigo viajes?", "How do I get trips?"],
     a: [
-      "Los trabajos disponibles aparecen en Ofertas (menú ☰) y le llega una notificación por cada uno nuevo. Cada trabajo muestra un pago sugerido. Envíe una oferta por ese monto o por el suyo, y nuestro equipo elige un conductor. Le avisamos si el viaje es suyo; luego aparece en Próximos viajes.",
-      "Open jobs appear under Offers (☰ menu) and you get a notification for each new one. Each job shows a suggested payout. Send an offer at that amount or your own, and our team picks a driver. You're notified if the trip is yours; it then appears under Upcoming trips.",
+      "Los trabajos disponibles aparecen en Ofertas (menú ☰) y le llega una notificación por cada uno nuevo. Cada trabajo muestra lo que se le paga. Si lo quiere, toque «Lo quiero» y nuestro equipo elige un conductor entre los que lo pidieron. Le avisamos si el viaje es suyo; luego aparece en Próximos viajes.",
+      "Open jobs appear under Offers (☰ menu) and you get a notification for each new one. Each job shows what it pays. If you want it, tap “I want it” and our team picks a driver from those who asked. You're notified if the trip is yours; it then appears under Upcoming trips.",
     ],
   },
   {
     q: ["¿A quién eligen para un trabajo?", "Who gets chosen for a job?"],
     a: [
-      "Nuestro equipo mira primero a los conductores que ya tienen un viaje que termina cerca de la recogida ese día, luego las calificaciones, luego a los conductores con base cerca de la recogida y luego la oferta. Mantener una buena calificación e indicar dónde está su base (menú ☰ → Documentos) le ayudan.",
-      "Our team looks first at drivers who already have a trip ending near the pickup that day, then at ratings, then at drivers based near the pickup, then at the offer. Keeping your rating high and setting where you're based (☰ menu → Documents) both help.",
+      "Nuestro equipo mira primero a los conductores que ya tienen un viaje que termina cerca de la recogida ese día, luego las calificaciones, luego a los conductores con base cerca de la recogida y luego a quien tiene menos viajes con nosotros. Mantener una buena calificación e indicar dónde está su base (menú ☰ → Documentos) le ayudan.",
+      "Our team looks first at drivers who already have a trip ending near the pickup that day, then at ratings, then at drivers based near the pickup, then at who has had fewer trips with us. Keeping your rating high and setting where you're based (☰ menu → Documents) both help.",
     ],
   },
   {

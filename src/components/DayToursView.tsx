@@ -10,12 +10,14 @@ import { regionName } from "@/lib/catalogEs";
 import { usePublicLang, useT } from "./PublicLangContext";
 import { seasonForYmd } from "@/lib/catalogModel";
 import { useCatalog } from "./CatalogContext";
-import { addDays, formatShortDate } from "@/lib/dates";
+import { firstBookableDate } from "@/lib/bookingNotice";
+import { DEFAULT_TOUR_TIME, addDays, formatShortDate, isValidYmd } from "@/lib/dates";
 import { newItemId, type CartItem } from "@/lib/cart";
 import { tourPhoto } from "@/lib/photos";
 import { applyMultiplier, formatUSDWhole, quoteDayTour } from "@/lib/pricing";
 import { BuilderHero, HERO_BUTTON, HERO_CONTROL, HeroField, type BuilderTabs } from "./BuilderHero";
 import { Photo } from "./site/Photo";
+import { useMinuteClock } from "./useMinuteClock";
 
 export function DayToursView({
   today,
@@ -38,7 +40,12 @@ export function DayToursView({
   const tr = useT();
   const travellers = (n: number) => tr(`${n} traveller${n > 1 ? "s" : ""}`, `${n} viajero${n > 1 ? "s" : ""}`);
   const [region, setRegion] = useState<Region | "ALL">(initialRegion ?? "ALL");
-  const [date, setDate] = useState(() => initialDate ?? addDays(today, 14));
+  const [pickedDate, setDate] = useState(() => initialDate ?? addDays(today, 14));
+  // Online bookings need MIN_NOTICE_HOURS' notice before the tour's start time (Costa Rica time):
+  // a day that is too soon can't be picked, and one picked earlier moves to the first open day.
+  const nowAt = useMinuteClock();
+  const minDate = nowAt === null ? today : firstBookableDate(nowAt, [DEFAULT_TOUR_TIME]);
+  const date = isValidYmd(pickedDate) && pickedDate < minDate ? minDate : pickedDate;
   useEffect(() => {
     if (highlightId) document.getElementById(`tour-${highlightId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [highlightId]);
@@ -76,7 +83,7 @@ export function DayToursView({
             </select>
           </HeroField>
           <HeroField label={tr("Tour date", "Fecha del tour")}>
-            <input type="date" value={date} min={today} onChange={(e) => setDate(e.target.value)} className={HERO_CONTROL} />
+            <input type="date" value={date} min={minDate} onChange={(e) => setDate(e.target.value)} className={HERO_CONTROL} />
           </HeroField>
           <HeroField label={tr("Travellers", "Viajeros")}>
             <select value={pax} onChange={(e) => setPax(Number(e.target.value))} className={HERO_CONTROL}>

@@ -15,7 +15,9 @@ import { localizeServerMessage } from "@/lib/serverMessagesEs";
 import { hubPlace, isAirportPickup, isHubPlace, mapsDirectionsUrl, needsRoute, placeSpecFields, type RidePlace, type RideRoute } from "@/lib/places";
 import { trackQuoteView, trackVehicleSelect } from "@/lib/analytics";
 import { newItemId, whatsAppLink, type CartItem } from "@/lib/cart";
-import { DEFAULT_PICKUP_TIME, PICKUP_TIMES, addDays, formatShortDate, formatTime12h } from "@/lib/dates";
+import { MIN_NOTICE_HOURS, bookableTimes, firstBookableDate } from "@/lib/bookingNotice";
+import { DEFAULT_PICKUP_TIME, PICKUP_TIMES, addDays, formatShortDate, formatTime12h, isValidYmd } from "@/lib/dates";
+import { useMinuteClock } from "./useMinuteClock";
 import { applyMultiplier, ferryCents, formatDuration, formatUSD, nightPremiumCents, perPersonCents, perPersonShare, quoteTransfer, rideCents, rideDriveCents } from "@/lib/pricing";
 import { isNightPickup, nightChip, nightPercent, nightWindow } from "@/lib/nightPremium";
 import { MAX_SHARED_PAX, rideLinkQuery, type RideLinkState } from "@/lib/shareLink";
@@ -60,8 +62,19 @@ export function TransfersView({
   // Our town for each end (a typed place's nearest town): area factor, stops, vehicles.
   const origin = originPlace.hub;
   const destination = destPlace.hub;
-  const [date, setDate] = useState(() => initial.date ?? addDays(today, 14));
-  const [pickupTime, setPickupTime] = useState(initial.pickupTime ?? DEFAULT_PICKUP_TIME);
+  const [pickedDate, setDate] = useState(() => initial.date ?? addDays(today, 14));
+  const [pickedTime, setPickupTime] = useState(initial.pickupTime ?? DEFAULT_PICKUP_TIME);
+  // Online bookings need MIN_NOTICE_HOURS' notice (Costa Rica time): days and times that are too
+  // soon are not offered, and a date or time picked earlier (or from a shared link) that has
+  // become too soon moves to the first one still open. Until the browser knows the time, all show.
+  const nowAt = useMinuteClock();
+  const minDate = nowAt === null ? today : firstBookableDate(nowAt, PICKUP_TIMES);
+  const date = isValidYmd(pickedDate) && pickedDate < minDate ? minDate : pickedDate;
+  const pickupTimes = useMemo(() => (nowAt === null ? PICKUP_TIMES : bookableTimes(date, PICKUP_TIMES, nowAt)), [nowAt, date]);
+  const pickupTime = useMemo(
+    () => (pickupTimes.includes(pickedTime) ? pickedTime : (pickupTimes[0] ?? pickedTime)),
+    [pickupTimes, pickedTime],
+  );
   const [pax, setPax] = useState(initial.pax ?? 2);
   const [vehicleId, setVehicleId] = useState(initial.vehicleId ?? "sedan");
   const [stopIds, setStopIds] = useState<string[]>(initial.stopIds ?? []);
@@ -373,7 +386,7 @@ export function TransfersView({
             <PlaceInput label={t("To", "Hasta")} value={destPlace} onChange={setDestPlace} />
           </div>
           <HeroField label={t("Date", "Fecha")}>
-            <input type="date" value={date} min={today} onChange={(e) => setDate(e.target.value)} className={HERO_CONTROL} />
+            <input type="date" value={date} min={minDate} onChange={(e) => setDate(e.target.value)} className={HERO_CONTROL} />
           </HeroField>
           <HeroField label={t("Pickup time", "Hora de recogida")}>
             <select
@@ -382,7 +395,7 @@ export function TransfersView({
               aria-describedby="pickup-time-hint"
               className={HERO_CONTROL}
             >
-              {PICKUP_TIMES.map((pt) => (
+              {pickupTimes.map((pt) => (
                 <option key={pt} value={pt}>
                   {formatTime12h(pt, lang)}
                   {isNightPickup(pt, night) ? ` · +${nightPercent(night)}` : ""}
@@ -406,6 +419,14 @@ export function TransfersView({
             "Hora de Costa Rica. Para recogidas en aeropuerto, indique la hora de aterrizaje de su vuelo.",
           )}
         </p>
+        {pickupTimes.length < PICKUP_TIMES.length && (
+          <p className="mt-1.5 text-xs text-slate-600">
+            {t(
+              `Online bookings need ${MIN_NOTICE_HOURS} hours' notice. Sooner? Message us on WhatsApp.`,
+              `Las reservas en línea necesitan ${MIN_NOTICE_HOURS} horas de anticipación. ¿Antes? Escríbanos por WhatsApp.`,
+            )}
+          </p>
+        )}
         {nightPickup && (
           <p className="mt-1.5 text-xs font-bold text-amber-800" aria-live="polite">
             {t(
