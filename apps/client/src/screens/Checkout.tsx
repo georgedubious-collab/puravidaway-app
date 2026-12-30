@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRoute, type RouteProp } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Platform, ScrollView, View } from "react-native";
+import { Alert, Animated, Easing, Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../api";
+import { useBooking } from "../booking";
 import { useDemo } from "../demo";
 import { usd } from "../format";
 import { success } from "../haptics";
@@ -12,7 +13,7 @@ import { useNav, type RootParams } from "../nav";
 import { payByCard } from "../pay";
 import { useSession } from "../session";
 import { C, R, S, SP, T } from "../theme";
-import { Bar, Btn, Card, IconLine, Text } from "../ui";
+import { Bar, Btn, Card, IconLine, LinkBtn, Text } from "../ui";
 
 const native = Platform.OS !== "web";
 
@@ -62,7 +63,9 @@ export function Checkout() {
   const insets = useSafeAreaInsets();
   const demo = useDemo();
   const { reload } = useSession();
-  const { tripToken, payOnline, totalCents, testCheckout, cardCheckout, checkoutUrl } = useRoute<RouteProp<RootParams, "Sent">>().params;
+  const { tripToken, payOnline, totalCents, testCheckout, cardCheckout, checkoutUrl, draft } = useRoute<RouteProp<RootParams, "Sent">>().params;
+  const { reset: resetPlan } = useBooking();
+  const [withdrawn, setWithdrawn] = useState(false);
   const { trips } = useSession();
   const [busy, setBusy] = useState(false);
   const [paid, setPaid] = useState(Boolean(demo?.paid));
@@ -106,6 +109,38 @@ export function Checkout() {
     }
   }, [cardDone, paid]);
 
+  /**
+   * Withdraw this unpaid request (2026-12-29, /api/v1/client/cancel-request): to change it (the
+   * booking steps reopen with the same choices) or to drop it. Only before any payment.
+   */
+  async function withdraw(change: boolean) {
+    if (!tripToken) return;
+    setBusy(true);
+    setError("");
+    const res = await api("/client/cancel-request", { trip: tripToken });
+    setBusy(false);
+    if (!res.ok) return setError(res.error ?? t("We couldn't change this request. Please try again.", "No pudimos cambiar esta solicitud. Inténtelo de nuevo."));
+    void reload();
+    if (change && draft) {
+      resetPlan(draft);
+      if (draft.kind === "tour" && draft.tourId) nav.reset({ index: 1, routes: [{ name: "Tabs" }, { name: "TourDetail", params: { id: draft.tourId } }] });
+      else nav.reset({ index: 1, routes: [{ name: "Tabs" }, { name: "BookRide" }] });
+      return;
+    }
+    setWithdrawn(true);
+  }
+
+  function confirmCancel() {
+    Alert.alert(
+      t("Cancel this request?", "¿Cancelar esta solicitud?"),
+      t("Nothing has been charged. The request is removed and no driver is booked.", "No se ha cobrado nada. La solicitud se elimina y no se reserva ningún conductor."),
+      [
+        { text: t("Keep it", "Conservarla"), style: "cancel" },
+        { text: t("Cancel request", "Cancelar solicitud"), style: "destructive", onPress: () => void withdraw(false) },
+      ],
+    );
+  }
+
   function done() {
     void reload();
     nav.reset({ index: 0, routes: [{ name: "Tabs", params: { screen: "Trips" } }] });
@@ -118,10 +153,12 @@ export function Checkout() {
       <View style={{ alignItems: "center", gap: 8, paddingBottom: 4 }}>
         <SuccessMark done={paid} />
         <Text accessibilityRole="header" style={[T.display, { textAlign: "center" }]}>
-          {paid ? t("Payment received", "Pago recibido") : t("Request sent", "Solicitud enviada")}
+          {paid ? t("Payment received", "Pago recibido") : withdrawn ? t("Request cancelled", "Solicitud cancelada") : t("Request sent", "Solicitud enviada")}
         </Text>
         <Text style={[T.body, { textAlign: "center" }]}>
-          {paid
+          {withdrawn
+            ? t("Nothing was charged. You can book again any time.", "No se cobró nada. Puede reservar de nuevo cuando quiera.")
+            : paid
             ? cardHeld
               ? t("Thank you! Your card is held and charged once your driver is confirmed.", "¡Gracias! Su tarjeta queda retenida y se cobra cuando su conductor esté confirmado.")
               : t("Thank you! Your trip is paid.", "¡Gracias! Su viaje está pagado.")
@@ -137,7 +174,11 @@ export function Checkout() {
         <IconLine icon="map-outline" color={C.emerald} text={t("The trip is in My trips, with your driver, the car and a chat.", "El viaje aparece en Mis viajes, con su conductor, el vehículo y un chat.")} />
       </Card>
 
-      {payOnline && !paid ? (
+      {withdrawn ? (
+        <Card>
+          <IconLine icon="checkmark-circle-outline" color={C.emerald} text={t("Your request was cancelled. Nothing was charged.", "Su solicitud fue cancelada. No se cobró nada.")} />
+        </Card>
+      ) : payOnline && !paid ? (
         <Card>
           <View style={S.row}>
             <Text style={T.bodyStrong}>{t("To pay online", "Por pagar en línea")}</Text>
@@ -153,6 +194,10 @@ export function Checkout() {
                 )}
               />
               <Btn label={t("Pay " + usd(totalCents / 100) + " by card", "Pagar " + usd(totalCents / 100) + " con tarjeta")} icon="card-outline" onPress={() => void payCard()} busy={busy} />
+              <View style={{ flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: 16 }}>
+                {draft ? <LinkBtn label={t("Change trip", "Cambiar viaje")} icon="create-outline" onPress={() => void withdraw(true)} disabled={busy} /> : null}
+                <LinkBtn label={t("Cancel request", "Cancelar solicitud")} icon="close-circle-outline" color={C.red} onPress={confirmCancel} disabled={busy} />
+              </View>
               {error ? (
                 <Text accessibilityRole="alert" style={S.error}>
                   {error}

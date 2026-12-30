@@ -163,6 +163,21 @@ check("old deposit booking counts as online", h.onlineDueCents({ status: "confir
   check("old hold, mismatch → none", h.unowedState("mismatch", true, false) === "none");
 }
 
+// A traveller may change or cancel a request themselves only before any money (2026-12-29).
+{
+  const b = (o = {}) => ({ status: "pending_payment", payment_mode: "full_100", amount_paid: 0, amount_held: 0, ...o });
+  check("unpaid online request → can cancel", h.unpaidRequestCancellable([b()], 0) === true);
+  check("two unpaid rides on one trip → can cancel", h.unpaidRequestCancellable([b(), b()], 0) === true);
+  check("paid → no", h.unpaidRequestCancellable([b({ amount_paid: 1 })], 0) === false);
+  check("card held → no", h.unpaidRequestCancellable([b({ amount_held: "109.50" })], 0) === false);
+  check("a payment row exists (webhook not applied yet) → no", h.unpaidRequestCancellable([b()], 1) === false);
+  check("already confirmed by the team → no", h.unpaidRequestCancellable([b({ status: "confirmed" })], 0) === false);
+  check("already cancelled → no", h.unpaidRequestCancellable([b({ status: "cancelled" })], 0) === false);
+  check("cash booking → no (team handles it)", h.unpaidRequestCancellable([b({ payment_mode: "cash_driver" })], 0) === false);
+  check("one paid and one unpaid on the trip → no", h.unpaidRequestCancellable([b(), b({ amount_paid: 50 })], 0) === false);
+  check("no bookings → no", h.unpaidRequestCancellable([], 0) === false);
+}
+
 if (fail) {
   console.log(`${fail} failed, ${pass} passed`);
   process.exit(1);
