@@ -173,6 +173,8 @@ const ten = promo.applyPromo({ discount_type: "percent", value: 10, applies_to: 
 check("promo 10%: $49.90 off, split 50/50", [ten.discountCents, ten.driverCents, ten.platformCents], [4990, 2495, 2495]);
 const tenMoney = promo.discountedMoney(day.totalCents, pay, ten);
 check("…traveller pays, driver gets, we keep", [tenMoney.totalCents, tenMoney.payoutCents, tenMoney.feeCents], [44910, 37425, 7485]);
+check("the promo form says the real limit: 40% with the 20% commission", promo.maxPromoPercent(catalog), 40);
+check("…and follows the commission (25% → 50%)", promo.maxPromoPercent({ driverCommissionBps: 2500 }), 50);
 check("the cap: at most twice our commission (40% of the shared part)", promo.maxDiscountCents(item(day), catalog), 19960);
 const big = promo.applyPromo({ discount_type: "percent", value: 60, applies_to: "both" }, [item(day)], catalog).lines[0];
 check("promo 60% is capped at 40% of the pinned price", [big.discountCents, big.platformCents], [19960, 9980]);
