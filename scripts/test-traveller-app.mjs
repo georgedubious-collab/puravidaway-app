@@ -13,6 +13,9 @@
  *    fee) and gives the fee as "usually about 3% to 6%", in the website and the app.
  * 4. Explore skips "Plan your ride" once a drop-off is chosen: the vehicles open with the date
  *    panel on top (apps/client/src/exploreFlow.ts, used by screens/Home.tsx and PlaceSearch.tsx).
+ * 5. After "Cancel request" the request screen says "Request cancelled", never "Payment received",
+ *    and a refusal to cancel is shown in the traveller's language
+ *    (apps/client/src/checkoutState.ts, used by screens/Checkout.tsx).
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -181,6 +184,53 @@ check("password: any length ready", review.codeReady("a", true), true);
   check("chat: report has a note box capped at 500", /maxLength=\{REPORT_NOTE_MAX\}/.test(sheet), true);
   check("chat: English first with Spanish", /t\("Report", "Reportar"\)/.test(sheet) && /t\("Block", "Bloquear"\)/.test(sheet), true);
   check("chat: a refusal for the rules shows the rules card", /res\.data\?\.code === "rules"\) setRulesAccepted\(false\)/.test(detail), true);
+}
+
+// --- 5. The request screen after "Cancel request" (audit 2026-12-30, A1 and A2).
+{
+  const st = await import("../apps/client/src/checkoutState.ts");
+  const owing = { status: "pending_payment", payByCard: true, heldUsd: 0 };
+  const settled = { status: "pending_payment", payByCard: false, heldUsd: 120 };
+  const gone = { status: "cancelled", payByCard: false, heldUsd: 0 };
+  const on = { cardCheckout: true, withdrawn: false };
+  check("checkout: still owing is not paid", st.cardSettled({ ...on, bookings: [owing] }), false);
+  check("checkout: nothing left to pay is paid", st.cardSettled({ ...on, bookings: [settled] }), true);
+  check("checkout: one paid, one still owing is not paid", st.cardSettled({ ...on, bookings: [settled, owing] }), false);
+  check("checkout: every booking cancelled is not paid", st.cardSettled({ ...on, bookings: [gone, gone] }), false);
+  check("checkout: withdrawn is never paid", st.cardSettled({ cardCheckout: true, withdrawn: true, bookings: [settled] }), false);
+  check("checkout: withdrawn and reloaded is not paid", st.cardSettled({ cardCheckout: true, withdrawn: true, bookings: [gone] }), false);
+  check("checkout: a paid booking beside a cancelled one is paid", st.cardSettled({ ...on, bookings: [settled, gone] }), true);
+  check("checkout: trip not loaded yet is not paid", st.cardSettled({ ...on, bookings: undefined }), false);
+  check("checkout: no bookings is not paid", st.cardSettled({ ...on, bookings: [] }), false);
+  check("checkout: no card checkout is not paid here", st.cardSettled({ cardCheckout: false, withdrawn: false, bookings: [settled] }), false);
+
+  check("checkout: heading after cancelling", st.checkoutView({ paid: false, withdrawn: true }), "cancelled");
+  check("checkout: cancelled wins over paid", st.checkoutView({ paid: true, withdrawn: true }), "cancelled");
+  check("checkout: heading after paying", st.checkoutView({ paid: true, withdrawn: false }), "paid");
+  check("checkout: heading after sending", st.checkoutView({ paid: false, withdrawn: false }), "sent");
+
+  const paidMeanwhile = st.withdrawRefusal(409);
+  check("cancel refused, just paid (en)", /WhatsApp/.test(paidMeanwhile.en) && /paid/.test(paidMeanwhile.en), true);
+  check("cancel refused, just paid (es)", /WhatsApp/.test(paidMeanwhile.es) && /pag/.test(paidMeanwhile.es), true);
+  check("cancel refused, server trouble (en)", st.withdrawRefusal(503).en, "We couldn't cancel this request. Please try again.");
+  check("cancel refused, server trouble (es)", st.withdrawRefusal(503).es, "No pudimos cancelar esta solicitud. Inténtelo de nuevo.");
+  check("change refused, server trouble (en)", st.withdrawRefusal(503, true).en, "We couldn't change this request. Please try again.");
+  check("change refused, server trouble (es)", st.withdrawRefusal(503, true).es, "No pudimos cambiar esta solicitud. Inténtelo de nuevo.");
+  check("cancel refused, no connection (es)", /conexión/.test(st.withdrawRefusal(undefined).es), true);
+  for (const code of [409, 400, 401, 503, undefined]) {
+    const m = st.withdrawRefusal(code);
+    check(`cancel refused ${code}: Spanish differs from English`, m.es !== m.en && m.es.length > 0, true);
+    check(`cancel refused ${code}: formal Spanish`, /\b(tu|te|tus|puedes|intenta)\b/i.test(m.es), false);
+  }
+
+  const checkout = readFileSync(join(root, "apps/client/src/screens/Checkout.tsx"), "utf8");
+  const apiTs = readFileSync(join(root, "apps/client/src/api.ts"), "utf8");
+  check("Checkout decides paid with cardSettled", /cardSettled\(/.test(checkout), true);
+  check("Checkout picks the heading with checkoutView", /checkoutView\(/.test(checkout), true);
+  check("Checkout shows its own text when cancelling is refused", /withdrawRefusal\(res\.status, change\)/.test(checkout), true);
+  check("Checkout no longer shows the server's English text for a refused cancel", /cancel-request[\s\S]{0,200}res\.error/.test(checkout), false);
+  check("Checkout hides What happens next once cancelled", /view === "cancelled" \? null : \(\s*<Card>\s*<Text style=\{T\.label\}>\{t\("What happens next"/.test(checkout), true);
+  check("api() reports the HTTP status", /status: res\.status/.test(apiTs), true);
 }
 
 if (failures.length) {
