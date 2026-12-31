@@ -1100,6 +1100,15 @@ test.describe("R. trip page and the traveller app", () => {
     const open = await call(request, "GET", `/api/v1/chat/${id}?trip=${t.token}&lang=en`, anna);
     accepted(open);
     expect(open.body.open).toBe(true);
+    // Before the first message on a trip the traveller accepts the chat rules (once per trip).
+    expect(open.body.rulesAccepted).toBe(false);
+    const early = await call(request, "POST", `/api/v1/chat/${id}`, anna, { text: "Hi!", trip: t.token, lang: "en" });
+    refused(early, /^Please accept the chat rules before your first message\.$/);
+    expect(early.body.code).toBe("rules");
+    refused(await call(request, "POST", `/api/v1/chat/${id}`, anna, { text: "Hola", trip: t.token, lang: "es" }), /^Por favor, acepte las reglas del chat antes de su primer mensaje\.$/);
+    const agreed = await call(request, "POST", `/api/v1/chat/${id}/safety`, anna, { action: "accept_rules", trip: t.token, lang: "en" });
+    accepted(agreed);
+    expect(agreed.body.rulesAccepted).toBe(true);
     const sent = await call(request, "POST", `/api/v1/chat/${id}`, anna, { text: "Hi! My cell is +1 555 222 3333", trip: t.token, lang: "en" });
     accepted(sent);
     expect(String(sent.body.notice)).toMatch(/contact details are hidden/);
