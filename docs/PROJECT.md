@@ -591,9 +591,20 @@ and error states, `AdminActionForm`).
     minutes before; the system doesn't record which or the real arrival), drop-outs after accepting
     (recorded from 2026-11-12), offers accepted / sent, driver payout of settled trips. Read-only.
 - **Drivers are told** (push to the driver app + email, in their language, `profiles.app_lang`) when
-  the team approves or rejects their application, approves / rejects / puts on hold one of their
+  the team approves or rejects their application, suspends them ("Su cuenta de conductor está en
+  pausa", with the team's message and how to reach us on WhatsApp) or reinstates them ("…está activa
+  de nuevo", not "solicitud aprobada"), approves / rejects / puts on hold one of their
   vehicles, or sets a vehicle's category for the first time — once per decision, only about their own
-  account (`src/lib/driverReviewNotices.ts`).
+  account (`src/lib/driverReviewNotices.ts`). The suspension notice is the one message a suspended
+  driver still gets (chat pushes and reminders skip them). Approving a suspended or rejected driver
+  clears the old message from their portal unless a new one is typed in the same save, and a
+  vehicle-approved notice says "Ya puede recibir trabajos" only when that is true (2026-12-31).
+- **A suspended or rejected driver in the portal** (2026-12-31): `/driver/trips`, `/driver/jobs` and
+  any `/driver/trips/<id>` link show the same red "Suspendido / No aprobado" box as the profile page
+  (status, the team's message, contact our team on WhatsApp); "Lo quiero" and the trip steps answer
+  "Su cuenta de conductor está en pausa…" (website and app). A trip link that is no longer the
+  driver's opens a driver-portal "Este viaje no está en su lista" page, not the customers' 404
+  (`src/lib/driverStatusMessages.ts`).
 - **Despacho / Dispatch calendar** (`/admin/dispatch`, 2026-11-12): one week, Monday–Sunday in Costa
   Rica time (previous / next week, "Hoy"); below large screens one day with ‹ › (see "The admin on
   a phone"). A row per approved
