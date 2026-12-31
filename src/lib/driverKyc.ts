@@ -354,6 +354,17 @@ export function canTakeTrips(d: DriverRecord, vehicles: VehicleRecord[], today: 
   );
 }
 
+/**
+ * The ONLY thing stopping this driver is our own check of a document they replaced (a renewed
+ * licence, insurance, Dekra or Marchamo puts the record on hold, migration 0031): there is
+ * nothing for them to fix, so the portal says "we are checking your renewed document" instead
+ * of pointing at a list of pending items (launch rehearsal, 2026-12-31).
+ */
+export function waitingOnDocumentCheck(d: DriverRecord, vehicles: VehicleRecord[], today: string): boolean {
+  if (canTakeTrips(d, vehicles, today)) return false;
+  return canTakeTrips({ ...d, review_hold: false }, vehicles.map((v) => ({ ...v, review_hold: false })), today);
+}
+
 export const STATUS_LABEL: Record<KycStatus, string> = {
   pending: "Waiting for review",
   approved: "Approved",

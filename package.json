@@ -38,6 +38,7 @@
     "test:card-holds": "node --no-warnings scripts/test-card-holds.mjs",
     "test:stripe-record": "node --no-warnings scripts/test-stripe-record.mjs",
     "test:driver-leads": "node --no-warnings scripts/test-driver-leads.mjs",
+    "test:driver-status": "node --no-warnings scripts/test-driver-status.mjs",
     "test:dates": "node --no-warnings scripts/test-dates.mjs",
     "test:live-map": "node --no-warnings scripts/test-live-map.mjs",
     "test:account-deletion": "node --no-warnings scripts/test-account-deletion.mjs",

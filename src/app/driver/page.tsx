@@ -20,11 +20,13 @@ import {
   missingDriverDocs,
   missingVehicleItems,
   vehicleIssues,
+  waitingOnDocumentCheck,
   type DriverRecord,
   type Issue,
   type KycStatus,
   type VehicleRecord,
 } from "@/lib/driverKyc";
+import { applicantAllIn, approvedBanner, approvedBannerText } from "@/lib/driverStatusMessages";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { makeT, type TeamLang } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
@@ -224,6 +226,10 @@ function Application({
   const vehiclesComplete = vehicles.length > 0 && vehicles.every((v) => missingVehicleItems(v).length === 0);
   const complete = personTodo.length === 0 && vehiclesComplete;
   const trips = canTakeTrips(d, vehicles, today);
+  // Approved: ready, waiting only for our check of a renewed document, or something to fix below.
+  const approved = approvedBanner({ ready: trips, checking: waitingOnDocumentCheck(d, vehicles, today) });
+  // "Everything is in" only when nothing in the pending list blocks approval (e.g. an expired insurance).
+  const allIn = applicantAllIn({ complete, blocking: issues.filter((i) => i.blocking).length });
 
   const tone =
     d.kyc_status === "approved"
@@ -242,7 +248,7 @@ function Application({
         <p className="font-extrabold">{kycStatusLabel(d.kyc_status, lang)}</p>
         <p className="mt-1 text-sm">
           {d.kyc_status === "pending" &&
-            (complete
+            (allIn
               ? t(
                   "¡Gracias! Ya está todo. Nuestro equipo revisará sus documentos y le escribirá por WhatsApp para coordinar una entrevista corta.",
                   "Thanks! Everything is in. Our team will check your documents and message you on WhatsApp to set up a short interview.",
@@ -251,16 +257,7 @@ function Application({
                   "Complete los puntos de abajo para que podamos revisar su solicitud.",
                   "Finish the items below so we can review your application.",
                 ))}
-          {d.kyc_status === "approved" &&
-            (trips
-              ? t(
-                  "Está aprobado para recibir solicitudes de viaje. Mantenga sus documentos al día aquí.",
-                  "You're approved to receive trip requests. Keep your documents up to date here.",
-                )
-              : t(
-                  "Está aprobado, pero no puede recibir viajes hasta que se resuelvan los puntos de abajo (documentos vencidos o todavía ningún vehículo aprobado).",
-                  "You're approved, but you can't receive trips until the items below are fixed (expired documents, or no approved vehicle yet).",
-                ))}
+          {d.kyc_status === "approved" && approvedBannerText(approved, lang)}
           {d.kyc_status === "rejected" &&
             t("En este momento no podemos aprobar su solicitud.", "We can't approve your application right now.")}
           {d.kyc_status === "suspended" &&

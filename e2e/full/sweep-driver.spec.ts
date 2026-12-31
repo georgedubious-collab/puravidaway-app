@@ -1119,8 +1119,14 @@ test("D4.8 a suspended driver can neither move their trip nor use its chat", asy
   const me = await fresh();
   const trip = await booking({ driver: me, scheduled_at: at(HOUR) });
   await db.from("drivers").update({ kyc_status: "suspended" }).eq("id", me.id);
-  said(await step(request, me, trip.id, "in_progress"), "Your driver account is not approved for trips.");
-  said(await step(request, me, trip.id, "in_progress", ES), "Su cuenta de conductor no está aprobada para viajes.");
+  // Since 2026-12-31 the answer names the real reason (paused), not "not approved for trips".
+  said(await step(request, me, trip.id, "in_progress"), "Your driver account is paused. Please contact our team.");
+  said(await step(request, me, trip.id, "in_progress", ES), "Su cuenta de conductor está en pausa. Por favor, contacte a nuestro equipo.");
+  // "Lo quiero" from a page left open: the same clear answer, and no offer is recorded.
+  const job = await booking();
+  said(await offer(request, me, job.id, me.vehicleId, 100), "Your driver account is paused. Please contact our team.");
+  said(await offer(request, me, job.id, me.vehicleId, 100, {}, ES), "Su cuenta de conductor está en pausa. Por favor, contacte a nuestro equipo.");
+  expect(await bidOf(job.id, me.id)).toBeNull();
   said(await call(request, "GET", `/api/v1/chat/${trip.id}`, me), "Your driver account is paused. Please contact our team.");
   said(await post(request, `/api/v1/chat/${trip.id}`, me, { text: "Hello" }), "Your driver account is paused. Please contact our team.");
   expect((await one("bookings", trip.id, "status")).status).toBe("confirmed");

@@ -9,13 +9,15 @@ import { HUBS } from "@/lib/catalog";
 import { getCatalog } from "@/lib/catalogSource";
 import { savedStopLabel } from "@/lib/customStops";
 import { formatScheduledAt, todayInCostaRica } from "@/lib/dates";
-import { HOLD_MESSAGE, HOLD_MESSAGE_ES, canTakeTrips, vehicleRoadLegal, type DriverRecord, type VehicleRecord } from "@/lib/driverKyc";
+import { HOLD_MESSAGE, HOLD_MESSAGE_ES, canTakeTrips, vehicleRoadLegal, waitingOnDocumentCheck, type DriverRecord, type VehicleRecord } from "@/lib/driverKyc";
+import { jobsNotice, jobsNoticeText, lostAccess, showEmptyBoard } from "@/lib/driverStatusMessages";
 import { prefsSummary } from "@/lib/preferences";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { makeT } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 import { seatsFit, vehicleCanServe } from "@/lib/vehicleEligibility";
 import { DriverHeader } from "../DriverHeader";
+import { DriverPaused } from "../DriverPaused";
 import { offerJob, withdrawOffer } from "./actions";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -71,6 +73,23 @@ async function Jobs() {
     );
   const vehicles = (v.data ?? []).filter((x) => x.status === "approved" && vehicleRoadLegal(x, today));
   const ready = Boolean(d.data) && canTakeTrips(d.data!, v.data ?? [], today);
+  // Suspended or rejected: no board at all, and the true reason instead of "you need an approved profile".
+  const lost = lostAccess(d.data?.kyc_status);
+  if (lost)
+    return (
+      <div className="space-y-4">
+        <h1 className="text-2xl font-extrabold text-slate-900">{tt("Trabajos disponibles", "Open jobs")}</h1>
+        <DriverPaused kind={lost} note={d.data?.kyc_note} lang={lang} page="jobs" />
+      </div>
+    );
+  // Why this driver can't ask for jobs (null = they can). A renewed document waiting for our
+  // check, on the driver or on their only working vehicle, gets the "we are checking" note.
+  const notice = jobsNotice({
+    status: d.data?.kyc_status,
+    ready,
+    checking: Boolean(d.data) && (Boolean(d.data!.review_hold) || waitingOnDocumentCheck(d.data!, v.data ?? [], today)),
+    hasApprovedVehicle: (v.data ?? []).some((x) => x.status === "approved"),
+  });
   const townName = (t: string | null) => HUBS.find((h) => h.id === t)?.name ?? t ?? "—";
   const field = "mt-1 block min-h-11 rounded-lg border border-slate-300 px-3 text-base sm:text-sm font-semibold";
 
@@ -90,17 +109,14 @@ async function Jobs() {
         </p>
       </div>
 
-      {d.data?.review_hold && (
+      {notice === "checking" && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
           {lang === "en" ? HOLD_MESSAGE : HOLD_MESSAGE_ES}
         </p>
       )}
-      {!ready && !d.data?.review_hold && (
+      {notice && notice !== "checking" && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          {tt(
-            "Puede ver los trabajos disponibles, pero para pedirlos necesita un perfil aprobado, una licencia vigente y al menos un vehículo aprobado con documentos vigentes.",
-            "You can see open jobs, but asking for one needs an approved profile, a current licence and at least one approved vehicle with current documents.",
-          )}{" "}
+          {jobsNoticeText(notice, lang)}{" "}
           <Link href="/driver" className="font-bold underline">
             {tt("Revise su perfil y documentos", "Check your profile & documents")}
           </Link>
@@ -109,12 +125,15 @@ async function Jobs() {
       )}
 
       {(jobs.data ?? []).length === 0 ? (
-        <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
-          {tt(
-            "No hay trabajos disponibles en este momento. Los viajes nuevos aparecen aquí en cuanto nuestro equipo los publica; revise todos los días.",
-            "No open jobs right now. New rides appear here as soon as our team posts them; check back daily.",
-          )}
-        </p>
+        // "No open jobs right now" only for a driver who would see them; otherwise the note above says why.
+        showEmptyBoard(notice) ? (
+          <p className="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-600">
+            {tt(
+              "No hay trabajos disponibles en este momento. Los viajes nuevos aparecen aquí en cuanto nuestro equipo los publica; revise todos los días.",
+              "No open jobs right now. New rides appear here as soon as our team posts them; check back daily.",
+            )}
+          </p>
+        ) : null
       ) : (
         <ul className="space-y-3">
           {(jobs.data ?? []).map((j) => {
