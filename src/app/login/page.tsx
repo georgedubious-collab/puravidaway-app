@@ -40,26 +40,6 @@ export default async function LoginPage({ searchParams }: Props) {
           >
             <Logo on="light" />
           </Link>
-          {/* The same ES | EN choice as the driver portal and the team pages (works without JavaScript). */}
-          <form
-            action={setTeamLang}
-            aria-label={t("Idioma", "Language")}
-            className="flex shrink-0 overflow-hidden rounded-lg border border-slate-300 text-xs font-bold"
-          >
-            {(["es", "en"] as const).map((l) => (
-              <button
-                key={l}
-                type="submit"
-                name="lang"
-                value={l}
-                aria-pressed={lang === l}
-                title={l === "es" ? "Español" : "English"}
-                className={`min-h-10 px-3 ${lang === l ? "bg-emerald-950 text-white" : "text-slate-600 hover:bg-slate-100"}`}
-              >
-                {l.toUpperCase()}
-              </button>
-            ))}
-          </form>
         </div>
         <h1 className="text-2xl font-extrabold text-slate-900">{t("Iniciar sesión", "Sign in")}</h1>
         {isSupabaseConfigured ? (
@@ -72,6 +52,27 @@ export default async function LoginPage({ searchParams }: Props) {
             Supabase, then come back here.
           </p>
         )}
+        {/* The same ES | EN choice as the driver portal and the team pages (works without JavaScript).
+          Below the sign-in form on purpose: the form's own button stays the first button on the page. */}
+        <form
+          action={setTeamLang}
+          aria-label={t("Idioma", "Language")}
+          className="mt-6 flex w-fit overflow-hidden rounded-lg border border-slate-300 text-xs font-bold"
+        >
+          {(["es", "en"] as const).map((l) => (
+            <button
+              key={l}
+              type="submit"
+              name="lang"
+              value={l}
+              aria-pressed={lang === l}
+              title={l === "es" ? "Español" : "English"}
+              className={`min-h-10 px-3 ${lang === l ? "bg-emerald-950 text-white" : "text-slate-600 hover:bg-slate-100"}`}
+            >
+              {l.toUpperCase()}
+            </button>
+          ))}
+        </form>
       </div>
     </main>
   );
