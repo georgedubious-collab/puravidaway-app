@@ -1,5 +1,7 @@
 import "server-only";
 import { assignmentMessages, type AssignmentContext } from "./assignmentMessages";
+import { tourNames } from "./bookingWhat";
+import { getCatalog } from "./catalogSource";
 import { SITE_URL, sendEmail } from "./email";
 import { sendPush, sendPushToEmail } from "./push";
 import { createSupabaseAdminClient } from "./supabase/admin";
@@ -20,7 +22,7 @@ export async function prepareAssignmentNotices(a: {
   const db = createSupabaseAdminClient();
   if (!db) return async () => {};
   const [{ data: b }, { data: who }] = await Promise.all([
-    db.from("bookings").select("booking_ref, service_type, origin, destination, scheduled_at, driver_payout, trip_id").eq("id", a.bookingId).maybeSingle(),
+    db.from("bookings").select("booking_ref, service_type, catalog_item_id, origin, destination, scheduled_at, driver_payout, trip_id").eq("id", a.bookingId).maybeSingle(),
     db.from("profiles").select("full_name, email, app_lang").eq("id", a.driverId).maybeSingle(),
   ]);
   if (!b) return async () => {};
@@ -33,6 +35,8 @@ export async function prepareAssignmentNotices(a: {
     serviceType: b.service_type,
     origin: b.origin,
     destination: b.destination,
+    // A tour has no route: the messages name it instead.
+    tourName: b.service_type === "transfer" ? null : tourNames(await getCatalog(), b.catalog_item_id),
     scheduledAt: b.scheduled_at,
     payout: a.payout ?? b.driver_payout,
     viaOffer: a.viaOffer,

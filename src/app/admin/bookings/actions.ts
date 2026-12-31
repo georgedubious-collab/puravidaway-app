@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { refreshDemand } from "@/lib/demandRefresh";
 import { after } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { shouldNotifyAssignment } from "@/lib/assignmentMessages";
@@ -14,7 +15,8 @@ import { makeT } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 import { alertTeamDriverRemoved, emailRemovedDriver, logBookingEvent } from "@/lib/crmNotices";
 import { driverChange } from "@/lib/driverChange";
-import { changedSinceOpened } from "@/lib/bookingSave";
+import { changedSinceOpened, isReopening, reopenBlockedByRefund } from "@/lib/bookingSave";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { settleTripHolds } from "@/lib/stripePayments";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -48,6 +50,7 @@ export async function acceptOffer(_prev: FormState, fd: FormData): Promise<FormS
     }
     // A held card is charged once every ride on that payment has a driver (src/lib/cardHold.ts).
     after(() => settleTripHolds());
+    refreshDemand();
     revalidatePath("/admin/bookings");
     revalidatePath(`/admin/bookings/${bookingId}`);
     revalidatePath("/driver/jobs");
@@ -90,6 +93,7 @@ export async function repostJob(_prev: FormState, fd: FormData): Promise<FormSta
       throw new Error(error.message);
     }
     after(() => notifyDriversOfJobs([id]));
+    refreshDemand();
     revalidatePath("/admin/bookings");
     revalidatePath(`/admin/bookings/${id}`);
     revalidatePath("/admin");
@@ -153,6 +157,25 @@ export async function updateBooking(_prev: FormState, fd: FormData): Promise<For
       throw new InputError(
         t("Para cancelar use la tarjeta «Cancelar reserva» (calcula el reembolso).", "To cancel, use the \"Cancel booking\" card (it works out the refund)."),
       );
+    // Reopening a cancelled booking (launch rehearsal 2026-12-31). Once its refund is recorded as
+    // paid the money went back: reopened, the booking showed "paid" and a second cancellation
+    // offered the same refund again. Refused; the team undoes "refund paid" or makes a new booking.
+    const reopenedFromCancelled = isReopening(before?.status as string | undefined, status);
+    if (reopenedFromCancelled) {
+      const { data: refund, error: refundError } = await supabase
+        .from("booking_refunds")
+        .select("refund_paid_amount")
+        .eq("booking_id", id)
+        .maybeSingle<{ refund_paid_amount: number | string | null }>();
+      if (refundError) throw refundError;
+      if (reopenBlockedByRefund(before?.status as string | undefined, status, refund))
+        throw new InputError(
+          t(
+            `No se puede reabrir esta reserva: su reembolso ya figura como pagado ($${Number(refund?.refund_paid_amount ?? 0).toFixed(2)}). Si se anotó por error, use el botón Deshacer «pagado» en «Cancelación y reembolso» y vuelva a intentarlo; si el dinero ya se devolvió, cree una reserva nueva para el viajero.`,
+            `This booking can't be reopened: its refund is already recorded as paid ($${Number(refund?.refund_paid_amount ?? 0).toFixed(2)}). If that was recorded by mistake, use the Undo \"paid\" button under \"Cancellation & refund\" and try again; if the money was sent back, create a new booking for the traveller.`,
+          ),
+        );
+    }
     // Removing or replacing the assigned driver (src/lib/driverChange.ts): say why; the traveller
     // is not told now; a confirmed booking left without a driver goes back to "Open for drivers".
     // A form without the reason box (the dispatch calendar) counts as a team decision.
@@ -193,6 +216,15 @@ export async function updateBooking(_prev: FormState, fd: FormData): Promise<For
       throw error;
     }
     if (!data?.length) throw new InputError(t("No se encontró la reserva.", "Booking not found."));
+
+    // A reopened booking starts clean: its old cancellation / refund row (no refund paid, checked
+    // above) is removed, so a later cancellation works its refund out afresh and a refund made in
+    // Stripe meanwhile is reported as "booking still active" instead of landing on the old row.
+    // The history keeps the old cancellation (booking_events). Only the server may delete the row.
+    if (reopenedFromCancelled) {
+      const gone = await createSupabaseAdminClient()?.from("booking_refunds").delete().eq("booking_id", id).is("refund_paid_amount", null);
+      if (!gone || gone.error) console.error("[booking] reopened: old refund row not removed", id, gone?.error?.message ?? "no server key");
+    }
 
     // A new driver (none → driver, or another driver): the traveller and the driver get the same
     // messages as when an offer is accepted, once per assignment (re-saving sends nothing).
@@ -241,6 +273,8 @@ export async function updateBooking(_prev: FormState, fd: FormData): Promise<For
         .upsert({ booking_id: id, notes: notes ?? "", updated_at: new Date().toISOString() });
       if (n.error) throw n.error;
     }
+    // Status, amount paid or driver may have changed: busy-day pricing counts the day again.
+    refreshDemand();
     revalidatePath("/admin/bookings");
     revalidatePath(`/admin/bookings/${id}`);
     revalidatePath("/admin");

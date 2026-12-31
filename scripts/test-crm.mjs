@@ -151,6 +151,97 @@ ok("driver email never holds traveller details or money", !/Emily|Smith|@|\+506|
 const alert = cm.driverRemovedTeamEmail({ ref: "CRPT-1", route: "SJO → MA", when: "x", driver: "Carlos Mora", reason: "driver_dropped", reopened: true, replacedBy: null, bookingUrl: "https://x/admin/bookings/1" });
 ok("team alert (Spanish) says the traveller was not told and the booking reopened", alert.lines.some((l) => l.includes("NO se le avisó")) && alert.lines.some((l) => l.includes("Abierta para conductores")) && alert.lines.some((l) => l.includes("el conductor canceló")));
 
+// --- What a booking is called in a message (src/lib/bookingWhat.ts): a route, or the tour in the reader's language
+{
+  const bw = await import("../src/lib/bookingWhat.ts");
+  const tourRow = { service_type: "day_tour", catalog_item_id: "dt2", origin: null, destination: null };
+  eq("day tour, Spanish reader: the Spanish tour name", bw.bookingWhat(tourRow, BUILT_IN_CATALOG, "es"), "Caminata de vida silvestre en el Parque Nacional Manuel Antonio + catamarán con snorkel");
+  eq("day tour, English reader: the English tour name", bw.bookingWhat(tourRow, BUILT_IN_CATALOG, "en"), "Manuel Antonio National Park Wildlife Walk + Catamaran Snorkel");
+  eq("day tour: never an arrow", /→/.test(bw.bookingWhat(tourRow, BUILT_IN_CATALOG, "en") + bw.bookingWhat(tourRow, BUILT_IN_CATALOG, "es")), false);
+  eq("unknown tour: a plain word, not an empty route or an internal id", [bw.bookingWhat({ ...tourRow, catalog_item_id: "gone-tour" }, BUILT_IN_CATALOG, "en"), bw.bookingWhat({ ...tourRow, catalog_item_id: null }, BUILT_IN_CATALOG, "es")], ["Tour", "Tour"]);
+  eq("ride: the route with places in the reader's language", bw.bookingWhat({ service_type: "transfer", catalog_item_id: null, origin: "SJO Airport / San José", destination: "La Fortuna / Arenal" }, BUILT_IN_CATALOG, "es"), "Aeropuerto SJO / San José → La Fortuna / Arenal");
+  eq("tourNames: both languages at once", bw.tourNames(BUILT_IN_CATALOG, "dt2"), { en: "Manuel Antonio National Park Wildlife Walk + Catamaran Snorkel", es: "Caminata de vida silvestre en el Parque Nacional Manuel Antonio + catamarán con snorkel" });
+  const notices = (await import("node:fs")).readFileSync(new URL("../src/lib/crmNotices.ts", import.meta.url), "utf8");
+  ok("cancellation and driver-removed notices name the booking through bookingWhat", /bookingWhat\(b, await getCatalog\(\), lang\)/.test(notices));
+  ok("the team's Spanish 'driver removed' email keeps its language (Spanish footer)", /lang: mail\.lang/.test(notices));
+  const eta = (await import("node:fs")).readFileSync(new URL("../src/lib/eta.ts", import.meta.url), "utf8");
+  ok("late-driver and no-location team alerts name a day tour instead of an empty route", /b\.service_type === "transfer" \? null : await getCatalog\(\)/.test(eta) && /bookingWhat\(b, tourCatalog, "es"\)/.test(eta) && /bookingWhat\(b, tourCatalog, "en"\)/.test(eta));
+  const chat = (await import("node:fs")).readFileSync(new URL("../src/app/chat/actions.ts", import.meta.url), "utf8");
+  ok("the driver's 'new chat message' email greets in its own language", /tr\(lang, `Hi \$\{first \|\| "there"\},`, first \? `Hola \$\{first\},` : "Hola,"\)/.test(chat));
+}
+
+// --- Cancellation + refund wording for the traveller (launch rehearsal 2026-12-31) ------------------
+{
+  // In time, card: $259.00 paid − $7.54 card fee = $251.46, and the email says so with the numbers.
+  const fee = cm.refundFeeTakenOff({ rule: "free_24h", policy: 251.46, due: 251.46, received: 259 });
+  eq("fee taken off: paid − refund", fee, 7.54);
+  eq("fee: none when the team changed the refund", cm.refundFeeTakenOff({ rule: "free_24h", policy: 251.46, due: 200, received: 259 }), 0);
+  eq("fee: none when we cancelled (full refund)", cm.refundFeeTakenOff({ rule: "we_cancelled", policy: 259, due: 259, received: 259 }), 0);
+  eq("fee: none on a late cancellation", cm.refundFeeTakenOff({ rule: "late_or_no_show", policy: 0, due: 0, received: 259 }), 0);
+  const base = { ...tc, by: "traveller", amountReceived: 259, refundDue: 251.46, cardFee: fee };
+  const en = cm.travellerCancelEmail(base);
+  const es2 = cm.travellerCancelEmail({ ...base, lang: "es" });
+  ok("EN: refund with the card fee explained in numbers", en.lines.some((l) => l.includes("We'll refund $251.46: the $259.00 you paid minus the $7.54 card-processing fee")));
+  ok("ES: refund with the card fee explained in numbers", es2.lines.some((l) => l.includes("Le reembolsaremos $251.46: los $259.00 que pagó menos la comisión de procesamiento de la tarjeta de $7.54")));
+  ok("the three numbers add up (paid − fee = refund)", Math.round(259 * 100) - Math.round(fee * 100) === Math.round(251.46 * 100));
+  ok("EN/ES: cancelled as the traveller asked", en.lines[1].includes("as you asked") && es2.lines[1].includes("como nos pidió"));
+  ok("EN/ES: still promises to say when it is sent", en.lines.some((l) => l.includes("let you know once it has been sent")) && es2.lines.some((l) => l.includes("le avisaremos cuando se haya enviado")));
+  for (const m of [en, es2, cm.travellerCancelEmail(tc), cm.travellerCancelEmail({ ...tc, lang: "es" })]) {
+    const all = m.lines.join(" ");
+    ok(`${m.lang}: does not point to the (closed) trip chat`, !/trip chat|chat de su viaje/.test(all));
+    ok(`${m.lang}: points to WhatsApp and replying to the email`, /WhatsApp/.test(all) && /(reply to this email|responda a este correo)/.test(all));
+    ok(`${m.lang}: no 24/7`, !/24\/7/.test(all));
+  }
+  // The team cancels: the whole amount, no fee line.
+  const team = cm.travellerCancelEmail({ ...tc, amountReceived: 259, refundDue: 259 });
+  ok("team cancels: full refund, no card-fee wording", team.lines.some((l) => l.includes("We'll refund $259.00 to the way you paid")) && !team.lines.join(" ").includes("card-processing"));
+  ok("team cancels ES: full refund", cm.travellerCancelEmail({ ...tc, lang: "es", amountReceived: 259, refundDue: 259 }).lines.some((l) => l.includes("Le reembolsaremos $259.00 por el mismo medio con que pagó")));
+  // A refund the team changed by hand: no fee claimed.
+  ok("refund changed by the team: amount only", !cm.travellerCancelEmail({ ...base, refundDue: 200, cardFee: 0 }).lines.join(" ").includes("card-processing"));
+  // No-show: never "as you asked".
+  const ns = cm.travellerCancelEmail({ ...base, refundDue: 0, cardFee: 0, noShow: true });
+  const nsEs = cm.travellerCancelEmail({ ...base, lang: "es", refundDue: 0, cardFee: 0, noShow: true });
+  ok("no-show EN: not 'as you asked'", !ns.lines.join(" ").includes("as you asked") && ns.lines[1].includes("could not find you at the pickup"));
+  ok("no-show ES: not 'como nos pidió'", !nsEs.lines.join(" ").includes("como nos pidió") && nsEs.lines[1].includes("no pudimos encontrarle en el punto de recogida"));
+  ok("no-show EN/ES: no refund under the policy", ns.lines.some((l) => l.includes("isn't refunded")) && nsEs.lines.some((l) => l.includes("no tiene reembolso")));
+  ok("no-show flag only counts for the traveller", !cm.travellerCancelEmail({ ...tc, noShow: true }).lines[1].includes("could not find you"));
+
+  // "Your refund has been sent" (when the team marks it paid, or Stripe's refund is recorded).
+  const rs = { lang: "en", guestName: "Emily Smith", ref: "CRPT-1", amount: 251.46, method: "card", tripUrl: "https://x/trip/abc" };
+  const sent = cm.refundSentEmail(rs);
+  ok("refund sent EN (card)", sent.subject === "Your refund for CRPT-1 has been sent" && sent.lines[0] === "Hi Emily," && sent.lines[1].includes("Your refund of $251.46 for booking CRPT-1 has been sent to the way you paid") && sent.lines[1].includes("5 to 10 business days") && sent.button.url === "https://x/trip/abc");
+  const sentEs = cm.refundSentEmail({ ...rs, lang: "es" });
+  ok("refund sent ES (card, usted)", sentEs.subject === "Su reembolso de la reserva CRPT-1 fue enviado" && sentEs.lines[0] === "Hola Emily," && sentEs.lines[1].includes("Su reembolso de $251.46 de la reserva CRPT-1 fue enviado por el mismo medio con que pagó") && sentEs.lines[1].includes("5 a 10 días hábiles") && sentEs.lang === "es");
+  ok("refund sent: SINPE", cm.refundSentEmail({ ...rs, method: "sinpe" }).lines[1].includes("by SINPE Móvil") && cm.refundSentEmail({ ...rs, lang: "es", method: "sinpe" }).lines[1].includes("por SINPE Móvil"));
+  ok("refund sent: bank transfer", cm.refundSentEmail({ ...rs, method: "transfer" }).lines[1].includes("by bank transfer") && cm.refundSentEmail({ ...rs, lang: "es", method: "transfer" }).lines[1].includes("por transferencia bancaria"));
+  ok("refund sent: cash", cm.refundSentEmail({ ...rs, method: "cash" }).lines[1].includes("in cash") && cm.refundSentEmail({ ...rs, lang: "es", method: "cash" }).lines[1].includes("en efectivo"));
+  ok("refund sent: only a card refund talks about banks' 5 to 10 days", !cm.refundSentEmail({ ...rs, method: "sinpe" }).lines.join(" ").includes("5 to 10") && !cm.refundSentEmail({ ...rs, method: "cash" }).lines.join(" ").includes("5 to 10"));
+  ok("refund sent: no trip chat, no 24/7", !/trip chat|chat de su viaje|24\/7/.test(sent.lines.join(" ") + sentEs.lines.join(" ")));
+  ok("refund sent without a trip link: no button", !cm.refundSentEmail({ ...rs, tripUrl: null }).button);
+
+  // The trip page's line for a cancelled booking, from the stored refund record.
+  const rec = { amount_received: 259, refund_policy: 251.46, refund_rule: "free_24h", refund_due: 251.46, refund_paid_amount: null, refund_paid_on: null, refund_method: null };
+  const due = cm.tripRefundNote("en", rec, "");
+  eq("trip page: refund owed, with the fee", due, { state: "due", text: "Refund of $251.46 on its way to the way you paid ($259.00 paid, minus the $7.54 card-processing fee)." });
+  eq("trip page ES: refund owed, with the fee", cm.tripRefundNote("es", rec, "").text, "Reembolso de $251.46 en camino por el mismo medio con que pagó ($259.00 pagados, menos la comisión de procesamiento de la tarjeta de $7.54).");
+  const paidRec = { ...rec, refund_paid_amount: "251.46", refund_paid_on: "2026-12-31", refund_method: "card" };
+  eq("trip page: refund sent", cm.tripRefundNote("en", paidRec, "2026-12-31"), { state: "sent", text: "Refund of $251.46 sent on 2026-12-31 ($259.00 paid, minus the $7.54 card-processing fee)." });
+  eq("trip page ES: refund sent", cm.tripRefundNote("es", paidRec, "31 de diciembre de 2026").text, "Reembolso de $251.46 enviado el 31 de diciembre de 2026 ($259.00 pagados, menos la comisión de procesamiento de la tarjeta de $7.54).");
+  eq("trip page: full refund (we cancelled)", cm.tripRefundNote("en", { ...rec, refund_policy: 259, refund_rule: "we_cancelled", refund_due: 259 }, "").text, "Refund of $259.00 on its way to the way you paid.");
+  eq("trip page: a different amount was sent → that amount, no fee claim", cm.tripRefundNote("en", { ...paidRec, refund_paid_amount: 200 }, "2026-12-31").text, "Refund of $200.00 sent on 2026-12-31.");
+  eq("trip page: no refund", cm.tripRefundNote("en", { ...rec, refund_policy: 0, refund_rule: "late_or_no_show", refund_due: 0 }, ""), { state: "no_refund", text: "No refund under our cancellation policy." });
+  eq("trip page ES: no refund", cm.tripRefundNote("es", { ...rec, refund_policy: 0, refund_rule: "late_or_no_show", refund_due: 0 }, "").text, "Sin reembolso según nuestra política de cancelación.");
+  eq("trip page: never paid → nothing more than 'Cancelled'", cm.tripRefundNote("en", { ...rec, amount_received: 0, refund_policy: 0, refund_due: 0 }, ""), { state: "none", text: "" });
+  eq("trip page: no refund record → nothing", cm.tripRefundNote("en", null, ""), { state: "none", text: "" });
+
+  // The push to the assigned driver's app: no traveller details, no money.
+  const dp = cm.driverCancelPush("es", { ref: "CRPT-1", route: "Aeropuerto SJO → Manuel Antonio", when: "2026-12-01 · 9:00 a. m." });
+  eq("driver push ES", dp, { title: "Viaje cancelado: CRPT-1", body: "Aeropuerto SJO → Manuel Antonio · 2026-12-01 · 9:00 a. m.\nYa no tiene que hacerlo." });
+  eq("driver push EN", cm.driverCancelPush("en", { ref: "CRPT-1", route: "SJO Airport → Manuel Antonio", when: "2026-12-01 · 9:00 AM" }), { title: "Trip cancelled: CRPT-1", body: "SJO Airport → Manuel Antonio · 2026-12-01 · 9:00 AM\nYou no longer need to drive it." });
+  ok("driver push never holds traveller details or money", !/Emily|Smith|@|\+506|\$|USD|reembolso|refund|precio|price/i.test(JSON.stringify(dp)));
+  ok("driver push only for an approved driver", cm.pushCancelToDriver("approved") && !cm.pushCancelToDriver("suspended") && !cm.pushCancelToDriver("rejected") && !cm.pushCancelToDriver(null) && !cm.pushCancelToDriver(undefined));
+}
+
 // --- Driver removed / replaced (src/lib/driverChange.ts) + the ONE assignment sender ---------------
 const dc = (await import("../src/lib/driverChange.ts")).driverChange;
 const am = await import("../src/lib/assignmentMessages.ts");
@@ -224,6 +315,98 @@ ok("reassigned email in English for drivers who use English", cm.driverReassigne
   ok("booking page keeps the assigned driver in the list", pageSrc.includes("keepCurrentOption("));
   const dispatchSrc = readFileSync(new URL("../src/app/admin/dispatch/page.tsx", import.meta.url), "utf8");
   ok("dispatch Asignar sends status_was and assignment_was", dispatchSrc.includes('name="status_was"') && dispatchSrc.includes('name="assignment_was"'));
+}
+
+// --- Launch rehearsal 2026-12-31: the team's booking page must not silently damage a booking -------
+{
+  const { readFileSync } = await import("node:fs");
+  const bs = await import("../src/lib/bookingSave.ts");
+  const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+  // 1. "Cambiar recogida, destino y hora" from a stale tab (finding 1): the card sends a fingerprint
+  //    of the booking it was shown; the server refuses when the database no longer matches.
+  const shown = {
+    status: "confirmed",
+    origin: "SJO Airport",
+    destination: "La Fortuna / Arenal",
+    origin_coords: { id: "SJO", lat: 9.99, lng: -84.2 },
+    destination_coords: { id: "Arenal", lat: 10.47, lng: -84.64 },
+    scheduled_at: "2027-02-16T08:00:00-06:00",
+    passenger_count: 2,
+    vehicle_class: "sedan",
+    total_price: 162,
+    driver_payout: 129.6,
+    flight_or_hotel_notes: null,
+    driver_notes: null,
+    pickup_place: null,
+    assigned_driver_id: "d1",
+  };
+  const fp = bs.editFingerprint(shown);
+  ok("edit fingerprint is a non-empty string", typeof fp === "string" && fp.length > 10);
+  eq("same booking read again → same fingerprint (number / text money, UTC / Costa Rica time)", bs.editFingerprint({ ...shown, total_price: "162.00", driver_payout: "129.60", scheduled_at: "2027-02-16T14:00:00+00:00" }), fp);
+  eq("nothing changed → the edit is not stale", bs.editIsStale(fp, shown), false);
+  const changes = {
+    "destination changed in another tab": { destination: "Manuel Antonio", destination_coords: { id: "ManuelAntonio", lat: 9.39, lng: -84.14 } },
+    "only the map point changed": { origin_coords: { id: "custom", lat: 9.9, lng: -84.1 } },
+    "pickup time changed": { scheduled_at: "2027-02-16T06:00:00-06:00" },
+    "price changed": { total_price: 202 },
+    "driver payout changed": { driver_payout: 161.6 },
+    "passengers changed": { passenger_count: 5 },
+    "vehicle category changed": { vehicle_class: "van" },
+    "status changed (the driver started, an admin reopened it)": { status: "in_progress" },
+    "another driver assigned": { assigned_driver_id: "d2" },
+    "pickup details changed": { flight_or_hotel_notes: "AA 1234" },
+    "message for the driver changed": { driver_notes: "gate 2" },
+    "tour pickup place changed": { pickup_place: "Hotel X" },
+  };
+  for (const [name, patch] of Object.entries(changes)) eq(`${name} → stale, refused`, bs.editIsStale(fp, { ...shown, ...patch }), true);
+  eq("a card that sends no fingerprint (page open since before this check) → refused, reload", [bs.editIsStale(null, shown), bs.editIsStale(undefined, shown), bs.editIsStale("", shown)], [true, true, true]);
+
+  const editSrc = read("../src/app/admin/bookings/editActions.ts");
+  const body = (name) => {
+    const start = editSrc.indexOf(`export async function ${name}`);
+    return editSrc.slice(start, editSrc.indexOf("\n}\n", start));
+  };
+  ok("the edit's loader refuses a stale card (preview and save both go through it)", /editIsStale\(seen, b\)/.test(editSrc) && body("previewBookingEdit").includes("load(bookingId, raw, lang, seen)") && body("saveBookingEdit").includes("load(bookingId, raw, lang, opts?.seen)"));
+  const save = body("saveBookingEdit");
+  ok("the final save checks again right before writing", save.lastIndexOf("editIsStale(") > 0 && save.lastIndexOf("editIsStale(") < save.indexOf('.from("bookings").update(patch)'));
+  ok("the stale edit gets the same message as the status form", editSrc.includes("Esta reserva cambió desde que la abrió. Recargue la página.") && editSrc.includes("This booking changed since you opened it. Please reload the page."));
+  const cardSrc = read("../src/app/admin/bookings/[id]/EditTripCard.tsx");
+  ok("the card sends what it was shown with the review and with the save", cardSrc.includes("previewBookingEdit(p.bookingId, input, p.seen)") && /saveBookingEdit\(p\.bookingId, input, \{[^}]*seen: p\.seen/s.test(cardSrc));
+  const pageSrc = read("../src/app/admin/bookings/[id]/page.tsx");
+  ok("the booking page gives the card the fingerprint of what it shows", pageSrc.includes("seen={editFingerprint(b)}"));
+
+  // 2. Reopening a cancelled booking (finding 2): refused while its refund is recorded as paid.
+  const paid = { refund_paid_amount: 162 };
+  eq("cancelled + refund paid → reopening refused", ["confirmed", "pending_bids", "pending_payment", "in_progress", "completed"].map((s) => bs.reopenBlockedByRefund("cancelled", s, paid)), [true, true, true, true, true]);
+  eq("refund paid as text from the database → refused too", bs.reopenBlockedByRefund("cancelled", "confirmed", { refund_paid_amount: "162.00" }), true);
+  eq("cancelled, refund owed but not paid → may be reopened", bs.reopenBlockedByRefund("cancelled", "confirmed", { refund_paid_amount: null }), false);
+  eq("cancelled before refunds were recorded (no row) → may be reopened", bs.reopenBlockedByRefund("cancelled", "confirmed", null), false);
+  eq("staying cancelled (saving notes) is not a reopening", bs.reopenBlockedByRefund("cancelled", "cancelled", paid), false);
+  eq("a booking that isn't cancelled is not a reopening", bs.reopenBlockedByRefund("confirmed", "completed", paid), false);
+  eq("is it a reopening?", [bs.isReopening("cancelled", "confirmed"), bs.isReopening("cancelled", "cancelled"), bs.isReopening("confirmed", "completed"), bs.isReopening(undefined, "confirmed")], [true, false, false, false]);
+  const actionsSrc = read("../src/app/admin/bookings/actions.ts");
+  const write = actionsSrc.indexOf('.from("bookings")\n      .update(');
+  ok("updateBooking refuses the reopening before writing", actionsSrc.indexOf("reopenBlockedByRefund(") > 0 && actionsSrc.indexOf("reopenBlockedByRefund(") < write);
+  ok("the refusal says what to do, in Spanish and English", /Deshacer «pagado»/.test(actionsSrc) && /Undo \\"paid\\"/.test(actionsSrc) && /reserva nueva/.test(actionsSrc) && /new booking/.test(actionsSrc));
+  // A reopened booking starts clean: its old cancellation / refund row is removed after the save
+  // (the history keeps it), so a second cancellation works its refund out afresh.
+  const drop = actionsSrc.indexOf('.from("booking_refunds").delete()');
+  ok("a reopened booking's old refund row is removed after the status is saved", drop > write && /if \(reopenedFromCancelled\)/.test(actionsSrc.slice(write, drop)));
+
+  // 6. "Completado" before the pickup time asks first (it emails "How was your ride?" at once).
+  const now = Date.parse("2026-12-30T23:30:00-06:00");
+  eq("pickup in seven weeks → ask first", bs.pickupStillAhead("2027-02-16T08:00:00-06:00", now), true);
+  eq("pickup an hour ago → no question", bs.pickupStillAhead("2026-12-30T22:30:00-06:00", now), false);
+  eq("no pickup time / unreadable → no question", [bs.pickupStillAhead(null, now), bs.pickupStillAhead("soon", now)], [false, false]);
+  ok("the status form asks before completing a trip whose pickup is ahead", /pickupStillAhead\(b\.scheduled_at, now\)/.test(pageSrc) && /kind: "equals" as const,\s*field: "status",\s*values: \["completed"\],/.test(pageSrc) && pageSrc.includes("¿Cómo estuvo su traslado?"));
+  ok("the status form asks before reopening a cancelled booking", /b\.status === "cancelled"[\s\S]{0,200}kind: "changed" as const,\s*fields: \["status"\]/.test(pageSrc));
+
+  // 8. Payments are Stripe (2026-11-20): no team text names Green Pay any more.
+  const crmCards = read("../src/app/admin/bookings/[id]/CrmCards.tsx");
+  const crmActions = read("../src/app/admin/bookings/crmActions.ts");
+  ok("the refund texts no longer name Green Pay", !/Green ?Pay/i.test(pageSrc) && !/Green ?Pay/i.test(crmCards) && !/Green ?Pay/i.test(crmActions));
+  ok("…and say where card refunds are made", /Stripe/.test(crmCards) && /Los reembolsos con tarjeta se hacen en Stripe/.test(pageSrc) && /Card refunds are made in Stripe/.test(pageSrc));
 }
 
 // --- Scorecard -----------------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { refreshDemand } from "@/lib/demandRefresh";
 import { after } from "next/server";
 import { requireRole } from "@/lib/auth";
 import {
@@ -17,6 +18,7 @@ import {
   type EditableBooking,
   type Money,
 } from "@/lib/bookingEdit";
+import { editIsStale } from "@/lib/bookingSave";
 import { EditError, planBookingEdit, prepareEditNotices, type EditPlan } from "@/lib/bookingEditServer";
 import { getCatalog } from "@/lib/catalogSource";
 import { todayInCostaRica } from "@/lib/dates";
@@ -31,6 +33,11 @@ import { getTeamLang } from "@/lib/teamLangServer";
  * "Cambiar recogida, destino y hora" on the booking page (Jorge, 2026-11-12; src/lib/bookingEdit.ts).
  * Admins only. Step 1 previews (what changes, the new route's price); step 2 saves with the team's
  * price choice. The price never changes unless the team picks "use the new price".
+ *
+ * Both steps get `seen`: the fingerprint of the booking the card was shown (editFingerprint in
+ * src/lib/bookingSave.ts, launch rehearsal 2026-12-31). A card left open in an old tab while the
+ * booking was changed elsewhere is refused instead of writing its old places and time back over
+ * the newer change (which also left the other route's price on the booking).
  */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,7 +72,10 @@ const pick = (m: Money): PreviewMoney => ({
   promo_discount: m.promo_discount,
 });
 
-async function load(bookingId: string, raw: unknown, lang: TeamLang): Promise<Loaded | { error: string }> {
+const stale = (lang: TeamLang) =>
+  makeT(lang)("Esta reserva cambió desde que la abrió. Recargue la página.", "This booking changed since you opened it. Please reload the page.");
+
+async function load(bookingId: string, raw: unknown, lang: TeamLang, seen: string | null | undefined): Promise<Loaded | { error: string }> {
   const t = makeT(lang);
   if (!UUID.test(bookingId)) return { error: t("No se encontró la reserva.", "Booking not found.") };
   const db = (await createSupabaseServerClient())!;
@@ -76,6 +86,7 @@ async function load(bookingId: string, raw: unknown, lang: TeamLang): Promise<Lo
     .maybeSingle<Loaded["b"]>();
   if (!b) return { error: t("No se encontró la reserva.", "Booking not found.") };
   if (!canEditPlaces(b.status)) return { error: t(NOT_EDITABLE.es, NOT_EDITABLE.en) };
+  if (editIsStale(seen, b)) return { error: stale(lang) };
   const parsed = parseEditInput(raw, b.service_type, todayInCostaRica());
   if (!parsed.ok) return { error: t(parsed.error.es, parsed.error.en) };
   const [catalog, code] = await Promise.all([
@@ -94,12 +105,12 @@ async function load(bookingId: string, raw: unknown, lang: TeamLang): Promise<Lo
 }
 
 /** Step 1: what would change, and the new route's price (nothing is saved). */
-export async function previewBookingEdit(bookingId: string, raw: unknown): Promise<EditPreview> {
+export async function previewBookingEdit(bookingId: string, raw: unknown, seen: string): Promise<EditPreview> {
   await requireRole("admin", `/admin/bookings/${bookingId}`);
   const lang = await getTeamLang();
   const t = makeT(lang);
   try {
-    const r = await load(bookingId, raw, lang);
+    const r = await load(bookingId, raw, lang, seen);
     if ("error" in r) return { ok: false, error: r.error };
     const { b, plan } = r;
     if (plan.changes.length === 0) return { ok: false, error: t("No cambió nada.", "Nothing changed.") };
@@ -155,17 +166,18 @@ export async function previewBookingEdit(bookingId: string, raw: unknown): Promi
  * Step 2: save. `priceChoice` "keep" (default) leaves every money column as it is; "new" uses the
  * new price (`expectedTotal` = the one the team saw; a different one is refused so they look
  * again). `updatePayout`: with an accepted offer, also set the payout from the usual split.
+ * `seen`: what the card was shown; the save is refused when the booking is no longer that one.
  */
 export async function saveBookingEdit(
   bookingId: string,
   raw: unknown,
-  opts: { priceChoice: "keep" | "new"; updatePayout: boolean; expectedTotal: number | null; notify: boolean },
+  opts: { priceChoice: "keep" | "new"; updatePayout: boolean; expectedTotal: number | null; notify: boolean; seen: string },
 ): Promise<EditSaveResult> {
   const me = await requireRole("admin", `/admin/bookings/${bookingId}`);
   const lang = await getTeamLang();
   const t = makeT(lang);
   try {
-    const r = await load(bookingId, raw, lang);
+    const r = await load(bookingId, raw, lang, opts?.seen);
     if ("error" in r) return { ok: false, error: r.error };
     const { b, plan } = r;
     if (plan.changes.length === 0) return { ok: false, error: t("No cambió nada.", "Nothing changed.") };
@@ -193,6 +205,9 @@ export async function saveBookingEdit(
       ...scheduleResets(plan.changes, String(plan.patch.scheduled_at ?? b.scheduled_at ?? ""), nowMs),
     };
     const db = (await createSupabaseServerClient())!;
+    // Working out the new route and price can take a moment: look once more right before writing.
+    const { data: fresh } = await db.from("bookings").select(EDITABLE_BOOKING_COLS).eq("id", b.id).maybeSingle<EditableBooking>();
+    if (!fresh || editIsStale(opts?.seen, fresh)) return { ok: false, error: stale(lang) };
     // The admin's own session: the history trigger records who did it (migration 0056).
     const { data, error } = await db.from("bookings").update(patch).eq("id", b.id).not("status", "in", "(completed,cancelled)").select("id");
     if (error) {
@@ -222,6 +237,8 @@ export async function saveBookingEdit(
       });
       after(send);
     }
+    // A pickup moved to another day changes how full both days are.
+    refreshDemand();
     revalidatePath(`/admin/bookings/${b.id}`);
     revalidatePath("/admin/bookings");
     revalidatePath("/admin/dispatch");

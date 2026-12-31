@@ -253,8 +253,8 @@ export function CancelBookingForm({
       </label>
       <p className="text-xs text-[#5F6F67]">
         {t(
-          "Los reembolsos con tarjeta aún no se hacen solos (Green Pay no está conectado): después de devolver el dinero, márquelo abajo como pagado.",
-          "Card refunds don't happen by themselves yet (Green Pay isn't connected): once you've sent the money back, mark it paid below.",
+          "Cancelar aquí no devuelve el dinero. Si pagó con tarjeta: cancele aquí primero y luego haga el reembolso en Stripe (el panel de Stripe, en el pago del viajero); normalmente queda anotado en esta reserva como pagado por sí solo, y si no aparece, márquelo a mano. Si devuelve por SINPE, transferencia o efectivo, márquelo como pagado aquí después de cancelar.",
+          "Cancelling here doesn't send the money back. If they paid by card: cancel here first, then make the refund in Stripe (Stripe's dashboard, on the traveller's payment); it is normally recorded on this booking as paid by itself, and if it doesn't show up, mark it by hand. If you refund by SINPE, bank transfer or cash, mark it paid here after cancelling.",
         )}
       </p>
     </AdminActionForm>

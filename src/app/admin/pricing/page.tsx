@@ -20,6 +20,8 @@ import { hubName as hubNameIn } from "@/lib/catalogEs";
 import { CUSTOM_STOP_LIMITS_DEFAULT } from "@/lib/customStops";
 import { DRIVER_COMMISSION_BPS_DEFAULT } from "@/lib/payout";
 import { PIN_CLASS_ALIAS } from "@/lib/pinnedPrices";
+import { DEMAND_MAX_DISCOUNT_BPS, DEMAND_MAX_SURCHARGE_BPS, DEMAND_WINDOW_DAYS, busyDayRows, demandFactorBps, readDemandSettings, type DayCount } from "@/lib/demandPricing";
+import { addDays, formatYmdFor, todayInCostaRica } from "@/lib/dates";
 import { formatUSD, nightPremiumCents, rideCents } from "@/lib/pricing";
 import { NIGHT_PREMIUM_DEFAULT, hourLabel, nightPercent, nightPremiumOn, nightWindow, type NightPremium } from "@/lib/nightPremium";
 import { requireRole } from "@/lib/auth";
@@ -41,6 +43,7 @@ import {
   saveAreaFactors,
   saveDriverCommission,
   saveNightPremium,
+  saveDemandPricing,
   saveWaitRate,
   saveCustomStopLimits,
   saveFerryFares,
@@ -69,6 +72,10 @@ interface Settings {
   custom_stop_max?: number; custom_stop_max_wait_min?: number; custom_stop_max_detour_min?: number;
   /* From migration 0041; undefined until it has run. */
   night_premium_bps?: number; night_start_hour?: number; night_end_hour?: number;
+  /* From migration 0077; undefined until it has run. */
+  demand_enabled?: boolean; demand_daily_capacity?: number;
+  demand_step1_fill_pct?: number; demand_step1_bps?: number; demand_step2_fill_pct?: number; demand_step2_bps?: number;
+  demand_quiet_fill_pct?: number; demand_quiet_bps?: number;
 }
 
 /** Example routes shown under the formula so the effect of a change is visible. */
@@ -144,6 +151,22 @@ export default async function PricingPage() {
     startHour: ps.data?.night_start_hour ?? NIGHT_PREMIUM_DEFAULT.startHour,
     endHour: ps.data?.night_end_hour ?? NIGHT_PREMIUM_DEFAULT.endHour,
   };
+  // Migration 0077: busy-day pricing. The rides per day are read as the signed-in admin.
+  const demandReady = ps.data?.demand_enabled !== undefined;
+  const demand = readDemandSettings(ps.data as Record<string, unknown> | null | undefined);
+  const demandFrom = todayInCostaRica();
+  const demandTo = addDays(demandFrom, DEMAND_WINDOW_DAYS);
+  const dayCounts = demandReady ? await db.rpc("busy_day_counts", { p_from: demandFrom, p_to: demandTo }) : { data: [], error: null };
+  const busyDays = busyDayRows(
+    ((dayCounts.data ?? []) as DayCount[]).map((r) => ({ day: String(r.day), rides: Number(r.rides) })),
+    demand,
+    demandFrom,
+    demandTo,
+  );
+  // The table: the next 30 days that have rides, in date order.
+  const shownBusyDays = busyDays.slice(0, 30);
+  const factorLabel = (bps: number) => (bps === 10000 ? "—" : `${bps > 10000 ? "+" : "−"}${Math.abs(bps - 10000) / 100}%`);
+  const ridesFor = (pct: number) => (demand.dailyCapacity > 0 ? Math.ceil((pct * demand.dailyCapacity) / 100) : 0);
   const ferry = {
     vehicleCrc: ps.data?.ferry_vehicle_fare_crc ?? FERRY_FARES_DEFAULT.vehicleCrc,
     passengerCrc: ps.data?.ferry_passenger_fare_crc ?? FERRY_FARES_DEFAULT.passengerCrc,
@@ -672,6 +695,105 @@ export default async function PricingPage() {
               ? `Example: a ${formatUSD(16200)} ride pays the driver ${payRide}. On tours and guided stops, the entrances, lunch and activities we pay are taken off first: a ${formatUSD(59000)} tour with ${formatUSD(19000)} of costs pays the driver ${payTour}. Changing this only affects new bookings; each booking keeps the payout it was created with.`
               : `Ejemplo: un traslado de ${formatUSD(16200)} le paga al conductor ${payRide}. En tours y paradas guiadas, primero se restan las entradas, el almuerzo y las actividades que pagamos: un tour de ${formatUSD(59000)} con ${formatUSD(19000)} de costos le paga al conductor ${payTour}. Cambiar esto solo afecta las reservas nuevas; cada reserva mantiene el pago con el que se creó.`}
           </p>
+        </Card>
+      </Section>
+
+      <Section
+        title={t("Precios por demanda (días llenos)", "Busy-day pricing")}
+        note={t(
+          "En lugar de temporadas fijas, una fecha cuesta más cuando ya tiene muchos traslados reservados. Usted indica cuántos traslados por día podemos atender; qué tan llena está una fecha = traslados y tours reservados para ese día (hora de Costa Rica) ÷ ese número. Cuentan las reservas confirmadas, en curso, completadas, publicadas para conductores y las pagadas que esperan conductor; no cuentan las canceladas, las solicitudes sin pagar ni las de prueba. El porcentaje se aplica igual que una temporada: al traslado y sus paradas y a los tours, también en las rutas con precio fijo; el recargo nocturno se calcula encima; el ferry no cambia. El pago al conductor sube con el precio. El cliente solo ve el precio de su fecha, sin etiqueta. Las reservas ya hechas mantienen su precio.",
+          "Instead of fixed seasons, a date costs more when it already has many rides booked. You enter how many rides a day we can handle; how full a date is = rides and tours booked for that day (Costa Rica time) ÷ that number. Confirmed, in-progress, completed, posted-to-drivers and paid-waiting-for-a-driver bookings count; cancelled ones, unpaid requests and test bookings don't. The percentage applies like a season: to the ride and its stops and to tours, also on routes with a pinned price; the night premium is worked out on top; the ferry doesn't change. The driver's payout rises with the price. The traveller only sees the price for their date, with no label. Bookings already made keep their price.",
+        )}
+      >
+        <Card>
+          {!demandReady && (
+            <p className="mb-3 text-sm text-amber-800">
+              {t(
+                "Estos valores se podrán editar cuando termine la actualización de la base de datos (se aplica sola después de publicar). Mientras tanto todas las fechas cuestan lo mismo.",
+                "These values can be edited once the database update has finished (it runs by itself after publishing). Until then every date costs the same.",
+              )}
+            </p>
+          )}
+          <AdminForm
+            lang={lang}
+            action={saveDemandPricing}
+            confirm={priceChange(
+              ["demand_enabled", "demand_daily_capacity", "demand_step1_fill_pct", "demand_step1_percent", "demand_step2_fill_pct", "demand_step2_percent", "demand_quiet_fill_pct", "demand_quiet_percent"],
+              t("los precios por demanda", "busy-day pricing"),
+            )}
+            className="grid gap-3 sm:grid-cols-6 items-end"
+          >
+            <label className="flex items-center gap-2 text-sm font-bold min-h-10 sm:col-span-3">
+              <input type="checkbox" name="demand_enabled" defaultChecked={demand.enabled} disabled={!demandReady} />
+              {t("Activar precios por demanda", "Busy-day pricing on")}
+            </label>
+            <Field l={t("Traslados por día que podemos atender", "Rides a day we can handle")} className="sm:col-span-3">
+              <input name="demand_daily_capacity" inputMode="numeric" defaultValue={demand.dailyCapacity} className={input} disabled={!demandReady} />
+            </Field>
+            <Field l={t("Paso 1: desde (% lleno)", "Step 1: from (% full)")} className="sm:col-span-3">
+              <input name="demand_step1_fill_pct" inputMode="numeric" defaultValue={demand.step1FillPct} className={input} disabled={!demandReady} />
+            </Field>
+            <Field l={t(`Paso 1: recargo (%, máx. ${DEMAND_MAX_SURCHARGE_BPS / 100})`, `Step 1: surcharge (%, max ${DEMAND_MAX_SURCHARGE_BPS / 100})`)} className="sm:col-span-3">
+              <input name="demand_step1_percent" inputMode="numeric" defaultValue={demand.step1Bps / 100} className={input} disabled={!demandReady} />
+            </Field>
+            <Field l={t("Paso 2: desde (% lleno)", "Step 2: from (% full)")} className="sm:col-span-3">
+              <input name="demand_step2_fill_pct" inputMode="numeric" defaultValue={demand.step2FillPct} className={input} disabled={!demandReady} />
+            </Field>
+            <Field l={t(`Paso 2: recargo (%, máx. ${DEMAND_MAX_SURCHARGE_BPS / 100})`, `Step 2: surcharge (%, max ${DEMAND_MAX_SURCHARGE_BPS / 100})`)} className="sm:col-span-3">
+              <input name="demand_step2_percent" inputMode="numeric" defaultValue={demand.step2Bps / 100} className={input} disabled={!demandReady} />
+            </Field>
+            <Field l={t("Día tranquilo: por debajo de (% lleno; 0 = sin descuento)", "Quiet day: below (% full; 0 = no discount)")} className="sm:col-span-3">
+              <input name="demand_quiet_fill_pct" inputMode="numeric" defaultValue={demand.quietFillPct} className={input} disabled={!demandReady} />
+            </Field>
+            <Field l={t(`Día tranquilo: descuento (%, máx. ${DEMAND_MAX_DISCOUNT_BPS / 100}; 0 = sin descuento)`, `Quiet day: discount (%, max ${DEMAND_MAX_DISCOUNT_BPS / 100}; 0 = no discount)`)} className="sm:col-span-3">
+              <input name="demand_quiet_percent" inputMode="numeric" defaultValue={demand.quietBps / 100} className={input} disabled={!demandReady} />
+            </Field>
+          </AdminForm>
+          <p className="mt-3 text-xs text-[#5F6F67]">
+            {!demand.enabled
+              ? t("Hoy está apagado: todas las fechas cuestan lo mismo.", "It is off today: every date costs the same.")
+              : lang === "en"
+                ? `Today: with ${demand.dailyCapacity} rides a day, a date costs ${factorLabel(10000 + demand.step1Bps)} from ${ridesFor(demand.step1FillPct)} rides and ${factorLabel(10000 + demand.step2Bps)} from ${ridesFor(demand.step2FillPct)} rides. A ${formatUSD(16200)} ride then costs ${formatUSD(Math.round((16200 * (10000 + demand.step1Bps)) / 10000))} or ${formatUSD(Math.round((16200 * (10000 + demand.step2Bps)) / 10000))}.${demandFactorBps(0, demand) < 10000 ? ` A date with no rides costs ${factorLabel(demandFactorBps(0, demand))}: with the quiet-day discount on, most far-off dates are discounted, because they are still empty.` : ""}`
+                : `Hoy: con ${demand.dailyCapacity} traslados por día, una fecha cuesta ${factorLabel(10000 + demand.step1Bps)} desde ${ridesFor(demand.step1FillPct)} traslados y ${factorLabel(10000 + demand.step2Bps)} desde ${ridesFor(demand.step2FillPct)} traslados. Un traslado de ${formatUSD(16200)} cuesta entonces ${formatUSD(Math.round((16200 * (10000 + demand.step1Bps)) / 10000))} o ${formatUSD(Math.round((16200 * (10000 + demand.step2Bps)) / 10000))}.${demandFactorBps(0, demand) < 10000 ? ` Una fecha sin traslados cuesta ${factorLabel(demandFactorBps(0, demand))}: con el descuento de día tranquilo activo, casi todas las fechas lejanas tienen descuento, porque todavía están vacías.` : ""}`}
+          </p>
+          {demandReady && (
+            <div className="mt-4">
+              <p className={label}>{t("Próximos días con traslados (solo el equipo ve esto)", "Next days with rides (only the team sees this)")}</p>
+              {dayCounts.error ? (
+                <p className="mt-1 text-sm text-amber-800">{t("No se pudieron leer los traslados por día. Recargue la página.", "The rides per day couldn't be read. Reload the page.")}</p>
+              ) : shownBusyDays.length === 0 ? (
+                <p className="mt-1 text-sm text-[#5F6F67]">{t("Todavía no hay traslados reservados para los próximos días.", "No rides are booked for the coming days yet.")}</p>
+              ) : (
+                <div className="mt-1 overflow-x-auto">
+                  <table className="w-full min-w-[20rem] text-sm">
+                    <thead>
+                      <tr className="text-left text-xs text-[#5F6F67]">
+                        <th className="py-1 pr-3 font-bold">{t("Fecha", "Date")}</th>
+                        <th className="py-1 pr-3 font-bold">{t("Traslados", "Rides")}</th>
+                        <th className="py-1 pr-3 font-bold">{t("% lleno", "% full")}</th>
+                        <th className="py-1 font-bold">{t("Precio", "Price")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shownBusyDays.map((d) => (
+                        <tr key={d.day} className="border-t border-[#E3E8E5]">
+                          <td className="py-1 pr-3">{formatYmdFor(d.day, lang)}</td>
+                          <td className="py-1 pr-3">{d.rides}</td>
+                          <td className="py-1 pr-3">{d.fillPct == null ? "—" : `${d.fillPct}%`}</td>
+                          <td className={`py-1 ${d.bps > 10000 ? "font-bold text-amber-800" : ""}`}>{factorLabel(d.bps)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {busyDays.length > shownBusyDays.length && (
+                    <p className="mt-1 text-xs text-[#5F6F67]">
+                      {t(`Se muestran los primeros ${shownBusyDays.length} de ${busyDays.length} días.`, `Showing the first ${shownBusyDays.length} of ${busyDays.length} days.`)}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </Card>
       </Section>
 

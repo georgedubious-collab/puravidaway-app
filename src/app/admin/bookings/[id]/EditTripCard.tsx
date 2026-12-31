@@ -30,6 +30,8 @@ interface Props {
   notes: string;
   driverNotes: string;
   pickupPlace: string;
+  /** The booking this card was shown (editFingerprint): sent back so a stale tab is refused. */
+  seen: string;
 }
 
 /**
@@ -84,7 +86,7 @@ export function EditTripCard(p: Props) {
     setAsking(false);
     setSaved(false);
     const input = read();
-    start(async () => setPreview(await previewBookingEdit(p.bookingId, input)));
+    start(async () => setPreview(await previewBookingEdit(p.bookingId, input, p.seen)));
   }
 
   const ok = preview?.ok ? preview : null;
@@ -100,6 +102,7 @@ export function EditTripCard(p: Props) {
         updatePayout,
         expectedTotal: chosen ? chosen.total_price : null,
         notify,
+        seen: p.seen,
       });
       setAsking(false);
       if (r.ok) {

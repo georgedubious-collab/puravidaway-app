@@ -12,6 +12,7 @@ import { sendPushToEmail } from "@/lib/push";
 import { requestDriverReview } from "@/lib/reviewRequest";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { driverDbMessage } from "@/lib/driverDbMessages";
+import { driverRefusal, isNotApprovedRefusal } from "@/lib/driverStatusMessages";
 import { makeT } from "@/lib/teamLang";
 import { driverFirstName, onTheWayEmail, onTheWayPush } from "@/lib/travellerMessages";
 import { getTeamLang } from "@/lib/teamLangServer";
@@ -34,8 +35,15 @@ export async function setTripStatus(_prev: FormState, fd: FormData): Promise<For
     const supabase = (await createSupabaseServerClient())!;
     const { data: ref, error } = await supabase.rpc("driver_set_trip_status", { p_booking: id, p_status: step });
     if (error) {
-      if (/^(Your driver account|This trip|You can start|You can end|Start the trip)/.test(error.message))
-        throw new InputError(driverDbMessage(error.message, lang));
+      if (/^(Your driver account|This trip|You can start|You can end|Start the trip)/.test(error.message)) {
+        let message = error.message;
+        // "Not approved for trips" for a suspended driver: answer with their real status (paused).
+        if (isNotApprovedRefusal(message)) {
+          const { data: d } = await supabase.from("drivers").select("kyc_status").eq("id", me.id).maybeSingle();
+          message = driverRefusal(message, d?.kyc_status as string | undefined);
+        }
+        throw new InputError(driverDbMessage(message, lang));
+      }
       throw new Error(error.message);
     }
     if (step === "en_route") {

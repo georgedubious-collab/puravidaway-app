@@ -22,6 +22,7 @@ registerHooks({
 const d = await import("../src/lib/dispatch.ts");
 const { routeMinutes, SIGHTSEEING_STOPS } = await import("../src/lib/catalog.ts");
 const { BUILT_IN_CATALOG } = await import("../src/lib/catalogModel.ts");
+const alertText = await import("../src/lib/jobAlertText.ts");
 
 let passed = 0;
 const failures = [];
@@ -320,6 +321,41 @@ eq("updateBooking keeps the internal notes when the calendar doesn't send them",
   eq("driver messages never hold the traveller's email, name or the price they paid", /emily@example\.com|Emily|Smith|tok/.test(forDriver), false);
   eq("no traveller email on file: only the driver is told", am.assignmentMessages(ctx(DA, { guest: null })).map((m) => m.kind), ["driver_push", "driver_email"]);
 
+  // A day tour has no origin / destination: every message names the tour instead (launch rehearsal 2026-12-31).
+  {
+    const tourName = { en: "Manuel Antonio National Park Wildlife Walk + Catamaran Snorkel", es: "Caminata de vida silvestre en el Parque Nacional Manuel Antonio + catamarán con snorkel" };
+    const tour = (o = {}) => ctx(DA, { serviceType: "day_tour", origin: null, destination: null, tourName, ...o });
+    const noHole = (list) => !/→|,\s+,|\s·\s+·|ride|traslado/.test(JSON.stringify(list.map((m) => m.message ?? { subject: m.email.subject, lines: m.email.lines })));
+    const tEn = tour({ driver: { id: DA, fullName: "Carlos Mora", email: "carlos@example.com", appLang: "en" } });
+    const en2 = am.assignmentMessages(tEn);
+    eq("day tour (EN): no empty route and no ride wording anywhere", noHole(en2), true);
+    eq("day tour (EN): traveller push and email say the tour is confirmed and name it",
+      [en2[0].message.title, en2[1].email.subject.startsWith("Your tour is confirmed (CRPT-1200)"), en2[1].email.lines.some((l) => l.includes(tourName.en))],
+      ["Your tour is confirmed", true, true]);
+    eq("day tour (EN): no name-sign line (tours have none)", en2[1].email.lines.some((l) => /name sign/.test(l)), false);
+    eq("day tour (EN): driver push and email name the tour",
+      [en2[2].message.title, en2[2].message.body.startsWith(tourName.en), en2[3].email.subject.startsWith("You've got the tour CRPT-1200"), en2[3].email.lines[1].startsWith(`Our team assigned you the tour CRPT-1200, ${tourName.en}, pickup`)],
+      ["You've got the tour CRPT-1200", true, true, true]);
+    const es2 = am.assignmentMessages(tour({ guest: { name: "Hugo", email: "hugo@example.com", accessToken: "t3", language: "es" } }));
+    eq("day tour (ES): no empty route and no ride wording anywhere", noHole(es2), true);
+    eq("day tour (ES): traveller push and email, tour named in Spanish",
+      [es2[0].message.title, es2[1].email.subject.startsWith("Su tour está confirmado (CRPT-1200)"), es2[1].email.lines.some((l) => l.includes(tourName.es)), JSON.stringify(es2[1]).includes(tourName.en)],
+      ["Su tour está confirmado", true, true, false]);
+    eq("day tour (ES): driver push and email, tour named in Spanish",
+      [es2[2].message.body.startsWith(tourName.es), es2[3].email.lines[1].startsWith(`Nuestro equipo le asignó el viaje CRPT-1200, ${tourName.es}, recogida`)],
+      [true, true]);
+    eq("day tour whose name is unknown: still no empty route", noHole(am.assignmentMessages(tour({ tourName: null }))), true);
+  }
+  // The "client language" line is written in the driver's own language.
+  {
+    const esGuest = { name: "Ana", email: "ana@example.com", accessToken: "t2", language: "es" };
+    const toEs = am.assignmentMessages(ctx(DA, { guest: esGuest })).find((m) => m.kind === "driver_email").email;
+    const toEn = am.assignmentMessages(ctx(DA, { guest: esGuest, driver: { id: DA, fullName: "Carlos Mora", email: "carlos@example.com", appLang: "en" } })).find((m) => m.kind === "driver_email").email;
+    eq("Spanish driver email: client-language line in Spanish only", [toEs.lines.includes("Idioma del cliente: español."), /Client language/.test(toEs.lines.join(" "))], [true, false]);
+    eq("English driver email: client-language line in English only", [toEn.lines.includes("Client language: Spanish."), /idioma/.test(toEn.lines.join(" "))], [true, false]);
+    eq("English-speaking traveller: no client-language line", /Client language|Idioma del cliente/.test(JSON.stringify(msgs)), false);
+  }
+
   const actionsSrc = readFileSync(new URL("../src/app/admin/bookings/actions.ts", import.meta.url), "utf8");
   eq("updateBooking notifies only through shouldNotifyAssignment", /shouldNotifyAssignment\(before\.assigned_driver_id, driverId\)/.test(actionsSrc), true);
   eq("acceptOffer and updateBooking share the same sender", (actionsSrc.match(/prepareAssignmentNotices\(/g) ?? []).length, 2);
@@ -409,6 +445,29 @@ eq("updateBooking keeps the internal notes when the calendar doesn't send them",
   const crmPhone = readFileSync(new URL("../src/lib/adminPhone.ts", import.meta.url), "utf8");
   eq("booking bar's map button uses the same rule", crmPhone.includes('if (isLiveTrip(b, ctx.now)) out.push("map")'), true);
   eq("phone day view keeps the calendar's clash rules (findClashes, no copy)", page.includes("ClashLine") && !/CLASH_BUFFER_MINUTES\s*\*/.test(page), true);
+}
+
+// ---- The "new job" alert to drivers (src/lib/jobAlertText.ts, rehearsal 2026-12-31) ----
+{
+  const job = { what: "La Fortuna → Monteverde", when: "2 de enero de 2027 · 9:30 a. m.", pax: 3, payout: 157.5 };
+  const es = alertText.jobAlertEmail({ ...job, lang: "es", first: "Vera", near: false });
+  const en = alertText.jobAlertEmail({ ...job, when: "2027-01-02 · 9:30 AM", lang: "en", first: "Vera", near: true });
+  const all = (m) => [m.subject, ...m.lines, m.button].join("\n");
+  eq("new-job email: the payout is exact, cents included (ES)", all(es).includes("$157.50") && !all(es).includes("$158"), true);
+  eq("new-job email: the payout is exact, cents included (EN)", all(en).includes("$157.50") && !all(en).includes("$158"), true);
+  eq("new-job email: Spanish for a Spanish driver", es.subject.startsWith("Nuevo viaje: La Fortuna → Monteverde") && es.lines[0] === "Hola Vera:" && es.button === "Ver el viaje", true);
+  eq("new-job email: no English left in the Spanish one", /New job|I want it|Payout|traveller|Hi /.test(all(es)), false);
+  eq("new-job email: says Lo quiero and the 1-hour window", /"Lo quiero"/.test(all(es)) && /1 hora/.test(all(es)), true);
+  eq("new-job email: English for a driver who chose English", en.subject.startsWith("New job: ") && en.lines[0] === "Hi Vera," && en.button === "See the job", true);
+  eq("new-job email: home-area line only when it starts in their area", [es.lines.length, en.lines.length], [3, 4]);
+  eq("new-job email: one traveller is singular", alertText.jobAlertEmail({ ...job, pax: 1, lang: "es", first: "", near: false }).lines.join(" ").includes("1 pasajero."), true);
+  const push = alertText.jobAlertPush({ ...job, lang: "es" });
+  eq("new-job push: exact payout", push.body.includes("pago $157.50"), true);
+  eq("new-job push: whole dollars stay whole", alertText.jobAlertPush({ ...job, payout: 150, lang: "en" }).body.includes("payout $150.00"), true);
+  const board = readFileSync(new URL("../src/app/driver/jobs/page.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../apps/driver/src/screens/Jobs.tsx", import.meta.url), "utf8");
+  eq("job board (site) does not round the payout", /Math\.round\(Number\(j\.driver_payout\)\)/.test(board), false);
+  eq("job board (app) does not round the payout", /Math\.round\(Number\(job\.driver_payout\)\)/.test(app), false);
 }
 
 if (failures.length) {

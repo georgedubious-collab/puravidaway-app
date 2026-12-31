@@ -31,6 +31,11 @@ const EXACT: Record<string, string> = {
     "Usted marcó ese día como no disponible. Desbloquéelo en su calendario para ofertar en este trabajo.",
   "Your driver account is not approved for trips yet.": "Su cuenta de conductor todavía no está aprobada para viajes.",
   "Your driver account is not approved for trips.": "Su cuenta de conductor no está aprobada para viajes.",
+  // Not raised by the database: what the site answers instead of the two above when the driver
+  // is suspended or rejected (driverRefusal() in driverStatusMessages.ts).
+  "Your driver account is paused. Please contact our team.": "Su cuenta de conductor está en pausa. Por favor, contacte a nuestro equipo.",
+  "Your driver application was not approved. Please contact our team.":
+    "Su solicitud como conductor no fue aprobada. Por favor, contacte a nuestro equipo.",
   "Your new documents are being checked. You can send offers again once our team approves them.":
     "Estamos revisando sus documentos nuevos. Podrá enviar ofertas de nuevo cuando nuestro equipo los apruebe.",
 };

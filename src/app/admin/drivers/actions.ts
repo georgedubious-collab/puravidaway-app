@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { todayInCostaRica } from "@/lib/dates";
-import { CRIMINAL_RECORD_MAX_AGE_DAYS, criminalRecordTooOld, docLabel, missingDriverDocs, vehicleApprovalProblem, type VehicleRecord } from "@/lib/driverKyc";
+import { CRIMINAL_RECORD_MAX_AGE_DAYS, canTakeTrips, criminalRecordTooOld, docLabel, missingDriverDocs, vehicleApprovalProblem, type DriverRecord, type VehicleRecord } from "@/lib/driverKyc";
 import { InputError, runAction, type FormState } from "@/lib/forms/formState";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { makeT } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 import { categoryLabel, isVehicleCategory } from "@/lib/vehicleEligibility";
-import { driverDecisionNotice, firstCategoryNotice, vehicleDecisionNotice } from "@/lib/driverReviewNotices";
+import { driverDecisionNotice, firstCategoryNotice, noteToKeep, vehicleDecisionNotice } from "@/lib/driverReviewNotices";
 import { notifyDriver } from "@/lib/driverReviewSend";
 import { alertDriverPaused } from "@/lib/driverPausedAlert";
 
@@ -43,7 +43,10 @@ export async function reviewDriver(_prev: FormState, fd: FormData): Promise<Form
 
     const supabase = (await createSupabaseServerClient())!;
     // Status before the decision: the driver is told only when it actually changes.
-    const { data: prior } = await supabase.from("drivers").select("kyc_status").eq("id", id).maybeSingle();
+    const { data: prior } = await supabase.from("drivers").select("kyc_status, kyc_note").eq("id", id).maybeSingle();
+    const before = (prior?.kyc_status as string | undefined) ?? null;
+    // Approving a suspended / rejected driver drops the old "why" message unless a new one was typed.
+    const kept = noteToKeep(before, decision, note, (prior?.kyc_note as string | null | undefined) ?? null);
 
     if (decision === "approve") {
       const cur = await supabase
@@ -80,7 +83,7 @@ export async function reviewDriver(_prev: FormState, fd: FormData): Promise<Form
         : {
             ...review,
             kyc_status: decision === "approve" ? "approved" : decision === "reject" ? "rejected" : "suspended",
-            kyc_note: note,
+            kyc_note: kept,
           };
 
     const d = await supabase.from("drivers").update(patch).eq("id", id).select("id");
@@ -92,7 +95,7 @@ export async function reviewDriver(_prev: FormState, fd: FormData): Promise<Form
       const p = await supabase.from("profiles").update({ role: "driver" }).eq("id", id).neq("role", "admin");
       if (p.error) throw p.error;
     }
-    await notifyDriver(supabase, id, driverDecisionNotice((prior?.kyc_status as string | undefined) ?? null, decision, note));
+    await notifyDriver(supabase, id, driverDecisionNotice(before, decision, kept));
     // Suspended / rejected: the driver loses access to their trips at once (migration 0072), but
     // they stay assigned. The team is alerted with the list to reassign, and it's shown here too.
     let toReassign: string | undefined;
@@ -146,10 +149,20 @@ export async function reviewVehicle(_prev: FormState, fd: FormData): Promise<For
     const v = await supabase.from("driver_vehicles").update(patch).eq("id", id).select("driver_id");
     if (v.error) throw v.error;
     if (!v.data?.length) throw new InputError(t("No se encontró el vehículo.", "Vehicle not found."));
+    // "You can now receive jobs" only when that is true: the driver is approved with a current
+    // licence and this vehicle's documents are current (it may have been approved with an expired one).
+    let ready = true;
+    if (decision === "approve") {
+      const [{ data: owner }, { data: now }] = await Promise.all([
+        supabase.from("drivers").select("*").eq("id", v.data[0].driver_id as string).maybeSingle<DriverRecord>(),
+        supabase.from("driver_vehicles").select("*").eq("id", id).maybeSingle<VehicleRecord>(),
+      ]);
+      ready = Boolean(owner && now) && canTakeTrips(owner!, [now!], todayInCostaRica());
+    }
     await notifyDriver(
       supabase,
       v.data[0].driver_id as string,
-      vehicleDecisionNotice((prior?.status as string | undefined) ?? null, decision, vehicleText(prior), note),
+      vehicleDecisionNotice((prior?.status as string | undefined) ?? null, decision, vehicleText(prior), note, ready),
     );
     revalidatePath("/admin/drivers");
     revalidatePath(`/admin/drivers/${v.data[0].driver_id}`);

@@ -6,6 +6,8 @@
  *   - Driver: "you've got the ride" push + email, in their app language (profiles.app_lang,
  *     Spanish unless "en"). It holds the route, pickup time and the driver's own payout; never the
  *     traveller's contact details or the price the traveller paid.
+ * A day tour has no origin or destination: every message names the tour (in the reader's language)
+ * and says "tour" instead of "ride" (2026-12-31; they used to print an empty route, " → ").
  * Sent once per assignment: only when the driver changes to someone new (shouldNotifyAssignment).
  * A driver removed from a booking is handled elsewhere; the traveller hears about the new driver.
  *
@@ -30,6 +32,8 @@ export interface AssignmentContext {
   serviceType: string | null;
   origin: string | null;
   destination: string | null;
+  /** Not a ride: the booked tour's name in both languages (tourNames, src/lib/bookingWhat.ts). */
+  tourName?: { en: string; es: string } | null;
   scheduledAt: string | null;
   /** What the driver is paid (their offer, or the booking's suggested payout). */
   payout: number | string | null;
@@ -55,6 +59,7 @@ const langOf = (v: string | null | undefined): PublicLang => (v === "es" ? "es" 
 export function assignmentMessages(c: AssignmentContext): Outgoing[] {
   const out: Outgoing[] = [];
   const g = c.guest;
+  const ride = c.serviceType === "transfer";
   if (g?.email) {
     const gl = langOf(g.language);
     const driver = driverFirstName(gl, c.driver.fullName);
@@ -62,14 +67,15 @@ export function assignmentMessages(c: AssignmentContext): Outgoing[] {
     out.push({
       kind: "traveller_push",
       toEmail: g.email,
-      message: { ...rideConfirmedPush(gl, { driver, when }), data: { screen: "trip", id: c.bookingId } },
+      message: { ...rideConfirmedPush(gl, { driver, when, tour: !ride }), data: { screen: "trip", id: c.bookingId } },
     });
     out.push({
       kind: "traveller_email",
       email: {
         to: g.email,
         ...rideConfirmedEmail(gl, {
-          ride: c.serviceType === "transfer",
+          ride,
+          tourName: ride ? null : (c.tourName?.[gl] ?? ""),
           guestName: g.name,
           driver,
           ref: c.ref,
@@ -85,13 +91,15 @@ export function assignmentMessages(c: AssignmentContext): Outgoing[] {
   const es = c.driver.appLang !== "en";
   const dl: PublicLang = es ? "es" : "en";
   const when = c.scheduledAt ? formatScheduledAt(c.scheduledAt, dl) : "";
-  const route = `${placeNameFor(c.origin, dl)} → ${placeNameFor(c.destination, dl)}`;
+  const route = ride ? `${placeNameFor(c.origin, dl)} → ${placeNameFor(c.destination, dl)}` : c.tourName?.[dl] || "Tour";
+  // Spanish "viaje" fits a tour too; English "ride" does not.
+  const noun = ride ? "ride" : "tour";
   const pay = c.payout != null && c.payout !== "" ? usd(c.payout) : null;
   out.push({
     kind: "driver_push",
     userId: c.driver.id,
     message: {
-      title: es ? `Tiene el viaje ${c.ref}` : `You've got the ride ${c.ref}`,
+      title: es ? `Tiene el viaje ${c.ref}` : `You've got the ${noun} ${c.ref}`,
       body: `${route} · ${when}${pay ? (es ? ` · su pago ${pay}` : ` · payout ${pay}`) : ""}`,
       data: { screen: "trip", id: c.bookingId },
     },
@@ -103,7 +111,7 @@ export function assignmentMessages(c: AssignmentContext): Outgoing[] {
       email: {
         to: c.driver.email,
         lang: dl,
-        subject: es ? `Tiene el viaje ${c.ref} · ${when}` : `You've got the ride ${c.ref} · ${when}`,
+        subject: es ? `Tiene el viaje ${c.ref} · ${when}` : `You've got the ${noun} ${c.ref} · ${when}`,
         lines: [
           es ? (first ? `Hola ${first},` : "Hola,") : `Hi ${first || "there"},`,
           c.viaOffer
@@ -112,9 +120,9 @@ export function assignmentMessages(c: AssignmentContext): Outgoing[] {
               : `Your offer was accepted: ${c.ref}, ${route}, pickup ${when} (Costa Rica time).`
             : es
               ? `Nuestro equipo le asignó el viaje ${c.ref}, ${route}, recogida ${when} (hora de Costa Rica).`
-              : `Our team assigned you the ride ${c.ref}, ${route}, pickup ${when} (Costa Rica time).`,
+              : `Our team assigned you the ${noun} ${c.ref}, ${route}, pickup ${when} (Costa Rica time).`,
           pay ? (es ? `Su pago: ${pay}.` : `Your payout: ${pay}.`) : "",
-          g ? clientLanguageNote(langOf(g.language)) : "",
+          g ? clientLanguageNote(langOf(g.language), dl) : "",
           es
             ? "Abra el viaje para ver el lugar exacto de recogida, lo que pidió el viajero y el chat. Preséntese ahí hoy, por favor."
             : "Open the trip for the exact pickup place, the traveller's requests and the chat. Please introduce yourself there today.",

@@ -634,6 +634,16 @@ test.describe("T2 booking lifecycle", () => {
     expect(c(r!.refund_paid_amount)).toBe(15000);
     expect(r!.refund_method).toBe("card");
     expect(r!.refund_paid_on).toBe(dayFromNow(0));
+    // The traveller is told once (launch rehearsal 2026-12-31): one "refund sent" notice in the
+    // history, and their trip page shows the refund and a way to reach the team.
+    await expect
+      .poll(async () => (await db.from("booking_events").select("id").eq("booking_id", refundBookingId).eq("action", "notified").eq("after->>kind", "refund_sent")).data?.length)
+      .toBe(1);
+    const { data: bk } = await db.from("bookings").select("trip_id").eq("id", refundBookingId).single();
+    const { data: tr } = await db.from("trips").select("access_token").eq("id", bk!.trip_id).single();
+    await page.goto(`/trip/${tr!.access_token}`);
+    await expect(page.getByText(/Refund of \$150\.00 sent on|Reembolso de \$150\.00 enviado el/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "WhatsApp" }).first()).toBeVisible();
   });
 
   test("T2.13 the traveller cancels less than 24 h before pickup: no refund", async ({ browser }) => {
@@ -773,6 +783,73 @@ test.describe("T2 booking lifecycle", () => {
     await expect(page.locator("#edit-trip")).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Cancelar la reserva|Cancel the booking/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Publicar para conductores|Post to drivers/ })).toHaveCount(0);
+  });
+
+  // Launch rehearsal 2026-12-31 (src/lib/bookingSave.ts): the booking page must not damage a booking.
+  test("T2.21 the trip edit left open in an old tab is refused instead of overwriting a newer change", async ({ browser }) => {
+    const day = dayFromNow(27);
+    const b = await seedBooking({}, { guest: "edit-stale", day });
+    const page = await team(browser, `/admin/bookings/${b.id}`);
+    const old = page.locator("#edit-trip form");
+    await old.locator('select[name="time"]').selectOption("10:00");
+    await actIn(old, /Revisar cambios y precio|Review changes and price/);
+    await expect(old.getByText(/Qué cambia|What changes/)).toBeVisible();
+    // Meanwhile the same booking is changed from another tab.
+    const other = await page.context().newPage();
+    await other.goto(`/admin/bookings/${b.id}`);
+    await other.waitForLoadState("networkidle");
+    const form = other.locator("#edit-trip form");
+    await form.locator('select[name="time"]').selectOption("06:00");
+    await actIn(form, /Revisar cambios y precio|Review changes and price/);
+    await actIn(form, /^(Guardar cambios|Save changes)$/, /^(Sí, guardar|Yes, save)$/);
+    await expect.poll(async () => Date.parse((await booking(b.id)).scheduled_at)).toBe(Date.parse(`${day}T06:00:00-06:00`));
+    await other.close();
+    // The old tab's save is refused and nothing is written.
+    await actIn(old, /^(Guardar cambios|Save changes)$/, /^(Sí, guardar|Yes, save)$/);
+    await expect(old.getByRole("alert")).toContainText(/cambió desde que la abrió|changed since you opened it/);
+    expect(Date.parse((await booking(b.id)).scheduled_at)).toBe(Date.parse(`${day}T06:00:00-06:00`));
+  });
+
+  test("T2.22 a cancelled booking whose refund is recorded as paid can't be reopened; without it, it reopens clean", async ({ browser }) => {
+    const b = await seedBooking({ status: "cancelled", amount_paid: 162, total_price: 162, driver_payout: 129.6, platform_fee: 32.4 }, { guest: "reopen-paid" });
+    const ref = await db.from("booking_refunds").insert({
+      booking_id: b.id,
+      cancelled_by: "team",
+      amount_received: 162,
+      refund_policy: 162,
+      refund_rule: "we_cancelled",
+      refund_due: 162,
+      refund_paid_amount: 162,
+      refund_paid_on: dayFromNow(0),
+      refund_method: "card",
+    });
+    expect(ref.error).toBeNull();
+    const page = await team(browser, `/admin/bookings/${b.id}`);
+    const form = page.locator("#dispatch form");
+    await form.locator('select[name="status"]').selectOption("pending_payment");
+    await actIn(form, SAVE, YES);
+    await expect(form.getByRole("alert")).toContainText(/No se puede reabrir|can't be reopened/);
+    expect((await booking(b.id)).status).toBe("cancelled");
+    // "Refund paid" undone (recorded by mistake): now it reopens, and the old refund row is gone.
+    const undo = await db.from("booking_refunds").update({ refund_paid_amount: null, refund_paid_on: null, refund_method: null }).eq("booking_id", b.id);
+    expect(undo.error).toBeNull();
+    await team(browser, `/admin/bookings/${b.id}`);
+    await form.locator('select[name="status"]').selectOption("pending_payment");
+    await actIn(form, SAVE, YES);
+    await expect.poll(async () => (await booking(b.id)).status).toBe("pending_payment");
+    await expect.poll(async () => (await db.from("booking_refunds").select("booking_id").eq("booking_id", b.id)).data?.length).toBe(0);
+  });
+
+  test("T2.23 marking a trip completed before its pickup time asks first", async ({ browser }) => {
+    const b = await seedBooking({}, { guest: "complete-early", day: dayFromNow(28) });
+    const page = await team(browser, `/admin/bookings/${b.id}`);
+    const form = page.locator("#dispatch form");
+    await form.locator('select[name="status"]').selectOption("completed");
+    await actIn(form, SAVE);
+    await expect(form.getByRole("alertdialog")).toContainText(/todavía no llega|hasn't come yet/);
+    await actIn(form, /^(No, volver|No, go back)$/);
+    await expect(form.getByRole("alertdialog")).toHaveCount(0);
+    expect((await booking(b.id)).status).toBe("pending_payment");
   });
 });
 

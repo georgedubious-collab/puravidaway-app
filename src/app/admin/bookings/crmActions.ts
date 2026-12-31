@@ -2,8 +2,10 @@
 
 import { cardFeeOf } from "@/lib/cardHold";
 import { revalidatePath } from "next/cache";
+import { refreshDemand } from "@/lib/demandRefresh";
 import { after } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { refundFeeTakenOff } from "@/lib/cancellationMessages";
 import { logBookingEvent, sendCancellationNotices } from "@/lib/crmNotices";
 import { InputError, runAction, type FormState } from "@/lib/forms/formState";
 import { hasContactDetails } from "@/lib/preferences";
@@ -24,6 +26,8 @@ import { makeT } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 import { WA_KINDS, type WaKind } from "@/lib/whatsappMessages";
 import { settleTripHolds } from "@/lib/stripePayments";
+import { sendRefundSentNotice } from "@/lib/refundNotices";
+import { saveRefundPaid } from "@/lib/refundPaid";
 
 /*
  * Booking page actions added by CRM part 3 (2026-11-12): WhatsApp log, cancel with refund,
@@ -103,15 +107,30 @@ export async function cancelWithRefund(_prev: FormState, fd: FormData): Promise<
     after(() => settleTripHolds());
     if (fd.get("notify") === "on") {
       const driverId = (b.assigned_driver_id as string | null) ?? null;
-      after(() => sendCancellationNotices(id, driverId, { by, amountReceived: received, refundDue: due ?? 0 }, me.id));
+      // The email says "didn't show up" for a no-show, and names the card fee when that is the
+      // whole difference between what they paid and the refund (2026-12-31).
+      const notice = {
+        by,
+        amountReceived: received,
+        refundDue: due ?? 0,
+        noShow: by === "traveller" && fd.get("no_show") === "on",
+        cardFee: refundFeeTakenOff({ rule: policy.rule, policy: policy.refund, due: due ?? 0, received }),
+      };
+      after(() => sendCancellationNotices(id, driverId, notice, me.id));
     }
+    refreshDemand();
     revalidatePath(`/admin/bookings/${id}`);
     revalidatePath("/admin/bookings");
     revalidatePath("/admin");
   }, t("No se pudo cancelar la reserva. Inténtelo de nuevo.", "Couldn't cancel the booking. Please try again."));
 }
 
-/** "Refund paid" by hand (Green Pay isn't connected yet): amount, date and method; or undo it. */
+/**
+ * "Refund paid" by hand: amount, date and method; or undo it. For SINPE, bank transfer and cash
+ * refunds. A card refund is made in Stripe's dashboard and recorded here by itself from Stripe's
+ * charge.refunded event (recordStripeRefund in src/lib/stripePayments.ts); this form is also the
+ * fallback when that record didn't arrive.
+ */
 export async function markRefundPaid(_prev: FormState, fd: FormData): Promise<FormState> {
   const lang = await getTeamLang();
   const t = makeT(lang);
@@ -122,6 +141,8 @@ export async function markRefundPaid(_prev: FormState, fd: FormData): Promise<Fo
     const db = (await createSupabaseServerClient())!;
     let patch: Record<string, unknown>;
     let reason = "";
+    // Set when this save moved the refund from "not paid" to "paid": the traveller is told once.
+    let sent: { amount: number; method: RefundMethod } | null = null;
     if (fd.get("undo") === "1") {
       patch = { refund_paid_amount: null, refund_paid_on: null, refund_method: null };
     } else {
@@ -137,13 +158,25 @@ export async function markRefundPaid(_prev: FormState, fd: FormData): Promise<Fo
       if (!/^\d{4}-\d{2}-\d{2}$/.test(on)) throw new InputError(t("Elija la fecha del reembolso.", "Pick the refund date."));
       if (!REFUND_METHODS.includes(method)) throw new InputError(t("Elija cómo se devolvió.", "Pick how it was refunded."));
       patch = { refund_paid_amount: amount, refund_paid_on: on, refund_method: method };
+      // Saved only if it is still "not paid": a double click finds nothing the second time, so the
+      // traveller gets one "your refund has been sent" email (2026-12-31).
+      const first = await saveRefundPaid(db, id, { refund_paid_amount: amount!, refund_paid_on: on, refund_method: method }, null);
+      if (first.error) throw new Error(first.error);
+      if (first.changed) sent = { amount: amount!, method };
       if (amount !== null && Math.round(amount * 100) === Math.round(Number(refund.refund_due ?? 0) * 100)) reason = "";
     }
-    const { data, error } = await db.from("booking_refunds").update(patch).eq("booking_id", id).select("booking_id");
-    if (error) throw new Error(error.message);
-    if (!data?.length) throw new InputError(t("Esta reserva no tiene un reembolso registrado.", "This booking has no refund recorded."));
+    if (!sent) {
+      const { data, error } = await db.from("booking_refunds").update(patch).eq("booking_id", id).select("booking_id");
+      if (error) throw new Error(error.message);
+      if (!data?.length) throw new InputError(t("Esta reserva no tiene un reembolso registrado.", "This booking has no refund recorded."));
+    }
     // Why the amount paid differs from the refund owed: kept in the booking history.
     if (reason) await logBookingEvent(id, me.id, "refund_paid", { reason });
+    // The note the cancellation email promised: "we'll let you know once it has been sent".
+    if (sent) {
+      const { amount, method } = sent;
+      after(() => sendRefundSentNotice(id, amount, method, me.id));
+    }
     revalidatePath(`/admin/bookings/${id}`);
   }, t("No se pudo guardar el reembolso.", "Couldn't save the refund."));
 }

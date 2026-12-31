@@ -7,10 +7,12 @@ import { bookedItemName } from "@/lib/catalog";
 import { rideLine } from "@/lib/catalogEs";
 import { getCatalog } from "@/lib/catalogSource";
 import { formatScheduledAt } from "@/lib/dates";
+import { lostAccess } from "@/lib/driverStatusMessages";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { makeT } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 import { DriverHeader } from "../DriverHeader";
+import { DriverPaused } from "../DriverPaused";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = makeT(await getTeamLang());
@@ -39,11 +41,13 @@ async function Trips() {
   const t = makeT(lang);
   const supabase = (await createSupabaseServerClient())!;
   // my_trips(): the driver's assigned trips without the client's price (migration 0017).
-  const [{ data, error }, catalog] = await Promise.all([
+  const [{ data, error }, catalog, { data: d }] = await Promise.all([
     supabase.rpc("my_trips").then((r) => r as { data: DriverTrip[] | null; error: { message: string } | null }),
     getCatalog(),
+    // The driver's own status: a suspended or rejected driver's upcoming trips are hidden (migration 0072).
+    supabase.from("drivers").select("kyc_status, kyc_note").eq("id", me.id).maybeSingle<{ kyc_status: string; kyc_note: string | null }>(),
   ]);
-  void me;
+  const lost = lostAccess(d?.kyc_status);
   if (error)
     return (
       <p className="font-semibold text-red-700">
@@ -59,7 +63,8 @@ async function Trips() {
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-extrabold text-slate-900">{t("Mis viajes", "Your trips")}</h1>
-      {trips.length === 0 ? (
+      {lost && <DriverPaused kind={lost} note={d?.kyc_note} lang={lang} page="trips" />}
+      {lost && trips.length === 0 ? null : trips.length === 0 ? (
         <p className="text-sm text-slate-600">
           {t("Aún no tiene viajes. Oferte en ", "No trips yet. Claim one on ")}
           <Link href="/driver/jobs" className="font-bold text-emerald-700 underline">

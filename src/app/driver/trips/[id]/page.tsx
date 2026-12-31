@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Navigation } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/ActionForm";
 import { ChatBox } from "@/components/ChatBox";
@@ -15,12 +14,14 @@ import { rideLine } from "@/lib/catalogEs";
 import { getCatalog } from "@/lib/catalogSource";
 import { customStopsOf, savedStopLabel, stopTimeText } from "@/lib/customStops";
 import { formatScheduledAt, formatTime12h, scheduledParts } from "@/lib/dates";
+import { lostAccess, tripGoneText } from "@/lib/driverStatusMessages";
 import { googleMapsUrl, navTarget, wazeUrl, type NavTarget } from "@/lib/navigation";
 import { prefsSummary } from "@/lib/preferences";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { makeT, type TeamLang } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 import { DriverHeader } from "../../DriverHeader";
+import { DriverPaused } from "../../DriverPaused";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = makeT(await getTeamLang());
@@ -54,8 +55,7 @@ export default function DriverTripPage({
 async function Trip({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ claimed?: string }> }) {
   const { id } = await params;
   const { claimed } = await searchParams;
-  await requireUser(`/driver/trips/${id}`);
-  if (!UUID.test(id)) notFound();
+  const me = await requireUser(`/driver/trips/${id}`);
   const lang = await getTeamLang();
   const tt = makeT(lang);
   const step = steps(lang);
@@ -65,8 +65,39 @@ async function Trip({ params, searchParams }: { params: Promise<{ id: string }>;
     supabase.rpc("my_trips").then((r) => r as { data: DriverTrip[] | null }),
     getCatalog(),
   ]);
-  const b = (mine ?? []).find((x) => x.id === id);
-  if (!b) notFound();
+  const b = UUID.test(id) ? (mine ?? []).find((x) => x.id === id) : undefined;
+  if (!b) {
+    // Not one of this driver's trips (given to another driver, a wrong link) or hidden because
+    // the account is suspended / rejected: say so here, in the driver portal and its language,
+    // not on the customers' English 404 page. Nothing about the trip itself is shown.
+    const { data: d } = await supabase
+      .from("drivers")
+      .select("kyc_status, kyc_note")
+      .eq("id", me.id)
+      .maybeSingle<{ kyc_status: string; kyc_note: string | null }>();
+    const lost = lostAccess(d?.kyc_status);
+    const gone = tripGoneText(lang);
+    return (
+      <div className="space-y-5">
+        <Link href="/driver/trips" className="text-sm font-bold text-emerald-700 underline">
+          ← {tt("Mis viajes", "Your trips")}
+        </Link>
+        {lost ? (
+          <DriverPaused kind={lost} note={d?.kyc_note} lang={lang} page="trip" />
+        ) : (
+          <div className="rounded-xl border border-slate-200 bg-white p-5" role="status">
+            <h1 className="text-xl font-extrabold text-slate-900">{gone.title}</h1>
+            <p className="mt-1 text-sm text-slate-600">{gone.body}</p>
+            <p className="mt-3 text-sm">
+              <Link href="/driver/trips" className="font-bold text-emerald-700 underline">
+                {tt("Ver mis viajes", "See your trips")}
+              </Link>
+            </p>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // The traveller's first name + last initial ("Emily R.", my_trips(), migration 0035).
   // Drivers never get the full name, phone or email (Jorge, 2026-11-10): they use the trip

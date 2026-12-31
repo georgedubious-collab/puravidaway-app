@@ -212,7 +212,40 @@ eq("greeting night", a.greeting(22, "en"), "Good evening");
   eq("approve once: first time", n.driverDecisionNotice("pending", "approve", null)?.kind, "driver_approved");
   eq("approve once: not again", n.driverDecisionNotice("approved", "approve", null), null);
   eq("changes checked: no notice", n.driverDecisionNotice("approved", "checked", null), null);
-  eq("suspending a driver is not one of these notices", n.driverDecisionNotice("approved", "suspend", "x"), null);
+  // Launch rehearsal 2026-12-31: a suspended driver was told nothing (this check used to expect null).
+  eq("suspending a driver tells the driver", n.driverDecisionNotice("approved", "suspend", "Queja de un cliente."), { kind: "driver_suspended", note: "Queja de un cliente." });
+  eq("suspended once: not told again", n.driverDecisionNotice("suspended", "suspend", "x"), null);
+  const sus = n.driverNoticeText({ kind: "driver_suspended", note: "Queja de un cliente." }, "es", "Bruno", "+506 6500 0000");
+  eq("suspended: push says the account is paused", sus.title, "Cuenta en pausa");
+  eq("suspended: body carries the team's message", sus.body, "Su cuenta de conductor está en pausa: por ahora no puede ver trabajos, sus viajes ni el chat. Mensaje de nuestro equipo: Queja de un cliente.");
+  eq("suspended: email says how to reach our team", sus.lines.some((l) => /nuestro equipo por WhatsApp al \+506 6500 0000/.test(l)), true);
+  eq("suspended: their trips are looked after", sus.lines.some((l) => /viajes que tenía asignados/.test(l)), true);
+  const susEn = n.driverNoticeText({ kind: "driver_suspended", note: null }, "en");
+  eq("suspended, English", [susEn.title, susEn.subject], ["Account paused", "Your driver account is paused"]);
+  eq("suspended, no number known: still says WhatsApp", susEn.lines.some((l) => /our team on WhatsApp\./.test(l)), true);
+  eq("suspended: never 'application approved'", /aprobada|approved/.test(JSON.stringify(sus) + JSON.stringify(susEn)), false);
+  // Reinstating a suspended driver is not a first approval.
+  eq("reinstated, not 'application approved'", n.driverDecisionNotice("suspended", "approve", null), { kind: "driver_reinstated", note: null });
+  eq("rejected then approved: still an approval", n.driverDecisionNotice("rejected", "approve", null)?.kind, "driver_approved");
+  const back = n.driverNoticeText({ kind: "driver_reinstated", note: null }, "es");
+  eq("reinstated wording", back.body.startsWith("Su cuenta de conductor está activa de nuevo"), true);
+  eq("reinstated: no 'Su solicitud'", /solicitud/.test(JSON.stringify(back)), false);
+  eq("reinstated, English", n.driverNoticeText({ kind: "driver_reinstated", note: null }, "en").title, "Account active again");
+  eq("reinstated with a new message", n.driverNoticeText({ kind: "driver_reinstated", note: "Bienvenido de vuelta." }, "es").lines.includes("Mensaje de nuestro equipo: Bienvenido de vuelta."), true);
+  // The old suspension / rejection text must not stay on the driver's portal after approval.
+  eq("reinstated, message left as it was: cleared", n.noteToKeep("suspended", "approve", "Suspendido por una queja.", "Suspendido por una queja."), null);
+  eq("reinstated, new message typed: kept", n.noteToKeep("suspended", "approve", "Bienvenido de vuelta.", "Suspendido por una queja."), "Bienvenido de vuelta.");
+  eq("approved after a rejection, old message: cleared", n.noteToKeep("rejected", "approve", "Falta la licencia.", "Falta la licencia."), null);
+  eq("first approval with a message: kept", n.noteToKeep("pending", "approve", "Bienvenido.", null), "Bienvenido.");
+  eq("suspending keeps the message", n.noteToKeep("approved", "suspend", "Queja.", null), "Queja.");
+  eq("suspending with the same text again keeps it", n.noteToKeep("suspended", "suspend", "Queja.", "Queja."), "Queja.");
+  // "You can now receive jobs" only when it is true (vehicle approved with an expired insurance).
+  eq("vehicle approved but can't work yet: no 'Ya puede recibir trabajos'", /Ya puede recibir trabajos/.test(JSON.stringify(n.driverNoticeText({ kind: "vehicle_approved", vehicle: "Corolla (BCD123)", ready: false }, "es"))), false);
+  eq("…it says what is still needed", n.driverNoticeText({ kind: "vehicle_approved", vehicle: "Corolla (BCD123)", ready: false }, "es").body,
+    "Su vehículo Corolla (BCD123) fue aprobado. Para recibir trabajos todavía falta resolver los pendientes de su perfil (por ejemplo, un documento vencido).");
+  eq("…in English", /can't receive jobs yet/.test(n.driverNoticeText({ kind: "vehicle_approved", vehicle: "Corolla", ready: false }, "en").body), true);
+  eq("vehicle decision carries 'ready'", n.vehicleDecisionNotice("pending", "approve", "Corolla", null, false), { kind: "vehicle_approved", vehicle: "Corolla", ready: false });
+  eq("vehicle decision: ready by default", n.vehicleDecisionNotice("pending", "approve", "Corolla", null), { kind: "vehicle_approved", vehicle: "Corolla", ready: true });
   eq("vehicle on hold", n.vehicleDecisionNotice("approved", "suspend", "Hiace", "Seguro vencido")?.kind, "vehicle_suspended");
   eq("vehicle hold not repeated", n.vehicleDecisionNotice("suspended", "suspend", "Hiace", null), null);
   eq("first category only", [n.firstCategoryNotice(false, "van", "Hiace", "Van")?.kind, n.firstCategoryNotice(true, "van", "Hiace", "Van")], ["vehicle_category", null]);
