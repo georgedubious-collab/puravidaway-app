@@ -111,7 +111,12 @@ export async function cancelWithRefund(_prev: FormState, fd: FormData): Promise<
   }, t("No se pudo cancelar la reserva. Inténtelo de nuevo.", "Couldn't cancel the booking. Please try again."));
 }
 
-/** "Refund paid" by hand (Green Pay isn't connected yet): amount, date and method; or undo it. */
+/**
+ * "Refund paid" by hand: amount, date and method; or undo it. For SINPE, bank transfer and cash
+ * refunds. A card refund is made in Stripe's dashboard and recorded here by itself from Stripe's
+ * charge.refunded event (recordStripeRefund in src/lib/stripePayments.ts); this form is also the
+ * fallback when that record didn't arrive.
+ */
 export async function markRefundPaid(_prev: FormState, fd: FormData): Promise<FormState> {
   const lang = await getTeamLang();
   const t = makeT(lang);
