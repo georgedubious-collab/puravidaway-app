@@ -86,8 +86,10 @@ pages `/es/traslados/<slug>` and their index `/es/traslados`, destination guides
    adding article 7 is one object. Each article: dated direct answer, comparison table,
    prices by vehicle class from the live catalog, 6–7 FAQs, links to route pages, destination and
    airport guides and day tours, and a booking button. Bus, shuttle, flight and park details stay
-   general ("check current times"). Next in line: #9 Drake Bay (needs Jorge's boat facts), #10
-   shared vs private (3+ people), #11 SJO arrivals, #12 La Fortuna → Monteverde, #13 tipping.
+   general ("check current times"). **Added 2026-12-30** (`articlesChoosing.ts`): #10 shared shuttle or private transfer
+   (`shared-shuttle-vs-private-transfer`) and #12 La Fortuna → Monteverde (`la-fortuna-to-monteverde`).
+   Next in line: #9 Drake Bay (needs Jorge's boat facts), #11 SJO arrivals, #13 tipping, #7 shuttle
+   vs rental car, #14 Puerto Viejo, #15 private driver road trip.
 4. **Route pages, more and better**: from 9 to ~40 (both directions), plus "Other ways to get
    there" (bus, shared shuttle, private, flight, car), 5–8 FAQs, breadcrumbs, Product/Offer +
    FAQ schema, a dated direct answer in the first lines; Spanish versions; the booking

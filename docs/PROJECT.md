@@ -321,7 +321,7 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   seven entries no longer fit next to the logo at laptop width) and in the footer's Destinations column. First six articles:
   San José → La Fortuna, San José → Manuel Antonio, San José → Monteverde, Liberia airport →
   Tamarindo, SJO or LIR, and a drive-times table between all our towns. Articles are data in
-  `src/lib/blog/` (`articlesRoutes.ts`, `articlesPlanning.ts`, shared texts in `shared.ts`, rules
+  `src/lib/blog/` (`articlesRoutes.ts`, `articlesPlanning.ts`, `articlesChoosing.ts` since 2026-12-30, shared texts in `shared.ts`, rules
   in `types.ts`), English and Spanish side by side, drawn by
   `src/components/site/pages/BlogPages.tsx` with the guides' parts (rides table, other ways,
   FAQ, call to action, link pills) plus a price-by-vehicle table and a drive-time grid. **To add
