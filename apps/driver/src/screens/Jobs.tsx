@@ -174,7 +174,8 @@ function JobCard({
   trips: Trip[];
   onChanged: () => Promise<void>;
 }) {
-  const payout = job.driver_payout == null ? null : Math.round(Number(job.driver_payout));
+  // The exact payout, cents included: it is what the driver is paid.
+  const payout = job.driver_payout == null ? null : Number(job.driver_payout);
   const open = job.my_offer_status === "submitted";
   const [custom, setCustom] = useState(false);
   const [vehicleId, setVehicleId] = useState(vehicles[0]?.id ?? "");
