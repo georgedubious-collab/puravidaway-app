@@ -4,7 +4,7 @@
  * browser (building items) and the server (checking them).
  */
 import { HUBS, stopFitsRoute, type HubId } from "./catalog";
-import { seasonForYmd, type CatalogData } from "./catalogModel";
+import { priceSeasonForYmd, type CatalogData } from "./catalogModel";
 import { customStopErrors, customStopsProblem, parseCustomStops, type CustomStopSpec, type PricedCustomStop } from "./customStops";
 import { DEFAULT_PICKUP_TIME, DEFAULT_TOUR_TIME, isValidPickupTime, isValidYmd } from "./dates";
 import { cleanPlaceLabel, isGooglePlaceId, type RideRoute } from "./places";
@@ -278,7 +278,8 @@ export function priceItem(
   customStops?: readonly PricedCustomStop[] | null,
 ): PricedItem {
   if (!isValidYmd(date)) throw new Error("A travel date is missing.");
-  const season = seasonForYmd(date, catalog);
+  // The date's season × its busy-day factor (src/lib/demandPricing.ts): one multiplier.
+  const season = priceSeasonForYmd(date, catalog);
 
   if (spec.kind === "transfer") {
     const typed = Boolean(spec.originPlace || spec.destinationPlace);
