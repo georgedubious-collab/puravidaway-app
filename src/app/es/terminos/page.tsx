@@ -92,8 +92,8 @@ export default function TerminosPage() {
             monedas son solo una estimación.
           </li>
           <li>
-            Los precios pueden variar según la temporada (por ejemplo, la temporada alta y las semanas de
-            feriados). El precio de su confirmación por escrito es el precio que usted paga por los
+            Los precios pueden variar según la fecha; el precio que ve antes de reservar es el que paga.
+            El precio de su confirmación por escrito es el precio que usted paga por los
             servicios que allí se indican; no agregamos después recargos por alta demanda ni por
             combustible.
           </li>

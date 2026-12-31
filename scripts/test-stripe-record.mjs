@@ -20,6 +20,8 @@ const STUBS = {
   "./teamAlerts":
     "export const adminBookingPath = (id) => `/admin/bookings/${id}`; export async function sendTeamAlert(kind, input) { globalThis.__fake.alerts.push({ kind, ...input }); return {}; }",
   "./requestNotices": "export async function sendHeldNotices() {}",
+  // Busy-day pricing: a paid booking counts towards its day, so the day counts are read again.
+  "./demandRefresh": "export function refreshDemand() { globalThis.__fake.demandRefreshes++; }",
   "./email": "export const ADMIN_EMAIL = 'team@example.com'; export const SITE_URL = 'https://example.com';",
 };
 registerHooks({
@@ -119,7 +121,7 @@ const booking = (id, o = {}) => ({ id, trip_id: TRIP, status: "pending_payment",
 
 function setup({ bookings = [booking(B1), booking(B2)], payments = [], refunds = [], stripe = {} } = {}) {
   const db = makeDb({ bookings, payments, booking_refunds: refunds });
-  globalThis.__fake = { db, stripe: makeStripe(stripe), alerts: [] };
+  globalThis.__fake = { db, stripe: makeStripe(stripe), alerts: [], demandRefreshes: 0 };
   return globalThis.__fake;
 }
 
@@ -145,9 +147,11 @@ const webhook = () => sp.handleStripeWebhook(JSON.stringify({ type: "checkout.se
   const r = await sp.recordCheckout(SESSION, TRIP);
   check("saved → paid", r.state === "paid");
   check("both rows saved, both amounts added", rows(f) === 2 && paid(f, B1) === 100 && paid(f, B2) === 50);
+  check("each paid booking refreshes the busy-day counts", f.demandRefreshes === 2);
   const again = await sp.recordCheckout(SESSION, TRIP);
   check("reported again (page + webhook) → still paid, nothing added twice", again.state === "paid" && rows(f) === 2 && paid(f, B1) === 100 && paid(f, B2) === 50);
   check("no alert when all is well", f.alerts.length === 0);
+  check("… and nothing is refreshed for a payment already saved", f.demandRefreshes === 2);
 }
 
 // Stripe can't be read: retry, never "none".

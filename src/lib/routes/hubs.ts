@@ -1,7 +1,7 @@
 /**
  * One block per town or airport, shared by every route page that starts or ends there.
  * Rules and tokens: ./types.ts. Service wording repeats src/lib/trust.ts (name sign,
- * flight tracking, 60 minutes of free waiting); nothing new is promised here.
+ * flight tracking, free waiting: 60 minutes after landing on airport pickups, 15 minutes elsewhere); nothing new is promised here.
  */
 import type { HubId } from "../catalog";
 import type { HubBlock, RouteFaq } from "./types";
@@ -25,8 +25,8 @@ const airportArrival = (code: string): HubBlock["arrivalFaq"] => (o, d) => ({
 const hotelPickup = (en: string, es: string): HubBlock["pickupFaq"] => () => ({
   q: { en: `Where does the driver pick us up in ${en}?`, es: `¿Dónde nos recoge el conductor en ${es}?` },
   a: {
-    en: `At the door of your hotel or rental: type its name or address in the trip builder. Your driver waits up to 60 minutes after your pickup time, so there is no rush at check-out.`,
-    es: `En la puerta de su hotel o alojamiento: escriba el nombre o la dirección en el planificador de viajes. Su conductor espera hasta 60 minutos después de su hora de recogida, así que no hay prisa a la salida.`,
+    en: `At the door of your hotel or rental: type its name or address in the trip builder. Your driver waits up to 15 minutes after your pickup time at no extra cost.`,
+    es: `En la puerta de su hotel o alojamiento: escriba el nombre o la dirección en el planificador de viajes. Su conductor espera hasta 15 minutos después de su hora de recogida sin costo adicional.`,
   },
 });
 
@@ -124,8 +124,8 @@ export const HUB_BLOCKS: Record<HubId, HubBlock> = {
       faq(
         "Our boat from Drake Bay arrives in Sierpe. Where do we meet the driver?",
         "Nuestra lancha de Bahía Drake llega a Sierpe. ¿Dónde nos espera el conductor?",
-        "At the boat dock in Sierpe. Give us your boat's expected arrival as the pickup time; your driver waits up to 60 minutes after it, which covers a boat that runs late.",
-        "En el muelle de Sierpe. Indíquenos como hora de recogida la llegada prevista de su lancha; su conductor espera hasta 60 minutos después, lo que cubre un atraso de la lancha.",
+        "At the boat dock in Sierpe. Give us your boat's expected arrival as the pickup time; your driver waits up to 15 minutes after it at no extra cost. If the boat is running late, message us on WhatsApp.",
+        "En el muelle de Sierpe. Indíquenos como hora de recogida la llegada prevista de su lancha; su conductor espera hasta 15 minutos después sin costo adicional. Si la lancha viene atrasada, escríbanos por WhatsApp.",
       ),
     arrivalFaq: () =>
       faq(

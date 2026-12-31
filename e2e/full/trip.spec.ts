@@ -100,9 +100,9 @@ test("5. a driver waiting for approval sees no jobs", async ({ browser }) => {
 test("6. the approved driver sees the job with their payout only, and sends an offer", async ({ browser }) => {
   const driver = await signIn(browser, PEOPLE.driver.email, "/driver/jobs");
   await driver.goto("/driver/jobs");
-  // The board shows whole dollars.
+  // The board shows the exact payout, cents included: what the driver is paid.
   const suggested = dollars(await driver.getByText(/^(Your payout|Su pago)$/).first().locator("..").textContent());
-  expect(suggested).toBe(Math.round(payout));
+  expect(suggested).toBe(payout);
 
   // Never the client's price or who the client is.
   const text = await driver.locator("body").innerText();

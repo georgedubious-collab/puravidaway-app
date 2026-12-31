@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { refreshDemand } from "@/lib/demandRefresh";
 import { after } from "next/server";
 import { requireRole } from "@/lib/auth";
 import {
@@ -222,6 +223,8 @@ export async function saveBookingEdit(
       });
       after(send);
     }
+    // A pickup moved to another day changes how full both days are.
+    refreshDemand();
     revalidatePath(`/admin/bookings/${b.id}`);
     revalidatePath("/admin/bookings");
     revalidatePath("/admin/dispatch");

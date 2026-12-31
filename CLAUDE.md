@@ -48,7 +48,7 @@ plainly, avoid jargon, and never assume a dev-team workflow (no "ask your backen
 - No secrets in the repo. Env vars live in Vercel and `.env.local` (gitignored).
 - Mobile apps receive over-the-air updates (EAS Update, channel `main`): after a merge that only
   changes app screens, wording or logic, run `scripts/app-update.sh client|driver|both "<what>"`
-  from an up-to-date `main`. A change that adds or upgrades a native library needs a new build and a
+  from an up-to-date `main`, or use the "Send app update" button (GitHub → Actions; `.github/workflows/app-update.yml`). A change that adds or upgrades a native library needs a new build and a
   higher `version` in that app's `app.json` first (the version decides which phones get an update).
 
 ## Domain context (Costa Rica)
