@@ -38,9 +38,16 @@ export function driverFirstName(lang: PublicLang, fullName: string | null | unde
   return capital ? t(lang, "Your driver", "Su conductor") : t(lang, "your driver", "su conductor");
 }
 
-/** One small line for team and driver notifications; nothing for English trips. */
-export function clientLanguageNote(lang: PublicLang): string {
-  return lang === "es" ? "Client language: Spanish (idioma del cliente: español)." : "";
+/**
+ * One small line for team and driver notifications; nothing for English trips. `reader` is the
+ * language of the message it goes into: given, the line is in that language only (a Spanish driver
+ * email must not hold an English sentence); left out, the team's two-language line.
+ */
+export function clientLanguageNote(lang: PublicLang, reader?: PublicLang): string {
+  if (lang !== "es") return "";
+  if (reader === "es") return "Idioma del cliente: español.";
+  if (reader === "en") return "Client language: Spanish.";
+  return "Client language: Spanish (idioma del cliente: español).";
 }
 
 // --- Trip request received ---------------------------------------------------
@@ -184,35 +191,52 @@ interface Confirmed {
   /** Already in `lang` (placeNameFor). */
   origin: string;
   destination: string;
+  /**
+   * A day tour: its name, already in `lang` ("" when unknown). Set (even to "") = tour wording
+   * and no route, because a tour has no origin or destination. Left out = a ride.
+   */
+  tourName?: string | null;
   /** formatScheduledAtFor(…, lang). */
   when: string;
   tripUrl: string;
 }
 
-export function rideConfirmedPush(lang: PublicLang, a: Pick<Confirmed, "driver" | "when">): TravellerPush {
+export function rideConfirmedPush(lang: PublicLang, a: Pick<Confirmed, "driver" | "when"> & { tour?: boolean }): TravellerPush {
   return {
-    title: t(lang, "Your ride is confirmed", "Su traslado está confirmado"),
-    body: t(lang, `${a.driver} will drive you · ${a.when}`, `${a.driver} será su conductor · ${a.when}`),
+    title: a.tour ? t(lang, "Your tour is confirmed", "Su tour está confirmado") : t(lang, "Your ride is confirmed", "Su traslado está confirmado"),
+    body: a.tour
+      ? t(lang, `${a.driver} will be your driver · ${a.when}`, `${a.driver} será su conductor · ${a.when}`)
+      : t(lang, `${a.driver} will drive you · ${a.when}`, `${a.driver} será su conductor · ${a.when}`),
   };
 }
 
 export function rideConfirmedEmail(lang: PublicLang, a: Confirmed): TravellerEmail {
+  const tour = a.tourName != null;
+  const tourPart = a.tourName ? `, ${a.tourName}` : "";
   return {
     lang,
-    subject: t(lang, `Your ride is confirmed (${a.ref}) · ${a.when}`, `Su traslado está confirmado (${a.ref}) · ${a.when}`),
+    subject: tour
+      ? t(lang, `Your tour is confirmed (${a.ref}) · ${a.when}`, `Su tour está confirmado (${a.ref}) · ${a.when}`)
+      : t(lang, `Your ride is confirmed (${a.ref}) · ${a.when}`, `Su traslado está confirmado (${a.ref}) · ${a.when}`),
     lines: [
       greeting(lang, a.guestName),
-      t(
-        lang,
-        `Good news: ${a.driver} will drive you, ${a.origin} → ${a.destination}, pickup ${a.when} (Costa Rica time).`,
-        `Buenas noticias: ${a.driver} será su conductor, ${a.origin} → ${a.destination}, recogida: ${a.when} (hora de Costa Rica).`,
-      ),
+      tour
+        ? t(
+            lang,
+            `Good news: ${a.driver} will be your driver for your tour${tourPart}, pickup ${a.when} (Costa Rica time).`,
+            `Buenas noticias: ${a.driver} será su conductor en su tour${tourPart}, recogida: ${a.when} (hora de Costa Rica).`,
+          )
+        : t(
+            lang,
+            `Good news: ${a.driver} will drive you, ${a.origin} → ${a.destination}, pickup ${a.when} (Costa Rica time).`,
+            `Buenas noticias: ${a.driver} será su conductor, ${a.origin} → ${a.destination}, recogida: ${a.when} (hora de Costa Rica).`,
+          ),
       t(
         lang,
         "Your trip page shows your driver's profile and car photos, and has a chat with them and our team.",
         "La página de su viaje muestra el perfil de su conductor y las fotos del vehículo, y tiene un chat con su conductor y con nuestro equipo.",
       ),
-      a.ride ? signLine(lang) : "",
+      a.ride && !tour ? signLine(lang) : "",
     ].filter(Boolean),
     button: { label: t(lang, "Open your trip page", "Abrir la página de su viaje"), url: a.tripUrl },
   };

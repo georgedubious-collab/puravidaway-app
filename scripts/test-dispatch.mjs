@@ -300,6 +300,41 @@ eq("updateBooking keeps the internal notes when the calendar doesn't send them",
   eq("driver messages never hold the traveller's email, name or the price they paid", /emily@example\.com|Emily|Smith|tok/.test(forDriver), false);
   eq("no traveller email on file: only the driver is told", am.assignmentMessages(ctx(DA, { guest: null })).map((m) => m.kind), ["driver_push", "driver_email"]);
 
+  // A day tour has no origin / destination: every message names the tour instead (launch rehearsal 2026-12-31).
+  {
+    const tourName = { en: "Manuel Antonio National Park Wildlife Walk + Catamaran Snorkel", es: "Caminata de vida silvestre en el Parque Nacional Manuel Antonio + catamarán con snorkel" };
+    const tour = (o = {}) => ctx(DA, { serviceType: "day_tour", origin: null, destination: null, tourName, ...o });
+    const noHole = (list) => !/→|,\s+,|\s·\s+·|ride|traslado/.test(JSON.stringify(list.map((m) => m.message ?? { subject: m.email.subject, lines: m.email.lines })));
+    const tEn = tour({ driver: { id: DA, fullName: "Carlos Mora", email: "carlos@example.com", appLang: "en" } });
+    const en2 = am.assignmentMessages(tEn);
+    eq("day tour (EN): no empty route and no ride wording anywhere", noHole(en2), true);
+    eq("day tour (EN): traveller push and email say the tour is confirmed and name it",
+      [en2[0].message.title, en2[1].email.subject.startsWith("Your tour is confirmed (CRPT-1200)"), en2[1].email.lines.some((l) => l.includes(tourName.en))],
+      ["Your tour is confirmed", true, true]);
+    eq("day tour (EN): no name-sign line (tours have none)", en2[1].email.lines.some((l) => /name sign/.test(l)), false);
+    eq("day tour (EN): driver push and email name the tour",
+      [en2[2].message.title, en2[2].message.body.startsWith(tourName.en), en2[3].email.subject.startsWith("You've got the tour CRPT-1200"), en2[3].email.lines[1].startsWith(`Our team assigned you the tour CRPT-1200, ${tourName.en}, pickup`)],
+      ["You've got the tour CRPT-1200", true, true, true]);
+    const es2 = am.assignmentMessages(tour({ guest: { name: "Hugo", email: "hugo@example.com", accessToken: "t3", language: "es" } }));
+    eq("day tour (ES): no empty route and no ride wording anywhere", noHole(es2), true);
+    eq("day tour (ES): traveller push and email, tour named in Spanish",
+      [es2[0].message.title, es2[1].email.subject.startsWith("Su tour está confirmado (CRPT-1200)"), es2[1].email.lines.some((l) => l.includes(tourName.es)), JSON.stringify(es2[1]).includes(tourName.en)],
+      ["Su tour está confirmado", true, true, false]);
+    eq("day tour (ES): driver push and email, tour named in Spanish",
+      [es2[2].message.body.startsWith(tourName.es), es2[3].email.lines[1].startsWith(`Nuestro equipo le asignó el viaje CRPT-1200, ${tourName.es}, recogida`)],
+      [true, true]);
+    eq("day tour whose name is unknown: still no empty route", noHole(am.assignmentMessages(tour({ tourName: null }))), true);
+  }
+  // The "client language" line is written in the driver's own language.
+  {
+    const esGuest = { name: "Ana", email: "ana@example.com", accessToken: "t2", language: "es" };
+    const toEs = am.assignmentMessages(ctx(DA, { guest: esGuest })).find((m) => m.kind === "driver_email").email;
+    const toEn = am.assignmentMessages(ctx(DA, { guest: esGuest, driver: { id: DA, fullName: "Carlos Mora", email: "carlos@example.com", appLang: "en" } })).find((m) => m.kind === "driver_email").email;
+    eq("Spanish driver email: client-language line in Spanish only", [toEs.lines.includes("Idioma del cliente: español."), /Client language/.test(toEs.lines.join(" "))], [true, false]);
+    eq("English driver email: client-language line in English only", [toEn.lines.includes("Client language: Spanish."), /idioma/.test(toEn.lines.join(" "))], [true, false]);
+    eq("English-speaking traveller: no client-language line", /Client language|Idioma del cliente/.test(JSON.stringify(msgs)), false);
+  }
+
   const actionsSrc = readFileSync(new URL("../src/app/admin/bookings/actions.ts", import.meta.url), "utf8");
   eq("updateBooking notifies only through shouldNotifyAssignment", /shouldNotifyAssignment\(before\.assigned_driver_id, driverId\)/.test(actionsSrc), true);
   eq("acceptOffer and updateBooking share the same sender", (actionsSrc.match(/prepareAssignmentNotices\(/g) ?? []).length, 2);

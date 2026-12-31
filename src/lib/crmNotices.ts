@@ -1,6 +1,5 @@
 import "server-only";
-import { bookedItemName } from "./catalog";
-import { placeNameFor } from "./catalogEs";
+import { bookingWhat } from "./bookingWhat";
 import { getCatalog } from "./catalogSource";
 import { driverCancelEmail, driverReassignedEmail, driverRemovedTeamEmail, travellerCancelEmail } from "./cancellationMessages";
 import { formatScheduledAt, formatScheduledAtFor } from "./dates";
@@ -28,10 +27,9 @@ type Booking = {
 };
 const BOOKING_COLS = "id, booking_ref, service_type, catalog_item_id, origin, destination, scheduled_at, trip_id";
 
+/** The route, or the tour's name in the reader's language (a tour has no route). */
 async function whatFor(b: Booking, lang: "en" | "es"): Promise<string> {
-  if (b.service_type === "transfer") return `${placeNameFor(b.origin, lang)} → ${placeNameFor(b.destination, lang)}`;
-  const catalog = await getCatalog();
-  return bookedItemName(catalog.dayTours, b.catalog_item_id, lang) ?? b.catalog_item_id ?? "";
+  return bookingWhat(b, await getCatalog(), lang);
 }
 
 /** Record something the server did on a booking (booking_events, service role). */
@@ -141,7 +139,7 @@ export async function alertTeamDriverRemoved(
       // One alert per removal; a double-submitted form within 10 minutes sends nothing more.
       dedupeKey: `${bookingId}:${removedDriverId}:${Math.floor(Date.now() / 600000)}`,
       push: { ...push, url: adminBookingPath(bookingId) },
-      email: ADMIN_EMAIL ? { to: ADMIN_EMAIL, subject: mail.subject, lines: mail.lines, button: mail.button } : null,
+      email: ADMIN_EMAIL ? { to: ADMIN_EMAIL, lang: mail.lang, subject: mail.subject, lines: mail.lines, button: mail.button } : null,
       exceptAdminId: actorId,
     });
     return r.emailed || r.pushed > 0;
