@@ -149,7 +149,8 @@ async function Jobs() {
             const fit = vehicles.filter(
               (x) => seatsFit(x.passenger_capacity, j.passenger_count) && vehicleCanServe(x.vehicle_class, j.vehicle_class),
             );
-            const payout = j.driver_payout != null ? Math.round(Number(j.driver_payout)) : null;
+            // The exact payout, cents included: it is what the driver is paid (no bidding since 2026-12-19).
+            const payout = j.driver_payout != null ? Number(j.driver_payout) : null;
             const open = j.my_offer_status === "submitted";
             const match = returnMatch(j, mine.data ?? []);
             const home = nearHome(d.data?.home_hub, j);

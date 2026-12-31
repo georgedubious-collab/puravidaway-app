@@ -66,3 +66,39 @@ export function driverDeletionRefusal(
   }
   return null;
 }
+
+/** One entry of a storage folder listing: files have an id, sub-folders don't. */
+export type StorageEntry = { name: string; id: string | null };
+
+const LIST_PAGE = 1000;
+const MAX_FOLDERS = 500;
+
+/**
+ * Every file under `root` in a storage bucket, at any depth, as full paths. A driver's own
+ * documents sit directly in their folder, but vehicle documents and photos are two folders down
+ * (`<driver>/vehicles/<vehicle>/<file>`), and a deletion must leave none of them behind.
+ * `listPage` reads one page of one folder (null when the read fails). Returns null when any
+ * read fails: a partial list would quietly leave files in storage.
+ */
+export async function listFilesDeep(
+  listPage: (folder: string, offset: number, limit: number) => Promise<StorageEntry[] | null>,
+  root: string,
+): Promise<string[] | null> {
+  const files: string[] = [];
+  const folders = [root];
+  for (let n = 0; n < folders.length; n++) {
+    if (n >= MAX_FOLDERS) return null;
+    const folder = folders[n];
+    for (let offset = 0; ; offset += LIST_PAGE) {
+      const page = await listPage(folder, offset, LIST_PAGE);
+      if (!page) return null;
+      for (const item of page) {
+        if (!item.name) continue;
+        if (item.id) files.push(`${folder}/${item.name}`);
+        else folders.push(`${folder}/${item.name}`);
+      }
+      if (page.length < LIST_PAGE) break;
+    }
+  }
+  return files;
+}

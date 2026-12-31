@@ -8,7 +8,7 @@ import { tourPathFor } from "@/lib/tours/slugs";
 import { EN_ROUTE_UPGRADE_CENTS, REGION_NAMES, perPersonTierCents, type Region } from "@/lib/catalog";
 import { regionName } from "@/lib/catalogEs";
 import { usePublicLang, useT } from "./PublicLangContext";
-import { seasonForYmd } from "@/lib/catalogModel";
+import { priceSeasonForYmd, seasonForYmd } from "@/lib/catalogModel";
 import { useCatalog } from "./CatalogContext";
 import { firstBookableDate } from "@/lib/bookingNotice";
 import { DEFAULT_TOUR_TIME, addDays, formatShortDate, isValidYmd } from "@/lib/dates";
@@ -53,13 +53,15 @@ export function DayToursView({
   // Tours are per person, with a lower rate for 2–3 and for 4+ travellers.
   const [pax, setPax] = useState(2);
   const catalog = useCatalog();
-  const season = seasonForYmd(date, catalog);
+  // Prices use the date's season × its busy-day factor; the note names the season only.
+  const season = priceSeasonForYmd(date, catalog);
+  const namedSeason = seasonForYmd(date, catalog);
   const all = catalog.dayTours;
   const tours = region === "ALL" ? all : all.filter((t) => t.region === region);
   const fromUpgradeCents = all.length
     ? Math.min(...all.map((t) => t.enRouteUpgradeCents ?? EN_ROUTE_UPGRADE_CENTS))
     : EN_ROUTE_UPGRADE_CENTS;
-  const seasonNote = season.multiplierBps !== 10000 ? ` · ${season.name}` : "";
+  const seasonNote = namedSeason.multiplierBps !== 10000 ? ` · ${namedSeason.name}` : "";
 
   return (
     <section className="space-y-5">

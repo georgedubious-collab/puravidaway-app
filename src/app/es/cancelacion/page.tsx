@@ -74,7 +74,7 @@ export default function CancelacionPage() {
             tour de un día).
           </li>
           <li>
-            Si la nueva fecha tiene un precio de temporada distinto, o si un cambio nos genera un costo
+            Si la nueva fecha tiene un precio distinto, o si un cambio nos genera un costo
             adicional con un parque o un operador, le informamos la diferencia antes de que usted acepte
             el cambio.
           </li>

@@ -20,6 +20,7 @@ import { ROUTE_PAGES, TRANSFERS_PATH, routePath } from "../routePages";
 import { pageFromPrices } from "../routePrices";
 import { LEGAL_PATHS } from "../site";
 import { TOUR_SLUGS, TOURS_PATH, tourPathFor } from "../tours/slugs";
+import { ARTICLES_CHOOSING } from "./articlesChoosing";
 import { ARTICLES_PLANNING } from "./articlesPlanning";
 import { ARTICLES_ROUTES } from "./articlesRoutes";
 import type { Article, ArticleBlock } from "./types";
@@ -27,7 +28,7 @@ import type { Article, ArticleBlock } from "./types";
 export type { Article, ArticleBlock, ArticleSection } from "./types";
 
 /** Every article, in the order of the index page (docs/SEO.md §5 priority). */
-export const ARTICLES: Article[] = [...ARTICLES_ROUTES, ...ARTICLES_PLANNING];
+export const ARTICLES: Article[] = [...ARTICLES_ROUTES, ...ARTICLES_PLANNING, ...ARTICLES_CHOOSING];
 
 /** English paths; localizedHref() (src/lib/publicLang.ts) gives the Spanish ones (/es/guias…). */
 export const BLOG_PATH = "/guides";

@@ -1,8 +1,8 @@
 import "server-only";
-import { usd } from "./bookings";
 import { getCatalog } from "./catalogSource";
 import { formatScheduledAt, formatScheduledAtFor, scheduledParts } from "./dates";
 import { SITE_URL, sendEmail } from "./email";
+import { jobAlertEmail, jobAlertPush } from "./jobAlertText";
 import { townName, townOf } from "./matching";
 import { placeLocality } from "./placeLabel";
 import { sendPush } from "./push";
@@ -55,36 +55,39 @@ export async function notifyDriversOfJobs(bookingIds: string[]): Promise<void> {
           ? `${placeLocality(j.origin, j.origin_coords) ?? townName(from ?? j.origin)} → ${placeLocality(j.destination, j.destination_coords) ?? townName(to ?? j.destination)}`
           : (catalog.dayTours.find((t) => t.id === j.catalog_item_id)?.name ?? "Day tour");
       const when = formatScheduledAt(j.scheduled_at);
-      const payout = usd(Math.round(Number(j.driver_payout)));
-      // Push to every approved driver's phone (driver app), then email as the backup.
-      // In the driver's app language: Spanish unless they switched the app to English.
+      const whenEs = formatScheduledAtFor(j.scheduled_at, "es");
+      // The exact payout (cents included): the same amount the board, the trip and the earnings show.
+      const payout = Number(j.driver_payout);
       const pax = j.passenger_count ?? 1;
-      const whatEs = j.service_type === "transfer" ? what : (catalog.dayTours.find((t) => t.id === j.catalog_item_id)?.name ?? "Tour de un día");
+      const whatEs =
+        j.service_type === "transfer"
+          ? `${placeLocality(j.origin, j.origin_coords) ?? townName(from ?? j.origin, "es")} → ${placeLocality(j.destination, j.destination_coords) ?? townName(to ?? j.destination, "es")}`
+          : (catalog.dayTours.find((t) => t.id === j.catalog_item_id)?.name ?? "Tour de un día");
+      // Push to every approved driver's phone (driver app), then email as the backup. Both in the
+      // driver's app language: Spanish unless they switched the app to English (src/lib/jobAlertText.ts).
       const inEnglish = available.filter((d) => d.profiles?.app_lang === "en").map((d) => d.id);
       const inSpanish = available.filter((d) => d.profiles?.app_lang !== "en").map((d) => d.id);
       const data = { screen: "job", id: j.id };
-      await sendPush(
-        inSpanish,
-        { title: `Nuevo viaje: ${whatEs}`, body: `${formatScheduledAtFor(j.scheduled_at, "es")} · ${pax} ${pax > 1 ? "pasajeros" : "pasajero"} · pago ${payout} · abierto 1 hora`, data },
-        "driver",
-      );
-      await sendPush(
-        inEnglish,
-        { title: `New job: ${what}`, body: `${when} · ${pax} traveller${pax > 1 ? "s" : ""} · payout ${payout} · open for 1 hour`, data },
-        "driver",
-      );
+      await sendPush(inSpanish, { ...jobAlertPush({ lang: "es", what: whatEs, when: whenEs, pax, payout }), data }, "driver");
+      await sendPush(inEnglish, { ...jobAlertPush({ lang: "en", what, when, pax, payout }), data }, "driver");
       const sorted = [...available].sort((a, b) => Number(b.home_hub === from) - Number(a.home_hub === from)).slice(0, MAX_RECIPIENTS);
       for (const d of sorted) {
+        const lang = d.profiles?.app_lang === "en" ? "en" : "es";
+        const mail = jobAlertEmail({
+          lang,
+          first: (d.profiles!.full_name ?? "").split(" ")[0],
+          what: lang === "en" ? what : whatEs,
+          when: lang === "en" ? when : whenEs,
+          pax,
+          payout,
+          near: Boolean(d.home_hub && d.home_hub === from),
+        });
         await sendEmail({
           to: d.profiles!.email!,
-          subject: `New job: ${what} · ${when} · ${payout}`,
-          lines: [
-            `Hi ${(d.profiles!.full_name ?? "").split(" ")[0] || "there"},`,
-            `A new job is open: ${what}, pickup ${when} (Costa Rica time), ${j.passenger_count ?? 1} traveller${(j.passenger_count ?? 1) > 1 ? "s" : ""}. Payout: ${payout}.`,
-            d.home_hub && d.home_hub === from ? "It starts in your area, so you get priority if you ask for it." : "",
-            "If you want it, tap \"I want it\" on the job board within the next hour: each posting is open for 1 hour. Our team picks a driver and emails you if it's yours.",
-          ].filter(Boolean),
-          button: { label: "See the job", url: `${SITE_URL}/driver/jobs` },
+          subject: mail.subject,
+          lines: mail.lines,
+          button: { label: mail.button, url: `${SITE_URL}/driver/jobs` },
+          lang,
         });
       }
     }

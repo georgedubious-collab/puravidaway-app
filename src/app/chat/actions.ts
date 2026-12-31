@@ -377,7 +377,7 @@ async function notifyOthers(ctx: Ctx, text: string, hidden: boolean) {
           to: p.email,
           subject: tr(lang, `New message about trip ${b.booking_ref}`, `Nuevo mensaje sobre el viaje ${b.booking_ref}`),
           lines: [
-            first ? `Hola ${first},` : "Hola,",
+            tr(lang, `Hi ${first || "there"},`, first ? `Hola ${first},` : "Hola,"),
             tr(lang, `You have a new message from ${from}:`, `Tiene un nuevo mensaje de ${from}:`),
             `“${snippet(text, lang)}”`,
             tr(lang, "Reply in the trip chat (please don't reply to this email).", "Responda en el chat del viaje (por favor no responda a este correo)."),

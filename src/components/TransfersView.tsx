@@ -4,7 +4,7 @@ import { ArrowDown, ArrowRight, Camera, Car, Check, ChevronDown, ExternalLink, L
 import { useEffect, useMemo, useRef, useState } from "react";
 import { orSimilar, stopFitsRoute, stopTotalCents } from "@/lib/catalog";
 import { entranceLabel, hubName } from "@/lib/catalogEs";
-import { seasonForYmd } from "@/lib/catalogModel";
+import { priceSeasonForYmd, seasonForYmd } from "@/lib/catalogModel";
 import { CUSTOM_STOP_ENTRANCE, CUSTOM_STOP_MINUTES, customStopCents, customStopsProblem, isAskUsError, stopTimeText } from "@/lib/customStops";
 import { useCatalog } from "./CatalogContext";
 import { BuilderHero, HERO_BUTTON, HERO_CONTROL, HeroField, StepTitle, type BuilderTabs } from "./BuilderHero";
@@ -142,9 +142,13 @@ export function TransfersView({
   const priceReady = !samePlace && (!typed || route !== null) && !isExample;
 
   const catalog = useCatalog();
+  // `season` is only for the season note (its own name and percentage). Every price uses
+  // `priceSeason`: the season × the date's busy-day factor (src/lib/demandPricing.ts), which is
+  // never shown as a label; the traveller just sees the price for the date.
   const season = useMemo(() => seasonForYmd(date, catalog), [date, catalog]);
+  const priceSeason = useMemo(() => priceSeasonForYmd(date, catalog), [date, catalog]);
   // Cards show prices for the chosen date, so they add up to the total below.
-  const seasonal = (cents: number) => applyMultiplier(cents, season.multiplierBps);
+  const seasonal = (cents: number) => applyMultiplier(cents, priceSeason.multiplierBps);
   const seasonPct = Math.round((season.multiplierBps - 10000) / 100);
   // Night pickup: the ride itself costs a percentage more (values from /admin/pricing).
   const night = catalog.nightPremium;
@@ -277,13 +281,13 @@ export function TransfersView({
         vehicleId: effectiveVehicleId,
         stopIds: effectiveStopIds,
         customStops: ownInPrice,
-        season,
+        season: priceSeason,
         catalog,
         route,
         pax,
         pickupTime,
       }),
-    [origin, destination, effectiveVehicleId, effectiveStopIds, ownInPrice, season, catalog, route, pax, pickupTime],
+    [origin, destination, effectiveVehicleId, effectiveStopIds, ownInPrice, priceSeason, catalog, route, pax, pickupTime],
   );
 
   // SJO / LIR pickups, picked from the list or typed: flight tracking and free waiting apply.
@@ -315,7 +319,7 @@ export function TransfersView({
   // Same order as quoteTransfer(): ride × season, + the night premium on the driving part, + ferries.
   const carCents = (v: (typeof catalog.vehicles)[number]) =>
     seasonal(rideCents(origin, destination, v, catalog, route)) +
-    nightPremiumCents(rideDriveCents(origin, destination, v, catalog, route), season.multiplierBps, pickupTime, night) +
+    nightPremiumCents(rideDriveCents(origin, destination, v, catalog, route), priceSeason.multiplierBps, pickupTime, night) +
     ferry;
 
   // "See prices · from $X": the cheapest vehicle that fits this group, named under the button.
@@ -559,8 +563,8 @@ export function TransfersView({
 
               <p className="mt-2 text-sm text-slate-600">
                 {t(
-                  "The price you see is the price you pay, per car: no surge and no fuel surcharge.",
-                  "El precio que ve es el que paga, por vehículo: sin tarifas dinámicas ni recargo por combustible.",
+                  "Fixed price per car, confirmed before you pay. No fuel surcharge.",
+                  "Precio fijo por vehículo, confirmado antes de pagar. Sin recargo por combustible.",
                 )}
               </p>
               {isExample && (

@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { refreshDemand } from "@/lib/demandRefresh";
 import { after } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { shouldNotifyAssignment } from "@/lib/assignmentMessages";
@@ -48,6 +49,7 @@ export async function acceptOffer(_prev: FormState, fd: FormData): Promise<FormS
     }
     // A held card is charged once every ride on that payment has a driver (src/lib/cardHold.ts).
     after(() => settleTripHolds());
+    refreshDemand();
     revalidatePath("/admin/bookings");
     revalidatePath(`/admin/bookings/${bookingId}`);
     revalidatePath("/driver/jobs");
@@ -90,6 +92,7 @@ export async function repostJob(_prev: FormState, fd: FormData): Promise<FormSta
       throw new Error(error.message);
     }
     after(() => notifyDriversOfJobs([id]));
+    refreshDemand();
     revalidatePath("/admin/bookings");
     revalidatePath(`/admin/bookings/${id}`);
     revalidatePath("/admin");
@@ -241,6 +244,8 @@ export async function updateBooking(_prev: FormState, fd: FormData): Promise<For
         .upsert({ booking_id: id, notes: notes ?? "", updated_at: new Date().toISOString() });
       if (n.error) throw n.error;
     }
+    // Status, amount paid or driver may have changed: busy-day pricing counts the day again.
+    refreshDemand();
     revalidatePath("/admin/bookings");
     revalidatePath(`/admin/bookings/${id}`);
     revalidatePath("/admin");

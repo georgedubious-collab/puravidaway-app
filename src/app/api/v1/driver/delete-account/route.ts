@@ -1,4 +1,4 @@
-import { accountDeletionFailed, deletionLang, driverDeletionRefusal } from "@/lib/accountDeletion";
+import { accountDeletionFailed, deletionLang, driverDeletionRefusal, listFilesDeep } from "@/lib/accountDeletion";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { json, signedIn } from "../../shared";
 
@@ -10,6 +10,10 @@ const BUCKET = "driver-kyc-docs";
  * session; the app sends no id. Refused while a trip is still assigned or a finished trip isn't
  * settled. Bookings are never deleted: who drove each one is written into its history first,
  * because the database empties bookings.assigned_driver_id when the driver goes.
+ *
+ * Order matters (launch rehearsal, 2026-12-31): everything that can be refused happens before
+ * the sign-in is deleted, and the files, which can't be brought back, are erased only after it
+ * is gone. A failure on the way answers 500 with the account, its documents and its trips intact.
  */
 export async function POST(req: Request) {
   const me = await signedIn();
@@ -29,6 +33,15 @@ export async function POST(req: Request) {
   const refusal = driverDeletionRefusal({ role: me.role, bookings: trips ?? [] }, lang);
   if (refusal) return json({ ok: false, error: refusal }, 403);
 
+  // Every document and vehicle file in the driver's own folder, at any depth (vehicle files are
+  // two folders down: <driver>/vehicles/<vehicle>/<file>). Only listed here; erased at the end.
+  const bucket = db.storage.from(BUCKET);
+  const paths = await listFilesDeep(async (folder, offset, limit) => {
+    const page = await bucket.list(folder, { limit, offset });
+    return page.error ? null : (page.data ?? []);
+  }, me.id);
+  if (!paths) return failed();
+
   // Keep who drove each past trip in the booking's history (the link itself is emptied).
   if (trips?.length) {
     const hist = await db.from("booking_events").insert(
@@ -45,23 +58,16 @@ export async function POST(req: Request) {
   // Chat messages they sent stay on those bookings, unlinked (sender_id would otherwise cascade).
   const chats = await db.from("trip_chats").update({ sender_id: null }).eq("sender_id", me.id);
   if (chats.error) return failed();
-
-  // Every document and vehicle file: they live in the driver's own folder, one level of subfolders.
-  const paths: string[] = [];
-  const top = await db.storage.from(BUCKET).list(me.id, { limit: 1000 });
-  if (top.error) return failed();
-  for (const item of top.data ?? []) {
-    if (item.id) paths.push(`${me.id}/${item.name}`);
-    else {
-      const sub = await db.storage.from(BUCKET).list(`${me.id}/${item.name}`, { limit: 1000 });
-      if (sub.error) return failed();
-      for (const f of sub.data ?? []) if (f.id) paths.push(`${me.id}/${item.name}/${f.name}`);
-    }
-  }
-  for (let i = 0; i < paths.length; i += 100) {
-    const rm = await db.storage.from(BUCKET).remove(paths.slice(i, i + 100));
-    if (rm.error) return failed();
-  }
+  // Their finished trips still point at their vehicle. The vehicle goes with the driver, and the
+  // database refuses a trip that has a vehicle but no driver ("The vehicle must belong to the
+  // assigned driver"), which used to stop the whole deletion: empty the vehicle first.
+  const cars = await db
+    .from("bookings")
+    .update({ assigned_vehicle_id: null })
+    .eq("assigned_driver_id", me.id)
+    .in("status", ["completed", "cancelled"])
+    .not("assigned_vehicle_id", "is", null);
+  if (cars.error) return failed();
 
   const tokens = await db.from("device_tokens").delete().eq("user_id", me.id);
   if (tokens.error) return failed();
@@ -72,5 +78,17 @@ export async function POST(req: Request) {
     console.error("[driver delete-account] could not delete the sign-in", gone.error.message);
     return failed();
   }
+
+  // The account is gone; now the files. Each batch gets a second try. The driver can't retry any
+  // more, so a batch that still fails is logged for the team (folder name only) and not reported
+  // to the app as a failure.
+  let left = 0;
+  for (let i = 0; i < paths.length; i += 100) {
+    const batch = paths.slice(i, i + 100);
+    let rm = await bucket.remove(batch);
+    if (rm.error) rm = await bucket.remove(batch);
+    if (rm.error) left += batch.length;
+  }
+  if (left) console.error(`[driver delete-account] account deleted but ${left} file(s) are still in ${BUCKET}/${me.id}/ : remove them by hand`);
   return json({ ok: true });
 }
