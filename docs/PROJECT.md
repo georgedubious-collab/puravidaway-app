@@ -538,7 +538,18 @@ and error states, `AdminActionForm`).
   Every change is in the history with who did it (`places`, `schedule`, `price`, `payout`).
   Admins only (server actions `src/app/admin/bookings/editActions.ts`); RLS unchanged. Assumptions:
   §9 #24. Tests: `npm run test:crm`, `npm run test:db`.
+  **A card left open in an old tab can't overwrite a newer change** (launch rehearsal 2026-12-31):
+  the page gives the card a fingerprint of the booking it shows (`editFingerprint` in
+  `src/lib/bookingSave.ts`: places and map points, pickup time, passengers, vehicle category,
+  price, payout, status, driver and the notes the card edits); the card sends it back with the
+  review and with the save, and both are refused with "Esta reserva cambió desde que la abrió.
+  Recargue la página." when the booking is no longer that one (checked again right before
+  writing). Before, an old tab put its route and time back while the other route's price stayed.
 - **Confirmations in the page** (never a browser pop-up), saying what will happen: cancel a booking,
+  mark a booking "Completado" while its pickup time is still ahead (the traveller is emailed "How
+  was your ride?" at once and the trip enters the driver's payouts; 2026-12-31; the driver's own
+  "end trip" rules are separate and unchanged), reopen a cancelled booking (nobody is told by the
+  site; 2026-12-31),
   change the amount received, accept a driver's offer (assigns the driver at the booking's payout), mark trips settled,
   reject/suspend a driver or vehicle, change a vehicle's category, change prices / fees / season
   multipliers / commission, add or remove season dates, change a user's role.
@@ -583,6 +594,15 @@ and error states, `AdminActionForm`).
     or cash wording) and "Call our team" / WhatsApp buttons in place of the closed chat. The
     assigned driver's **app gets a push** as well as the email (not a suspended or rejected
     driver); the history line lists who was reached.
+    **Reopening a cancelled booking** (changing its status in "Asignación y estado"; launch
+    rehearsal 2026-12-31, rule to confirm with Jorge): refused while its refund is recorded as paid
+    (the money went back, so the booking would show as paid and a second cancellation would offer
+    the same refund again); the team undoes "refund paid" if it was recorded by mistake, or makes a
+    new booking for the traveller. Without a paid refund the booking is reopened and its
+    `booking_refunds` row is removed (the history keeps the cancellation), so a later cancellation
+    works its refund out afresh and a refund made in Stripe meanwhile is reported to the team as
+    "booking still active". The site tells neither the traveller nor the driver about a
+    reopening: the page says so before saving.
   - **Driver assigned by the team** (booking page or dispatch): a new request or a job open for
     drivers becomes **Confirmed** on save (the job leaves the board; the traveller's page says
     driver confirmed).

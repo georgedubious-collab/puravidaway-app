@@ -46,7 +46,7 @@ import { Icon, PhoneSectionTitle, SoftChip } from "@/components/admin/ui";
 import { statusView } from "@/lib/adminBookings";
 import { shortPlace } from "@/lib/adminDisplay";
 import { primaryAction, publishFields, secondaryActions } from "@/lib/adminPhone";
-import { assignmentKey, keepCurrentOption } from "@/lib/bookingSave";
+import { assignmentKey, editFingerprint, keepCurrentOption, pickupStillAhead } from "@/lib/bookingSave";
 import { busySpan, durationText } from "@/lib/dispatch";
 import { liveMapHref } from "@/lib/liveTrips";
 
@@ -736,6 +736,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               notes={b.flight_or_hotel_notes ?? ""}
               driverNotes={b.driver_notes ?? ""}
               pickupPlace={b.pickup_place ?? ""}
+              seen={editFingerprint(b)}
             />
           </Card>
         </div>
@@ -882,6 +883,35 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                 fields: ["amount_paid"],
                 message: t("El monto recibido cambiará de {from} a {to} USD.", "The amount received will change from {from} to {to} USD."),
               },
+              // "Completado" before the pickup time (launch rehearsal 2026-12-31): one wrong pick in
+              // the list emailed the traveller "How was your ride?" weeks before the trip.
+              ...(pickupStillAhead(b.scheduled_at, now)
+                ? [
+                    {
+                      kind: "equals" as const,
+                      field: "status",
+                      values: ["completed"],
+                      unlessInitial: true,
+                      message: t(
+                        `La hora de recogida de este viaje todavía no llega (${formatScheduledAt(b.scheduled_at, lang)}). Si lo marca como completado ahora, el viajero recibe de inmediato el correo «¿Cómo estuvo su traslado?» y el viaje entra en los pagos al conductor.`,
+                        `This trip's pickup time hasn't come yet (${formatScheduledAt(b.scheduled_at, lang)}). If you mark it completed now, the traveller is emailed "How was your ride?" straight away and the trip goes into the driver's payouts.`,
+                      ),
+                    },
+                  ]
+                : []),
+              // Reopening a cancelled booking: nobody is told by the site, and the old refund is dropped.
+              ...(b.status === "cancelled"
+                ? [
+                    {
+                      kind: "changed" as const,
+                      fields: ["status"],
+                      message: t(
+                        "La reserva cancelada se reabre ({from} → {to}). El sitio NO avisa al viajero ni al conductor, que ya recibieron el aviso de cancelación: escríbales usted. La cancelación y el reembolso anteriores quedan solo en el historial; si se cancela otra vez, el reembolso se calcula de nuevo.",
+                        "The cancelled booking is reopened ({from} → {to}). The site does NOT tell the traveller or the driver, who already got the cancellation notice: message them yourself. The earlier cancellation and refund stay in the history only; if it is cancelled again, the refund is worked out afresh.",
+                      ),
+                    },
+                  ]
+                : []),
               // Setting, removing or replacing the driver: say who gets a message.
               {
                 kind: "changed" as const,
@@ -1148,8 +1178,8 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                 )}
                 <p className="text-xs text-[#5F6F67]">
                   {t(
-                    "Los reembolsos con tarjeta aún se hacen a mano (Green Pay no está conectado). Para reabrir la reserva, cambie su estado arriba.",
-                    "Card refunds are still done by hand (Green Pay isn't connected). To reopen the booking, change its status above.",
+                    "Los reembolsos con tarjeta se hacen en Stripe (el panel de Stripe, en el pago del viajero); este sitio no devuelve dinero. Un reembolso hecho allí normalmente queda anotado aquí como pagado por sí solo. «Marcar reembolso como pagado» es para SINPE, transferencia o efectivo, o si el reembolso de Stripe no aparece aquí. Para reabrir la reserva, cambie su estado arriba; no se puede mientras el reembolso figure como pagado (use el botón Deshacer «pagado» si se anotó por error, o cree una reserva nueva para el viajero).",
+                    "Card refunds are made in Stripe (Stripe's dashboard, on the traveller's payment); this site sends no money back. A refund made there is normally recorded here as paid by itself. \"Mark refund as paid\" is for SINPE, bank transfer or cash, or if the Stripe refund doesn't show up here. To reopen the booking, change its status above; that isn't possible while the refund is recorded as paid (use the Undo \"paid\" button if it was recorded by mistake, or create a new booking for the traveller).",
                   )}
                 </p>
               </div>

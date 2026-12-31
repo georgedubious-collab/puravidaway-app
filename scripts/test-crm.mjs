@@ -317,6 +317,98 @@ ok("reassigned email in English for drivers who use English", cm.driverReassigne
   ok("dispatch Asignar sends status_was and assignment_was", dispatchSrc.includes('name="status_was"') && dispatchSrc.includes('name="assignment_was"'));
 }
 
+// --- Launch rehearsal 2026-12-31: the team's booking page must not silently damage a booking -------
+{
+  const { readFileSync } = await import("node:fs");
+  const bs = await import("../src/lib/bookingSave.ts");
+  const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+  // 1. "Cambiar recogida, destino y hora" from a stale tab (finding 1): the card sends a fingerprint
+  //    of the booking it was shown; the server refuses when the database no longer matches.
+  const shown = {
+    status: "confirmed",
+    origin: "SJO Airport",
+    destination: "La Fortuna / Arenal",
+    origin_coords: { id: "SJO", lat: 9.99, lng: -84.2 },
+    destination_coords: { id: "Arenal", lat: 10.47, lng: -84.64 },
+    scheduled_at: "2027-02-16T08:00:00-06:00",
+    passenger_count: 2,
+    vehicle_class: "sedan",
+    total_price: 162,
+    driver_payout: 129.6,
+    flight_or_hotel_notes: null,
+    driver_notes: null,
+    pickup_place: null,
+    assigned_driver_id: "d1",
+  };
+  const fp = bs.editFingerprint(shown);
+  ok("edit fingerprint is a non-empty string", typeof fp === "string" && fp.length > 10);
+  eq("same booking read again → same fingerprint (number / text money, UTC / Costa Rica time)", bs.editFingerprint({ ...shown, total_price: "162.00", driver_payout: "129.60", scheduled_at: "2027-02-16T14:00:00+00:00" }), fp);
+  eq("nothing changed → the edit is not stale", bs.editIsStale(fp, shown), false);
+  const changes = {
+    "destination changed in another tab": { destination: "Manuel Antonio", destination_coords: { id: "ManuelAntonio", lat: 9.39, lng: -84.14 } },
+    "only the map point changed": { origin_coords: { id: "custom", lat: 9.9, lng: -84.1 } },
+    "pickup time changed": { scheduled_at: "2027-02-16T06:00:00-06:00" },
+    "price changed": { total_price: 202 },
+    "driver payout changed": { driver_payout: 161.6 },
+    "passengers changed": { passenger_count: 5 },
+    "vehicle category changed": { vehicle_class: "van" },
+    "status changed (the driver started, an admin reopened it)": { status: "in_progress" },
+    "another driver assigned": { assigned_driver_id: "d2" },
+    "pickup details changed": { flight_or_hotel_notes: "AA 1234" },
+    "message for the driver changed": { driver_notes: "gate 2" },
+    "tour pickup place changed": { pickup_place: "Hotel X" },
+  };
+  for (const [name, patch] of Object.entries(changes)) eq(`${name} → stale, refused`, bs.editIsStale(fp, { ...shown, ...patch }), true);
+  eq("a card that sends no fingerprint (page open since before this check) → refused, reload", [bs.editIsStale(null, shown), bs.editIsStale(undefined, shown), bs.editIsStale("", shown)], [true, true, true]);
+
+  const editSrc = read("../src/app/admin/bookings/editActions.ts");
+  const body = (name) => {
+    const start = editSrc.indexOf(`export async function ${name}`);
+    return editSrc.slice(start, editSrc.indexOf("\n}\n", start));
+  };
+  ok("the edit's loader refuses a stale card (preview and save both go through it)", /editIsStale\(seen, b\)/.test(editSrc) && body("previewBookingEdit").includes("load(bookingId, raw, lang, seen)") && body("saveBookingEdit").includes("load(bookingId, raw, lang, opts?.seen)"));
+  const save = body("saveBookingEdit");
+  ok("the final save checks again right before writing", save.lastIndexOf("editIsStale(") > 0 && save.lastIndexOf("editIsStale(") < save.indexOf('.from("bookings").update(patch)'));
+  ok("the stale edit gets the same message as the status form", editSrc.includes("Esta reserva cambió desde que la abrió. Recargue la página.") && editSrc.includes("This booking changed since you opened it. Please reload the page."));
+  const cardSrc = read("../src/app/admin/bookings/[id]/EditTripCard.tsx");
+  ok("the card sends what it was shown with the review and with the save", cardSrc.includes("previewBookingEdit(p.bookingId, input, p.seen)") && /saveBookingEdit\(p\.bookingId, input, \{[^}]*seen: p\.seen/s.test(cardSrc));
+  const pageSrc = read("../src/app/admin/bookings/[id]/page.tsx");
+  ok("the booking page gives the card the fingerprint of what it shows", pageSrc.includes("seen={editFingerprint(b)}"));
+
+  // 2. Reopening a cancelled booking (finding 2): refused while its refund is recorded as paid.
+  const paid = { refund_paid_amount: 162 };
+  eq("cancelled + refund paid → reopening refused", ["confirmed", "pending_bids", "pending_payment", "in_progress", "completed"].map((s) => bs.reopenBlockedByRefund("cancelled", s, paid)), [true, true, true, true, true]);
+  eq("refund paid as text from the database → refused too", bs.reopenBlockedByRefund("cancelled", "confirmed", { refund_paid_amount: "162.00" }), true);
+  eq("cancelled, refund owed but not paid → may be reopened", bs.reopenBlockedByRefund("cancelled", "confirmed", { refund_paid_amount: null }), false);
+  eq("cancelled before refunds were recorded (no row) → may be reopened", bs.reopenBlockedByRefund("cancelled", "confirmed", null), false);
+  eq("staying cancelled (saving notes) is not a reopening", bs.reopenBlockedByRefund("cancelled", "cancelled", paid), false);
+  eq("a booking that isn't cancelled is not a reopening", bs.reopenBlockedByRefund("confirmed", "completed", paid), false);
+  eq("is it a reopening?", [bs.isReopening("cancelled", "confirmed"), bs.isReopening("cancelled", "cancelled"), bs.isReopening("confirmed", "completed"), bs.isReopening(undefined, "confirmed")], [true, false, false, false]);
+  const actionsSrc = read("../src/app/admin/bookings/actions.ts");
+  const write = actionsSrc.indexOf('.from("bookings")\n      .update(');
+  ok("updateBooking refuses the reopening before writing", actionsSrc.indexOf("reopenBlockedByRefund(") > 0 && actionsSrc.indexOf("reopenBlockedByRefund(") < write);
+  ok("the refusal says what to do, in Spanish and English", /Deshacer «pagado»/.test(actionsSrc) && /Undo \\"paid\\"/.test(actionsSrc) && /reserva nueva/.test(actionsSrc) && /new booking/.test(actionsSrc));
+  // A reopened booking starts clean: its old cancellation / refund row is removed after the save
+  // (the history keeps it), so a second cancellation works its refund out afresh.
+  const drop = actionsSrc.indexOf('.from("booking_refunds").delete()');
+  ok("a reopened booking's old refund row is removed after the status is saved", drop > write && /if \(reopenedFromCancelled\)/.test(actionsSrc.slice(write, drop)));
+
+  // 6. "Completado" before the pickup time asks first (it emails "How was your ride?" at once).
+  const now = Date.parse("2026-12-30T23:30:00-06:00");
+  eq("pickup in seven weeks → ask first", bs.pickupStillAhead("2027-02-16T08:00:00-06:00", now), true);
+  eq("pickup an hour ago → no question", bs.pickupStillAhead("2026-12-30T22:30:00-06:00", now), false);
+  eq("no pickup time / unreadable → no question", [bs.pickupStillAhead(null, now), bs.pickupStillAhead("soon", now)], [false, false]);
+  ok("the status form asks before completing a trip whose pickup is ahead", /pickupStillAhead\(b\.scheduled_at, now\)/.test(pageSrc) && /kind: "equals" as const,\s*field: "status",\s*values: \["completed"\],/.test(pageSrc) && pageSrc.includes("¿Cómo estuvo su traslado?"));
+  ok("the status form asks before reopening a cancelled booking", /b\.status === "cancelled"[\s\S]{0,200}kind: "changed" as const,\s*fields: \["status"\]/.test(pageSrc));
+
+  // 8. Payments are Stripe (2026-11-20): no team text names Green Pay any more.
+  const crmCards = read("../src/app/admin/bookings/[id]/CrmCards.tsx");
+  const crmActions = read("../src/app/admin/bookings/crmActions.ts");
+  ok("the refund texts no longer name Green Pay", !/Green ?Pay/i.test(pageSrc) && !/Green ?Pay/i.test(crmCards) && !/Green ?Pay/i.test(crmActions));
+  ok("…and say where card refunds are made", /Stripe/.test(crmCards) && /Los reembolsos con tarjeta se hacen en Stripe/.test(pageSrc) && /Card refunds are made in Stripe/.test(pageSrc));
+}
+
 // --- Scorecard -----------------------------------------------------------------------------------
 const NOW = new Date("2026-11-12T18:00:00Z");
 const day = (n) => new Date(NOW.getTime() - n * 86_400_000).toISOString();
