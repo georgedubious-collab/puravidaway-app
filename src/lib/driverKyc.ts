@@ -36,7 +36,8 @@ export const DRIVER_DOCS: DocSpec[] = [
     hint: "A clear, friendly photo of your face, no sunglasses. Travellers see it once you're confirmed for their trip.",
     labelEs: "Su foto",
     hintEs: "Una foto clara y amable de su cara, sin lentes de sol. Los clientes la ven cuando usted queda confirmado para su viaje.",
-    required: true,
+    // Travellers see it as a picture: a PDF would show as a broken image (launch rehearsal, 2026-12-31).
+    required: true, imageOnly: true,
   },
   { key: "id_front", label: "Cédula or passport: front", labelEs: "Cédula o pasaporte: frente", required: true },
   {
@@ -81,6 +82,11 @@ export const VEHICLE_DOCS: DocSpec[] = [
 /** Photo count rules live with the other photo rules (no imports there, so tests run it directly). */
 import { MAX_VEHICLE_PHOTOS, MIN_VEHICLE_PHOTOS } from "./vehiclePhotos";
 export { MAX_VEHICLE_PHOTOS, MIN_VEHICLE_PHOTOS };
+
+/** True when `key` is a photo-only document (face photo, plate photo) and the uploaded file is a PDF. Checked on the server too. */
+export function photoOnlyRefused(key: string, path: string): boolean {
+  return Boolean([...DRIVER_DOCS, ...VEHICLE_DOCS].find((d) => d.key === key)?.imageOnly) && /\.pdf$/i.test(path);
+}
 
 export const DRIVER_DOC_KEYS = new Set(DRIVER_DOCS.map((d) => d.key));
 export const VEHICLE_DOC_KEYS = new Set(VEHICLE_DOCS.map((d) => d.key));

@@ -74,6 +74,29 @@ export function sanitizeSearch(raw: string): string {
     .trim();
 }
 
+/** Letters that are often typed without their accent, with every form the name may be stored in. */
+const ACCENT_FORMS: Record<string, string> = {
+  a: "aáàâäãÁÀÂÄÃ",
+  e: "eéèêëÉÈÊË",
+  i: "iíìîïÍÌÎÏ",
+  o: "oóòôöõÓÒÔÖÕ",
+  u: "uúùûüÚÙÛÜ",
+  n: "nñÑ",
+  c: "cçÇ",
+};
+
+/**
+ * A cleaned search text (sanitizeSearch) as a pattern for the database's case-blind match (`imatch`)
+ * that also ignores accents, both ways: "rodriguez" finds "Rodríguez" and "Peña" finds "Pena".
+ * Each of a e i o u n c stands for all its accented forms; "." and "+" (emails) match only
+ * themselves. sanitizeSearch already removed everything else that means something in a pattern.
+ */
+export function accentBlindPattern(q: string): string {
+  return [...sanitizeSearch(q).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()]
+    .map((ch) => (ACCENT_FORMS[ch] ? `[${ACCENT_FORMS[ch]}]` : ch === "." || ch === "+" ? `[${ch}]` : ch))
+    .join("");
+}
+
 /** Default sort: upcoming windows oldest-first (next pickup on top); past and "all" newest-first. */
 export function defaultSort(range: RangeId): "asc" | "desc" {
   return range === "past" || range === "all" ? "desc" : "asc";

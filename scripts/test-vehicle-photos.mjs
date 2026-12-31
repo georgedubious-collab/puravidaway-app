@@ -112,6 +112,17 @@ const actions = read("src/app/driver/actions.ts");
 check("actions check the folder", /if \(!isOwnVehiclePath\(meId, vehicleId, path\)\)/.test(actions), true);
 check("storage file deleted only after the list is saved", actions.indexOf('.remove([path])') > actions.indexOf("update({ photos: next.photos })"), true);
 
+// --- The driver's face photo is a photo, never a PDF (launch rehearsal, 2026-12-31) ---------------
+// A PDF uploaded as "Su foto" was accepted and the traveller saw a broken picture.
+check("face photo: a PDF is refused", kycLib.photoOnlyRefused("driver_photo", `${ME}/driver_photo-1.pdf`), true);
+check("face photo: PDF in capitals is refused", kycLib.photoOnlyRefused("driver_photo", `${ME}/driver_photo-1.PDF`), true);
+check("face photo: a photo is fine", ["jpg", "jpeg", "png", "webp", "heic"].map((e) => kycLib.photoOnlyRefused("driver_photo", `${ME}/driver_photo-1.${e}`)), [false, false, false, false, false]);
+check("plate photo: a PDF is still refused", kycLib.photoOnlyRefused("plate_photo", `${ME}/vehicles/${V}/plate_photo-1.pdf`), true);
+check("licence, cédula and insurance may still be a PDF", ["license", "id_front", "criminal_record", "insurance"].map((k) => kycLib.photoOnlyRefused(k, `${ME}/${k}-1.pdf`)), [false, false, false, false]);
+check("website: both document savers refuse on the server", (actions.match(/photoOnlyRefused\(key, path\)/g) ?? []).length, 2);
+check("website: the face photo's upload button takes photos only", (read("src/app/driver/page.tsx").match(/imageOnly=\{doc\.imageOnly\}/g) ?? []).length, 2);
+check("driver app's documents route runs the same checked action", /attachDriverDocument\(/.test(read("src/app/api/v1/driver/documents/route.ts")), true);
+
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);
 process.exit(failures.length ? 1 : 0);

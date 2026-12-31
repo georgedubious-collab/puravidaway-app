@@ -112,12 +112,27 @@ for (const purpose of ["booking", "driver"]) {
   check("trips replies look the same", [a.status, a.message, a.neutral], [b.status, b.message, b.neutral]);
 }
 
+// --- language of the /login page (loginLang in src/lib/teamLang.ts) ----------------------
+{
+  const { loginLang } = await import("../src/lib/teamLang.ts");
+  // The saved ES | EN choice of the team pages and driver portal always wins.
+  check("login page: saved Spanish", loginLang("es", "/auth/landing"), "es");
+  check("login page: saved English, on the way to the driver portal", loginLang("en", "/driver"), "en");
+  // Nothing chosen: Spanish on the way to the driver portal or the team pages (Spanish by default), English otherwise.
+  for (const next of ["/driver", "/driver/trips/abc", "/admin", "/admin/bookings?status=new"]) check(`login page: no choice, ${next}`, loginLang(null, next), "es");
+  for (const next of ["/auth/landing", "/", "/trip/abc", "/drivers", "/administrator"]) check(`login page: no choice, ${next}`, loginLang(undefined, next), "en");
+  check("login page: junk cookie counts as no choice", loginLang("fr", "/"), "en");
+}
+
 // --- login: existing accounts only -------------------------------------------------------
 {
   const { deps, log } = world();
   const out = await ac.handleCodeRequest(req({ channel: "web", purpose: "login" }), deps);
   check("login, unknown email: not created, not sent, neutral", [out.ok, out.neutral, log.created.length, log.sent.length], [true, true, 0, 0]);
-  check("login neutral message", out.message, "If this email has an account, we've sent it a sign-in link.");
+  // The email carries a 6-digit code, so the reply says "code" (it said "sign-in link"; launch rehearsal, 2026-12-31).
+  check("login neutral message", out.message, "If this email has an account, we've sent it a 6-digit code.");
+  const es = await ac.handleCodeRequest(req({ channel: "web", purpose: "login", lang: "es" }), deps);
+  check("login neutral message (es)", es.message, "Si este correo tiene una cuenta, le enviamos un código de 6 dígitos.");
 }
 {
   const { deps, log } = world({ users: { "ana@example.com": { id: "u1", confirmed: true } } });

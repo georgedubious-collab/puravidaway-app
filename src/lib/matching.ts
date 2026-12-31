@@ -7,6 +7,7 @@
  * and the driver job board.
  */
 import { AREA_IDS, HUBS, routeMinutes, type AreaId, type HubId } from "./catalog";
+import { HUB_NAMES_ES } from "./catalogEs";
 import { isStoredCustomStop } from "./customStops";
 import { scheduledParts } from "./dates";
 
@@ -132,8 +133,9 @@ export function compareRanks(a: number[], b: number[]): number {
 }
 
 export function townName(id: string | null | undefined, lang: "en" | "es" = "en"): string {
+  const hub = HUBS.find((h) => h.id === id);
   return (
-    HUBS.find((h) => h.id === id)?.name ??
+    (hub ? (lang === "es" ? HUB_NAMES_ES[hub.id] : hub.name) : undefined) ??
     (id === "SouthNicoya" ? (lang === "es" ? "Sur de Nicoya" : "Southern Nicoya") : (id ?? "—"))
   );
 }

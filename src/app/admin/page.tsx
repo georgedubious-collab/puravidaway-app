@@ -2,7 +2,7 @@ import Link from "next/link";
 import { StatusChip } from "@/components/admin/chips";
 import { Card, CountBadge, DataTable, EmptyState, Icon, PhoneHeader, PhoneSectionTitle, Td, Th, btn, link } from "@/components/admin/ui";
 import { greeting, isPaidRequest, monthBounds, pctChange, phoneFilterHref, statusView, weeklyCounts, weekStart } from "@/lib/adminBookings";
-import { bookingTitle, pickupDay, shortPlace, vehicleClassName } from "@/lib/adminDisplay";
+import { bookingTitle, pickupDay, vehicleClassName } from "@/lib/adminDisplay";
 import { nextStep, nextStepText } from "@/lib/adminPhone";
 import { agoText, isLiveTrip, isStaleLocation, liveMapHref } from "@/lib/liveTrips";
 import { shortName } from "@/lib/sign";
@@ -290,7 +290,7 @@ export default async function AdminDashboard({ searchParams }: { searchParams: P
     return { text: `${short} · ${b.en_route_at ? t("en camino", "on the way") : t("aún no sale", "not set off yet")}${eta}`, ok: true };
   };
   const tripTitle = (b: Pick<BookingRow, "service_type" | "origin" | "destination" | "catalog_item_id">) =>
-    b.service_type === "transfer" ? `${shortPlace(b.origin)} → ${shortPlace(b.destination)}` : bookingTitle(b, catalog, lang);
+    bookingTitle(b, catalog, lang);
 
   const weeklyCard = (
     <Card>

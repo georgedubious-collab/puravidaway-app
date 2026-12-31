@@ -9,8 +9,8 @@ export function driveWithUsMeta(lang: PublicLang) {
     title: t(lang, "Drive with us", "Conduzca con nosotros"),
     description: t(
       lang,
-      "Drive private transfers for travellers visiting Costa Rica. Choose your trips, send your own price, and keep up to 80% of every trip. Apply in two minutes.",
-      "Conduzca traslados privados para turistas que visitan Costa Rica. Elija sus viajes, envíe su propio precio y reciba hasta el 80% de cada viaje. Aplique en dos minutos.",
+      "Drive private transfers for travellers visiting Costa Rica. Choose your trips, see what each one pays before you ask for it, and keep up to 80% of every trip. Apply in two minutes.",
+      "Conduzca traslados privados para turistas que visitan Costa Rica. Elija sus viajes, vea lo que paga cada uno antes de pedirlo y reciba hasta el 80% de cada viaje. Aplique en dos minutos.",
     ),
   };
 }
@@ -27,8 +27,8 @@ export function DriveWithUsPage({ lang }: { lang: PublicLang }) {
     [
       "You choose your trips",
       "Usted elige sus viajes",
-      "See the open trips in the app and send your offer for the ones you want.",
-      "Vea los viajes disponibles en la app y envíe su oferta por los que quiera.",
+      "Each open trip in the app shows what it pays. Tap \"I want it\" on the ones you want and our team picks a driver.",
+      "Cada viaje disponible en la app muestra lo que se le paga. Toque «Lo quiero» en los que le interesen y nuestro equipo elige al conductor.",
     ],
     [
       "Booked ahead",
@@ -68,8 +68,8 @@ export function DriveWithUsPage({ lang }: { lang: PublicLang }) {
         <p>
           {t(
             lang,
-            "Private transfers booked ahead by travellers visiting Costa Rica. You choose which trips to take and the price you ask for each one.",
-            "Traslados privados reservados con anticipación por turistas que visitan Costa Rica. Usted elige qué viajes tomar y el precio que pide por cada uno.",
+            "Private transfers booked ahead by travellers visiting Costa Rica. You choose which trips to ask for, and each one shows what it pays before you decide.",
+            "Traslados privados reservados con anticipación por turistas que visitan Costa Rica. Usted elige qué viajes pedir, y cada uno muestra lo que se le paga antes de decidir.",
           )}
         </p>
       }

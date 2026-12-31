@@ -59,6 +59,28 @@ const T1 = "40000000-0000-0000-0000-000000000001";
 const D1 = "00000000-0000-0000-0000-00000000000d";
 eq("or filter: code, trips, drivers", a.searchOrFilter("ana", [T1, T1, "nope"], [D1]),
   `booking_ref.ilike."*ana*",trip_id.in.(${T1}),assigned_driver_id.in.(${D1})`);
+// The name search ignores accents both ways: "rodriguez" finds "Rodríguez" (launch rehearsal, 2026-12-31).
+{
+  const finds = (q, name) => new RegExp(a.accentBlindPattern(a.sanitizeSearch(q)), "i").test(name);
+  eq("typed without accents finds the accented name", [finds("rodriguez", "María Rodríguez-Villalobos"), finds("pena", "Ana Peña"), finds("jose perez", "José Pérez")], [true, true, true]);
+  eq("typed with accents finds the plain name", [finds("Rodríguez", "maria rodriguez"), finds("Peña", "ANA PENA")], [true, true]);
+  eq("capital accented letters too", finds("angel", "Ángel Núñez"), true);
+  eq("other names are not found", [finds("rodriguez", "Rodrigo Gómez"), finds("pena", "Pedro Pina")], [false, false]);
+  eq("an email is searched as written: the dot and plus are not wildcards", [finds("ana.o'neil+trip@example.com", "ana.o'neil+trip@example.com"), finds("a.b", "axb"), finds("a+b", "aab")], [true, false, false]);
+  eq("the pattern holds nothing that could change the query", /["(),\\*%]/.test(a.accentBlindPattern(a.sanitizeSearch('x"),status.eq.(cancelled*%\\'))), false);
+  eq("empty search, empty pattern", a.accentBlindPattern(""), "");
+  const { readFileSync } = await import("node:fs");
+  const server = readFileSync(new URL("../src/lib/adminBookingsServer.ts", import.meta.url), "utf8");
+  eq("the list looks names up with the accent-blind pattern", /guest_name\.imatch\./.test(server) && /accentBlindPattern\(q\)/.test(server), true);
+}
+// Phone width: a long red badge wraps and the example price table scrolls in its own box (launch rehearsal, 2026-12-31).
+{
+  const { readFileSync } = await import("node:fs");
+  const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  eq("a Chip can wrap", /wrap \? "rounded-2xl" : "whitespace-nowrap rounded-full"/.test(read("../src/components/admin/ui.tsx")), true);
+  eq("the 'No puede tomar viajes' badge wraps", /<Chip tone="red" wrap>\{t\("No puede tomar viajes/.test(read("../src/app/admin/drivers/[id]/page.tsx")), true);
+  eq("the example price table scrolls inside its box", /<div className="mt-4 overflow-x-auto">\s*<table className="w-full text-sm">/.test(read("../src/app/admin/pricing/page.tsx")), true);
+}
 eq("or filter never lets a quote through", a.searchOrFilter('x"),status.eq.(cancelled', [], []).includes('"),'), false);
 
 // --- Date windows (Costa Rica) -------------------------------------------------------------------

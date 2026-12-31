@@ -11,6 +11,7 @@ import { makeT, type TeamLang } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 import { getCatalog } from "@/lib/catalogSource";
 import { bookedItemName } from "@/lib/catalog";
+import { placeNameFor, rideLine } from "@/lib/catalogEs";
 import { formatTime12h, scheduledParts } from "@/lib/dates";
 import { coordsOf, storedLine } from "@/lib/liveMap";
 import { pickupToDropoffLines } from "@/lib/liveRoute";
@@ -99,7 +100,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
   });
   const what = (b: Row) =>
     b.service_type === "transfer"
-      ? `${(b.origin ?? "—").split(",")[0]} → ${(b.destination ?? "—").split(",")[0]}`
+      ? `${(placeNameFor(b.origin, lang) || "—").split(",")[0]} → ${(placeNameFor(b.destination, lang) || "—").split(",")[0]}`
       : ((catalog && bookedItemName(catalog.dayTours, b.catalog_item_id, lang)) ?? t("Tour", "Tour"));
   const timeOf = (iso: string | null | undefined) => formatTime12h(scheduledParts(iso)?.time ?? "", lang);
   // Around the pickup: heading there (estimates apply), arrived, or arrived and driving off without "Cliente recogido".
@@ -191,8 +192,8 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
                 )}
                 <li className="text-[#33443C]">
                   {focused.status === "in_progress"
-                    ? `${t("Destino", "Drop-off")}: ${focused.service_type === "transfer" ? (focused.destination ?? "—") : what(focused)}`
-                    : `${t("Recogida", "Pickup")}: ${focused.service_type === "transfer" ? (focused.origin ?? "—") : (focused.pickup_place || t("(no indicada)", "(not given)"))}`}
+                    ? `${t("Destino", "Drop-off")}: ${focused.service_type === "transfer" ? (placeNameFor(focused.destination, lang) || "—") : what(focused)}`
+                    : `${t("Recogida", "Pickup")}: ${focused.service_type === "transfer" ? (placeNameFor(focused.origin, lang) || "—") : (focused.pickup_place || t("(no indicada)", "(not given)"))}`}
                 </li>
                 <li className={fLoc && !isStaleLocation(fLoc.recorded_at, now) ? "text-[#047857]" : "font-semibold text-amber-700"}>
                   {fLoc
@@ -302,7 +303,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
                 <Link href={`/admin/bookings/${b.id}`} className={`font-mono ${link}`}>{b.booking_ref}</Link> <StatusChip status={b.status} lang={lang} />
               </p>
               <h2 className="font-extrabold text-[#14231C]">
-                {b.service_type === "transfer" ? `${b.origin} → ${b.destination}` : "Tour"}
+                {b.service_type === "transfer" ? rideLine(b.origin, b.destination, lang) : "Tour"}
               </h2>
               <p className="text-sm text-[#33443C]">
                 <Link href={`/admin/drivers/${b.assigned_driver_id}`} className={link}>

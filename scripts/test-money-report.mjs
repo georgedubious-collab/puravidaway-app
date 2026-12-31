@@ -315,8 +315,10 @@ eq("ferries", rep.split.passThroughCents, 30 * 100);
 eq("ferries recorded on 4 of 5 bookings", rep.split.passThroughKnown, 4);
 eq("night premium", rep.split.nightCents, 15 * 100);
 eq("cash collected by drivers", rep.drivers.cashCollectedCents, 220 * 100);
-eq("to settle: we owe $160 on 1, driver owes $60 on 2", rep.drivers.toSettle, { weOweCents: 16000, theyOweCents: 6000, trips: 2 });
-eq("settled: $200 paid on the tour", rep.drivers.settled, { weOweCents: 20000, theyOweCents: 0, trips: 1 });
+// Each amount carries its own trip count: the page said "les debemos (2 viajes) $160" although one of the two
+// was the cash trip where the driver owes us (launch rehearsal, 2026-12-31).
+eq("to settle: we owe $160 on 1, driver owes $60 on 2", rep.drivers.toSettle, { weOweCents: 16000, theyOweCents: 6000, trips: 2, weOweTrips: 1, theyOweTrips: 1 });
+eq("settled: $200 paid on the tour", rep.drivers.settled, { weOweCents: 20000, theyOweCents: 0, trips: 1, weOweTrips: 1, theyOweTrips: 0 });
 eq("settlement matches /admin/payouts maths", Math.round(settlementUsd({ driver_payout: 160, cash_to_collect: 220 }) * 100), -6000);
 eq("refunds (test booking left out)", rep.refunds, { bookings: 2, receivedCents: 20000, owedCents: 12000, paidCents: 5000, stillToPayCents: 7000, keptCents: 8000 });
 eq("promo totals and split", [rep.promos.bookings, rep.promos.discountCents, rep.promos.platformCents, rep.promos.driverCents], [1, 2000, 1000, 1000]);
@@ -347,6 +349,19 @@ eq("impossible date → default month", mr.parseReportPeriod({ from: "2026-02-30
 eq("bad month → default month", mr.parseReportPeriod({ month: "2026-13" }, TODAY).month, "2026-11");
 eq("change %", [mr.changePct(150, 100), mr.changePct(50, 100), mr.changePct(5, 0)], [50, -50, null]);
 eq("bars", [mr.barPct(50, 100), mr.barPct(0, 100), mr.barPct(1, 1000), mr.barPct(5, 0)], [50, 0, 2, 0]);
+
+// Counts on the team pages read "1 viaje", "2 viajes", never "1 viajes" or "viaje(s)" (launch rehearsal, 2026-12-31).
+{
+  const { countOf } = await import("../src/lib/teamLang.ts");
+  const { readFileSync } = await import("node:fs");
+  const trips = (n, lang) => countOf(n, lang, ["viaje", "viajes"], ["trip", "trips"]);
+  eq("singular and plural, Spanish and English", [trips(1, "es"), trips(0, "es"), trips(3, "es"), trips(1, "en"), trips(2, "en")], ["1 viaje", "0 viajes", "3 viajes", "1 trip", "2 trips"]);
+  const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const pages = ["../src/app/admin/drivers/page.tsx", "../src/app/admin/drivers/[id]/page.tsx", "../src/app/admin/reports/page.tsx"].map(read).join("\n");
+  eq("no '(s)' plurals left on the drivers and reports pages", /\w\(s\)/.test(pages), false);
+  eq("reports: each settlement line counts its own trips", [/toSettle\.weOweTrips/.test(pages), /toSettle\.theyOweTrips/.test(pages), /settled\.weOweTrips/.test(pages), /settled\.theyOweTrips/.test(pages), /toSettle\.trips|settled\.trips/.test(pages)], [true, true, true, true, false]);
+  eq("job posting line has no double full stop", /cada publicación dura/.test(read("../src/app/admin/bookings/[id]/page.tsx")) && !/lang\)\}\. Cada publicación|lang\)\}\. Each posting/.test(read("../src/app/admin/bookings/[id]/page.tsx")), true);
+}
 
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);

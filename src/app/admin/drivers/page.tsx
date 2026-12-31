@@ -14,7 +14,7 @@ import {
 } from "@/lib/driverKyc";
 import { scorecard, type ScoreTrip } from "@/lib/scorecard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { makeT } from "@/lib/teamLang";
+import { countOf, makeT } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 
 type Row = DriverRecord & {
@@ -143,14 +143,14 @@ export default async function DriversPage() {
                           {r.profiles?.email} ·{" "}
                           {lang === "en" ? `${nv} vehicle${nv === 1 ? "" : "s"}` : `${nv} vehículo${nv === 1 ? "" : "s"}`} ·{" "}
                           {kycStatusLabel(r.kyc_status, lang)}
-                          {check > 0 && (lang === "en" ? ` · ${check} vehicle(s) to check` : ` · ${check} vehículo(s) por revisar`)}
+                          {check > 0 && ` · ${countOf(check, lang, ["vehículo por revisar", "vehículos por revisar"], ["vehicle to check", "vehicles to check"])}`}
                         </span>
                       </span>
                       <span className="flex flex-wrap items-center gap-1.5">
                         {sc && (
                           <span className="text-xs font-semibold text-[#33443C]" title={t("Viajes completados · en 30 días · calificación · alertas de retraso", "Trips completed · in 30 days · rating · lateness alerts")}>
-                            {sc.completedAll} {t("viajes", "trips")} ({sc.completed30} {t("en 30 d", "in 30 d")}) · {r.rating_count ? `★ ${Number(r.rating_avg).toFixed(1)}` : t("★ nuevo", "★ new")}
-                            {sc.alerts > 0 ? ` · ⚠ ${sc.alerts} ${t("alertas", "alerts")}` : ""}
+                            {countOf(sc.completedAll, lang, ["viaje", "viajes"], ["trip", "trips"])} ({sc.completed30} {t("en 30 d", "in 30 d")}) · {r.rating_count ? `★ ${Number(r.rating_avg).toFixed(1)}` : t("★ nuevo", "★ new")}
+                            {sc.alerts > 0 ? ` · ⚠ ${countOf(sc.alerts, lang, ["alerta", "alertas"], ["alert", "alerts"])}` : ""}
                           </span>
                         )}
                         {todo > 0 ? (

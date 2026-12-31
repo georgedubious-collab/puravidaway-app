@@ -215,6 +215,26 @@ eq("long names are cut", d.shortPlace("A very long hotel name that goes on, Town
   eq("dispatch and team cards: the real town", [d.shortPlace(PUNTARENAS, oc), d.shortPlace(SANTA_ELENA, dc), d.shortPlace("La Fortuna / Arenal", { place_id: "hub:Arenal", town: "Arenal" })], ["Puntarenas", "Monteverde", "La Fortuna"]);
   const ad = await import("../src/lib/adminDisplay.ts");
   eq("team list skips a plus code as the place's first part", [ad.shortPlace(PUNTARENAS), ad.shortPlace("Arenas Del Mar Resort, Rd to Arenas")], ["P.º de los Turistas", "Arenas Del Mar Resort"]);
+  // Spanish team and driver pages name our towns and vehicle types in Spanish (launch rehearsal, 2026-12-31):
+  // they showed "SJO Airport / San José" and "Standard Sedan" next to "Aeropuerto SJO / San José" and "Sedán Estándar".
+  eq("a town by id: Spanish name in Spanish, English name in English", [md.townName("SJO", "es"), md.townName("Monteverde", "es"), md.townName("SJO", "en"), md.townName("SJO"), md.townName("SouthNicoya", "es"), md.townName(null, "es")],
+    ["Aeropuerto SJO / San José", "Bosque nuboso de Monteverde", "SJO Airport / San José", "SJO Airport / San José", "Sur de Nicoya", "—"]);
+  const ce = await import("../src/lib/catalogEs.ts");
+  const ride = { service_type: "transfer", origin: "SJO Airport / San José", destination: "Liberia Airport (LIR)", catalog_item_id: null };
+  eq("team booking title: our towns in the page's language, short and long", [
+    ad.bookingTitle(ride, BUILT_IN_CATALOG, "es"), ad.bookingTitle(ride, BUILT_IN_CATALOG, "es", false), ad.bookingTitle(ride, BUILT_IN_CATALOG, "en"),
+  ], ["Aeropuerto SJO / San José → Aeropuerto de Liberia (LIR)", "Aeropuerto SJO / San José → Aeropuerto de Liberia (LIR)", "SJO Airport / San José → Liberia Airport (LIR)"]);
+  eq("team booking title: a typed address stays as written", [
+    ad.bookingTitle({ ...ride, origin: "Arenas Del Mar Resort, Rd to Arenas", destination: "Monteverde Cloud Forest" }, BUILT_IN_CATALOG, "es"),
+    ad.bookingTitle({ ...ride, origin: "Arenas Del Mar Resort, Rd to Arenas", destination: null }, BUILT_IN_CATALOG, "es", false),
+  ], ["Arenas Del Mar Resort → Bosque nuboso de Monteverde", "Arenas Del Mar Resort, Rd to Arenas → —"]);
+  eq("ride line for other team and driver pages", [ce.rideLine("SJO Airport / San José", "Hotel Tabacón, La Fortuna", "es"), ce.rideLine("SJO Airport / San José", null, "en")],
+    ["Aeropuerto SJO / San José → Hotel Tabacón, La Fortuna", "SJO Airport / San José → —"]);
+  eq("vehicle type: Spanish name in Spanish, English in English", [
+    ad.vehicleClassName("sedan", BUILT_IN_CATALOG, "es"), ad.vehicleClassName("economy", BUILT_IN_CATALOG, "es"), ad.vehicleClassName("van", BUILT_IN_CATALOG, "es"),
+    ad.vehicleClassName("sedan", BUILT_IN_CATALOG, "en"), ad.vehicleClassName(null, BUILT_IN_CATALOG, "es"),
+  ], ["Sedán Estándar", "Sedán Económico", "Van privada", "Standard Sedan", "—"]);
+  eq("a vehicle name the team changed in /admin/pricing is shown as they wrote it", ad.vehicleClassName("sedan", { vehicles: [{ id: "sedan", name: "Sedan Plus" }] }, "es"), "Sedan Plus");
   // Every driver-facing route label uses the real town.
   const src = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   eq("job board page, driver app, job alerts and the money report use the real town", [

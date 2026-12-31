@@ -15,7 +15,7 @@ import { formatScheduledAt, nowMs, scheduledParts, todayInCostaRica } from "@/li
 import { canTakeTrips, type DriverRecord, type VehicleRecord } from "@/lib/driverKyc";
 import { prefMismatches, prefsSummary } from "@/lib/preferences";
 import { signShown } from "@/lib/sign";
-import { categoryLabel, isVehicleCategory, jobClassLabel, vehicleCanServe } from "@/lib/vehicleEligibility";
+import { categoryLabel, isVehicleCategory, vehicleCanServe } from "@/lib/vehicleEligibility";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { compareRanks, nearHome, offerRank, ratingBand, returnMatch, townName, townOf, type ReturnMatch, type TripLike } from "@/lib/matching";
@@ -25,7 +25,7 @@ import { acceptOffer, repostJob, updateBooking } from "../actions";
 import { AUTO_REPOST_HOURS, POSTING_WINDOW_MINUTES, canRepost, postingLabel, postingMinutesLeft, postingState } from "@/lib/postingWindow";
 // CRM part 3 (2026-11-12): customer link, WhatsApp card, cancel + refund, team name sign.
 import { customerHref, customerKey } from "@/lib/customers";
-import { localizeCatalog, placeNameFor } from "@/lib/catalogEs";
+import { localizeCatalog, placeNameFor, rideLine } from "@/lib/catalogEs";
 import { formatScheduledAtFor } from "@/lib/dates";
 import { SITE_URL } from "@/lib/email";
 import { parsePublicLang } from "@/lib/publicLang";
@@ -44,7 +44,7 @@ import { EditTripCard } from "./EditTripCard";
 // The admin on a phone (2026-11-13): summary first, a sticky action bar (src/lib/adminPhone.ts).
 import { Icon, PhoneSectionTitle, SoftChip } from "@/components/admin/ui";
 import { statusView } from "@/lib/adminBookings";
-import { shortPlace } from "@/lib/adminDisplay";
+import { shortPlaceIn, vehicleClassName } from "@/lib/adminDisplay";
 import { primaryAction, publishFields, secondaryActions } from "@/lib/adminPhone";
 import { assignmentKey, editFingerprint, keepCurrentOption, pickupStillAhead } from "@/lib/bookingSave";
 import { busySpan, durationText } from "@/lib/dispatch";
@@ -258,7 +258,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
   const categoryMismatch =
     assignedVehicle && b.vehicle_class && !vehicleCanServe(assignedVehicle.vehicle_class, b.vehicle_class) ? assignedVehicle : null;
   const bookedClassName = b.vehicle_class
-    ? (catalog.vehicles.find((v) => v.id === b.vehicle_class)?.name ?? jobClassLabel(b.vehicle_class, lang))
+    ? vehicleClassName(b.vehicle_class, catalog, lang)
     : "";
   // An offer sent before the vehicle was tagged can end up in a category that doesn't cover the job.
   const offerCategoryProblem = (vehicleId: string | null) => {
@@ -278,7 +278,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
     Boolean((drivers ?? []).flatMap((d) => d.driver_vehicles).find((x) => x.id === vehicleId)?.is_electric);
   const name =
     b.service_type === "transfer"
-      ? `${b.origin} → ${b.destination}`
+      ? rideLine(b.origin, b.destination, lang)
       : (bookedItemName(catalog.dayTours, b.catalog_item_id, lang) ?? b.catalog_item_id);
   const stops = (b.sightseeing_stops ?? [])
     .map((s) => savedStopLabel(s, catalog.stops))
@@ -404,7 +404,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               <li className="flex gap-3">
                 <span aria-hidden className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-[#047857]" />
                 <span className="min-w-0 break-words">
-                  <b>{shortPlace(b.origin)}</b>
+                  <b>{shortPlaceIn(b.origin, lang)}</b>
                   {restOf(b.origin) ? ` · ${restOf(b.origin)}` : ""}
                 </span>
               </li>
@@ -425,7 +425,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               <li className="flex gap-3">
                 <span aria-hidden className="mt-1 h-2.5 w-2.5 shrink-0 rounded-[2px] bg-[#0B2E22]" />
                 <span className="min-w-0 break-words">
-                  <b>{shortPlace(b.destination)}</b>
+                  <b>{shortPlaceIn(b.destination, lang)}</b>
                   {restOf(b.destination) ? ` · ${restOf(b.destination)}` : ""}
                 </span>
               </li>
@@ -602,7 +602,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
           <DetailList>
             <Detail k={t("Recogida (hora de Costa Rica)", "Pickup (Costa Rica time)")} v={formatScheduledAt(b.scheduled_at, lang)} />
             {b.service_type === "transfer" && (
-              <Detail k={t("Tipo de vehículo", "Vehicle class")} v={catalog.vehicles.find((v) => v.id === b.vehicle_class)?.name ?? b.vehicle_class} />
+              <Detail k={t("Tipo de vehículo", "Vehicle class")} v={vehicleClassName(b.vehicle_class, catalog, lang)} />
             )}
             {b.passenger_count ? <Detail k={t("Pasajeros", "Passengers")} v={b.passenger_count} /> : null}
             {bagsForTeam(b.luggage_count, b.carry_on_count, lang) != null && (
@@ -750,8 +750,8 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
               <p className="text-[#5F6F67]">
                 {posting === "open"
                   ? t(
-                      `Los conductores la ven y pueden ofertar hasta ${formatScheduledAt(b.posting_closes_at ?? null, lang)}. Cada publicación dura ${POSTING_WINDOW_MINUTES} minutos.`,
-                      `Drivers see it and can offer until ${formatScheduledAt(b.posting_closes_at ?? null, lang)}. Each posting lasts ${POSTING_WINDOW_MINUTES} minutes.`,
+                      `Los conductores la ven y pueden ofertar hasta ${formatScheduledAt(b.posting_closes_at ?? null, lang)} (cada publicación dura ${POSTING_WINDOW_MINUTES} minutos).`,
+                      `Drivers see it and can offer until ${formatScheduledAt(b.posting_closes_at ?? null, lang)} (each posting lasts ${POSTING_WINDOW_MINUTES} minutes).`,
                     )
                   : t(
                       "Ya no está en la bolsa de trabajos y los conductores no pueden ofertar. Todavía necesita conductor: acepte una de las ofertas recibidas, asígnelo a mano o vuelva a publicarla por otra hora (se avisa de nuevo a los conductores).",

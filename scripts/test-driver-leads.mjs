@@ -76,6 +76,17 @@ eq("signed up wins over invited", d.leadView("invited", true), "registered");
 eq("signed up without an invite", d.leadView("new", true), "registered");
 eq("dismissed stays dismissed", d.leadView("dismissed", true), "dismissed");
 
+// No bidding since 2026-12-19: drivers see each trip's fixed payout and ask for it; they don't set a price
+// or send an offer. The "Drive with us" page and the invitation still said so (launch rehearsal, 2026-12-31).
+{
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync(new URL("../src/components/site/pages/DriveWithUsPage.tsx", import.meta.url), "utf8");
+  const bidding = /your offer|your own price|price you ask|su oferta|sus ofertas|su propio precio|precio que pide/i;
+  check("Drive with us page: no 'set your price / send your offer'", !bidding.test(page));
+  check("Drive with us page: says each trip shows what it pays", /shows what it pays/.test(page) && /muestra lo que se le paga/.test(page));
+  check("invitation email: no 'send your offers'", !bidding.test(all) && !/your offers/i.test(all));
+}
+
 for (const f of failures) console.log(`✗ ${f}`);
 console.log(`${pass} checks passed, ${failures.length} failed`);
 process.exit(failures.length ? 1 : 0);

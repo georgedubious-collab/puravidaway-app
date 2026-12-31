@@ -3,6 +3,7 @@ import { AdminActionForm } from "@/components/admin/AdminActionForm";
 import { Card, EmptyState, Notice, PageHeader, link } from "@/components/admin/ui";
 import { requireRole } from "@/lib/auth";
 import { usd } from "@/lib/bookings";
+import { rideLine } from "@/lib/catalogEs";
 import { formatScheduledAt } from "@/lib/dates";
 import { balanceText, settlementUsd } from "@/lib/settlement";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -102,7 +103,7 @@ export default async function PayoutsPage() {
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <Link href={`/admin/bookings/${r.id}`} className="hover:underline">
                     <span className="font-mono font-bold">{r.booking_ref}</span> · {formatScheduledAt(r.scheduled_at, lang)} ·{" "}
-                    {r.service_type === "transfer" ? `${r.origin} → ${r.destination}` : "Tour"}
+                    {r.service_type === "transfer" ? rideLine(r.origin, r.destination, lang) : "Tour"}
                   </Link>
                   <span className="text-right">
                     <span className="font-bold">

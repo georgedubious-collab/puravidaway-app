@@ -1,6 +1,7 @@
 /** Small display helpers shared by the admin panel, bookings list and CSV export. */
 import type { BookingRow } from "./bookings";
 import { bookedItemName } from "./catalog";
+import { placeNameFor, rideLine, vehicleNameFor } from "./catalogEs";
 import type { CatalogData } from "./catalogModel";
 import { addDays, formatShortDate, formatTime12h, scheduledParts } from "./dates";
 import type { TeamLang } from "./teamLang";
@@ -29,6 +30,11 @@ export function shortPlace(s: string | null | undefined): string {
   return first ?? parts[0] ?? "—";
 }
 
+/** shortPlace with our towns named in the page's language ("Aeropuerto SJO / San José"); a typed address stays as written. */
+export function shortPlaceIn(s: string | null | undefined, lang: TeamLang): string {
+  return shortPlace(placeNameFor(s, lang));
+}
+
 /** "SJO Airport → La Fortuna" for rides, the tour's name for tours. */
 export function bookingTitle(
   b: Pick<BookingRow, "service_type" | "origin" | "destination" | "catalog_item_id">,
@@ -37,7 +43,7 @@ export function bookingTitle(
   short = true,
 ): string {
   if (b.service_type === "transfer") {
-    return short ? `${shortPlace(b.origin)} → ${shortPlace(b.destination)}` : `${b.origin ?? "—"} → ${b.destination ?? "—"}`;
+    return short ? `${shortPlaceIn(b.origin, lang)} → ${shortPlaceIn(b.destination, lang)}` : rideLine(b.origin, b.destination, lang);
   }
   return bookedItemName(catalog.dayTours, b.catalog_item_id, lang) ?? b.catalog_item_id ?? "—";
 }
@@ -45,5 +51,6 @@ export function bookingTitle(
 /** The booked vehicle class as the team knows it ("Minivan (MPV)"); "—" on tours. */
 export function vehicleClassName(cls: string | null | undefined, catalog: Pick<CatalogData, "vehicles">, lang: TeamLang): string {
   if (!cls) return "—";
-  return catalog.vehicles.find((v) => v.id === cls)?.name ?? jobClassLabel(cls, lang);
+  const v = catalog.vehicles.find((x) => x.id === cls);
+  return v ? vehicleNameFor(v, lang) : jobClassLabel(cls, lang);
 }

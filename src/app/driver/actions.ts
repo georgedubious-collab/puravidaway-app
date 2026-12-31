@@ -4,7 +4,7 @@ import { AREA_IDS } from "@/lib/catalog";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { isValidYmd } from "@/lib/dates";
-import { DRIVER_DOC_KEYS, MAX_VEHICLE_PHOTOS, MIN_VEHICLE_PHOTOS, RENEWABLE, VEHICLE_DOC_KEYS, VEHICLE_DOCS } from "@/lib/driverKyc";
+import { DRIVER_DOC_KEYS, MAX_VEHICLE_PHOTOS, MIN_VEHICLE_PHOTOS, RENEWABLE, VEHICLE_DOC_KEYS, photoOnlyRefused } from "@/lib/driverKyc";
 import { InputError, runAction, type FormState } from "@/lib/forms/formState";
 import { hasContactDetails } from "@/lib/preferences";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -144,6 +144,8 @@ const uploadFailed = (t: T) => t("La subida falló. Intente de nuevo.", "Upload 
 const vehicleNotFound = (t: T) => t("No se encontró el vehículo.", "Vehicle not found.");
 const vehicleNotFoundReload = (t: T) => t("No se encontró el vehículo. Recargue la página.", "Vehicle not found. Reload the page.");
 const unknownDoc = (t: T) => t("Tipo de documento desconocido.", "Unknown document type.");
+/** The face photo and the plate photo are pictures; the browser refuses a PDF first, this is the server's check. */
+const photoNotPdf = (t: T) => t("Use una foto (JPG, PNG, WEBP, HEIC), no un PDF.", "Use a photo (JPG, PNG, WEBP, HEIC), not a PDF.");
 
 /* ------------------------------ the person ------------------------------ */
 
@@ -201,6 +203,7 @@ export async function attachDriverDocument(key: string, path: string, renewed?: 
   return runAction(async () => {
     const me = await requireUser("/driver");
     if (!DRIVER_DOC_KEYS.has(key)) throw new InputError(unknownDoc(t));
+    if (photoOnlyRefused(key, path)) throw new InputError(photoNotPdf(t));
     if (!path.startsWith(`${me.id}/`) || path.includes("..")) throw new InputError(uploadFailed(t));
 
     const supabase = await db(t);
@@ -320,8 +323,7 @@ export async function attachVehicleDocument(vehicleId: string, key: string, path
   return runAction(async () => {
     const me = await requireUser("/driver");
     if (!VEHICLE_DOC_KEYS.has(key)) throw new InputError(unknownDoc(t));
-    if (VEHICLE_DOCS.find((d) => d.key === key)?.imageOnly && /\.pdf$/i.test(path))
-      throw new InputError(t("Use una foto (JPG, PNG, WEBP, HEIC), no un PDF.", "Use a photo (JPG, PNG, WEBP, HEIC), not a PDF."));
+    if (photoOnlyRefused(key, path)) throw new InputError(photoNotPdf(t));
     const { supabase, documents } = await vehicleFor(t, me.id, vehicleId, path);
     const patch: Record<string, unknown> = { documents: { ...documents, [key]: path } };
     const r = renewedValue(t, key, renewed);

@@ -30,6 +30,22 @@ for (const bad of [
   "tomorrow",
 ]) check(bad || "(empty)", isValidYmd(bad), false);
 
+// The Costa Rica day of a stored (UTC) moment: a payout settled at 11:50 pm on 30 Dec is "2026-12-30",
+// not the UTC date "2026-12-31" (launch rehearsal, 2026-12-31: "Liquidado el" showed tomorrow after 6 pm).
+const { costaRicaDay } = await import("../src/lib/dates.ts");
+const { readFileSync } = await import("node:fs");
+check("settled 11:50 pm Costa Rica", costaRicaDay("2026-12-31T05:50:00+00:00"), "2026-12-30");
+check("settled 5:59 pm Costa Rica", costaRicaDay("2026-12-30T23:59:59Z"), "2026-12-30");
+check("settled 6:00 pm Costa Rica", costaRicaDay("2026-12-31T00:00:00Z"), "2026-12-30");
+check("settled at midnight Costa Rica", costaRicaDay("2026-12-31T06:00:00Z"), "2026-12-31");
+check("no date", costaRicaDay(null), "");
+check("not a date", costaRicaDay("soon"), "");
+const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+check("driver earnings page shows the Costa Rica day", /costaRicaDay\(t\.driver_settled_at\)/.test(read("../src/app/driver/earnings/page.tsx")), true);
+check("driver earnings page no longer cuts the UTC text", /driver_settled_at\.slice/.test(read("../src/app/driver/earnings/page.tsx")), false);
+check("driver app earnings show the Costa Rica day", /crDayKey\(item\.driver_settled_at\)/.test(read("../apps/driver/src/screens/Earnings.tsx")), true);
+check("driver app earnings no longer cut the UTC text", /driver_settled_at\.slice/.test(read("../apps/driver/src/screens/Earnings.tsx")), false);
+
 console.log(`${passed} checks passed, ${failures.length} failed`);
 for (const f of failures) console.log("  ✗ " + f);
 process.exit(failures.length ? 1 : 0);

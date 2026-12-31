@@ -21,7 +21,7 @@ import {
 } from "@/lib/driverKyc";
 import { englishLevelLabel } from "@/lib/preferences";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { makeT, type TeamLang } from "@/lib/teamLang";
+import { countOf, makeT, type TeamLang } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 import { VEHICLE_CATEGORY_IDS, categoryHint, categoryLabel, isVehicleCategory } from "@/lib/vehicleEligibility";
 import { reviewDriver, reviewVehicle, setVehicleCategory } from "../actions";
@@ -161,10 +161,10 @@ export default async function DriverDetail({ params }: { params: Promise<{ id: s
         <Chip tone={d.kyc_status === "approved" ? "green" : d.kyc_status === "pending" ? "amber" : "red"}>{kycStatusLabel(d.kyc_status, lang)}</Chip>
         {d.needs_review && <Chip tone="amber">{t("Cambió desde la última revisión", "Changed since last review")}</Chip>}
         {d.review_hold && (
-          <Chip tone="red">{t("Pausado para trabajos nuevos hasta que revise los documentos nuevos", "Paused from new jobs until you check the new documents")}</Chip>
+          <Chip tone="red" wrap>{t("Pausado para trabajos nuevos hasta que revise los documentos nuevos", "Paused from new jobs until you check the new documents")}</Chip>
         )}
         {d.kyc_status === "approved" && !canTakeTrips(d, vehicles, today) && (
-          <Chip tone="red">{t("No puede tomar viajes: documentos vencidos o ningún vehículo aprobado", "Can't take trips: expired documents or no approved vehicle")}</Chip>
+          <Chip tone="red" wrap>{t("No puede tomar viajes: documentos vencidos o ningún vehículo aprobado", "Can't take trips: expired documents or no approved vehicle")}</Chip>
         )}
         {d.ict_permit_number &&
           (d.ict_verified ? (
@@ -187,7 +187,7 @@ export default async function DriverDetail({ params }: { params: Promise<{ id: s
           <Stat
             k={t("Sin alerta de retraso", "No lateness alert")}
             v={sc.onTimeShare != null ? `${sc.onTimeShare}%` : "—"}
-            sub={t(`${sc.alerts} viaje(s) con alerta`, `${sc.alerts} trip(s) with an alert`)}
+            sub={countOf(sc.alerts, lang, ["viaje con alerta", "viajes con alerta"], ["trip with an alert", "trips with an alert"])}
           />
           <Stat k={t("Se retiró tras aceptar", "Dropped out after accepting")} v={String(sc.dropOuts)} sub={t("registrado desde 12 nov 2026", "recorded from Nov 12, 2026")} />
           <Stat
@@ -432,7 +432,7 @@ export default async function DriverDetail({ params }: { params: Promise<{ id: s
                       v.has_wifi && "Wi-Fi",
                       v.stroller_space && t("espacio para coche de bebé", "stroller space"),
                       v.pet_friendly && t("mascotas", "pets"),
-                      v.child_seats > 0 && t(`${v.child_seats} asiento(s) para niños`, `${v.child_seats} child seat(s)`),
+                      v.child_seats > 0 && countOf(v.child_seats, lang, ["asiento para niños", "asientos para niños"], ["child seat", "child seats"]),
                     ]
                       .filter(Boolean)
                       .join(", ") || null

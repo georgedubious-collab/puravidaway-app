@@ -90,6 +90,11 @@ export function scheduledParts(iso: string | null | undefined): { ymd: string; t
   return { ymd: `${get("year")}-${get("month")}-${get("day")}`, time: `${get("hour")}:${get("minute")}` };
 }
 
+/** The Costa Rica calendar day (YYYY-MM-DD) of a stored moment; "" when there is none. Never cut the UTC text instead. */
+export function costaRicaDay(iso: string | null | undefined): string {
+  return scheduledParts(iso)?.ymd ?? "";
+}
+
 /**
  * A stored timestamp (bookings.scheduled_at comes back in UTC) shown as the
  * Costa Rica date and time, e.g. "2026-11-22 · 9:00 AM". Taking the first 10

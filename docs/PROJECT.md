@@ -84,7 +84,9 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   The Privacy Policy has its own "last updated" date (the `updated` prop) since its cookie and
   measurement paragraphs were added on 2026-11-11; those are part of the same pending review.
 - `legacy/index.html` — the original static prototype, kept as the **design reference**.
-- Logins: `/login` (email + 6-digit code), `src/proxy.ts` (session refresh on account pages),
+- Logins: `/login` (email + 6-digit code; Spanish or English with its own ES | EN switch: the saved
+  `team_lang` choice, else Spanish on the way to `/driver` or `/admin` and English otherwise,
+  `loginLang()` in `src/lib/teamLang.ts`), `src/proxy.ts` (session refresh on account pages),
   `src/lib/auth.ts` (`requireRole`). `/admin` (dashboard) and `/admin/users` (roles; "Add a team member" invites a new admin
   and creates the account, §4.2) are live once Supabase is connected.
 - **Sign-in codes are sent only by our server (2026-11-12, after bot sign-ups):** the website
@@ -177,7 +179,8 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   with hreflang).
   `NEXT_PUBLIC_SITE_URL` (default `https://www.costaricaprivatetransfers.com`) sets canonical and
   link-preview URLs; the preview image is `src/app/opengraph-image.tsx`. Custom 404 and error
-  pages (`not-found.tsx`, `error.tsx`, `global-error.tsx`). Vercel Web Analytics
+  pages (`not-found.tsx`, `error.tsx`, `global-error.tsx`); a wrong address under `/es` gets the
+  Spanish 404 (`src/app/es/not-found.tsx`, reached through the catch-all `src/app/es/[...notFound]`). Vercel Web Analytics
   (`@vercel/analytics`) is in the root layout and must be enabled in the Vercel dashboard.
 - **Marketing measurement, cookie banner in Europe only (2026-11-11, `docs/SEO.md` §7).** Off unless
   its id is set in Vercel (Production only): `NEXT_PUBLIC_GA_ID` (Google Analytics 4),
@@ -491,8 +494,8 @@ and error states, `AdminActionForm`).
   Mañana / 7 días) with "Asignar"; **Necesita atención** (no driver within 48 h, documents expiring
   ≤ 30 days, new applications / changes to check, flagged messages not reviewed, waiting for payment
   > 24 h, approved vehicles without a category or seats); bookings received per week (8 weeks).
-- **Bookings** (`/admin/bookings`): server-side search (code, traveller name/email, driver name; a
-  search covers all dates), status tabs with counts, pickup-date presets or exact dates, type and
+- **Bookings** (`/admin/bookings`): server-side search (code, traveller name/email, driver name; names
+  match with or without accents, "rodriguez" finds "Rodríguez"; a search covers all dates), status tabs with counts, pickup-date presets or exact dates, type and
   driver filters, sorted by pickup time, 25 per page with real pagination, colour status and payment
   chips. **Export CSV** (`/admin/bookings/export`, same filters, UTF-8 with BOM for Excel) — includes
   the traveller's name, email and phone (the team's own export; see §7.7), never card data.

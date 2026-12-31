@@ -145,9 +145,9 @@ const TONES: Record<Tone, string> = {
   red: "bg-[#FEE2E2] text-[#991B1B]",
 };
 
-export function Chip({ tone = "grey", children, title }: { tone?: Tone; children: React.ReactNode; title?: string }) {
+export function Chip({ tone = "grey", children, title, wrap }: { tone?: Tone; children: React.ReactNode; title?: string; /** A long sentence: let it wrap on a phone instead of widening the page. */ wrap?: boolean }) {
   return (
-    <span title={title} className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-extrabold ${TONES[tone]}`}>
+    <span title={title} className={`inline-flex items-center ${wrap ? "rounded-2xl" : "whitespace-nowrap rounded-full"} px-2.5 py-1 text-xs font-extrabold ${TONES[tone]}`}>
       {children}
     </span>
   );

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import { bookingStatusLabel, serviceLabel, usd, type DriverTrip } from "@/lib/bookings";
 import { bookedItemName } from "@/lib/catalog";
+import { rideLine } from "@/lib/catalogEs";
 import { getCatalog } from "@/lib/catalogSource";
 import { formatScheduledAt } from "@/lib/dates";
 import { lostAccess } from "@/lib/driverStatusMessages";
@@ -56,7 +57,7 @@ async function Trips() {
   const trips = data ?? [];
   const name = (b: DriverTrip) =>
     b.service_type === "transfer"
-      ? `${b.origin} → ${b.destination}`
+      ? rideLine(b.origin, b.destination, lang)
       : (bookedItemName(catalog.dayTours, b.catalog_item_id, lang) ?? t("Viaje", "Trip"));
 
   return (

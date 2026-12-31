@@ -143,6 +143,20 @@ export function placeNameFor(text: string | null | undefined, lang: PublicLang):
   return hub ? HUB_NAMES_ES[hub.id] : s;
 }
 
+/** "Aeropuerto SJO / San José → Hotel Tabacón" for a ride's stored ends, on the team and driver pages. */
+export function rideLine(origin: string | null | undefined, destination: string | null | undefined, lang: PublicLang): string {
+  return `${placeNameFor(origin, lang) || "—"} → ${placeNameFor(destination, lang) || "—"}`;
+}
+
+/**
+ * A vehicle type's name in `lang` ("Sedán Estándar"), from its catalog row. Like every text here,
+ * Spanish only while the name is still the seeded English one.
+ */
+export function vehicleNameFor(v: { id: string; name: string }, lang: PublicLang): string {
+  if (lang !== "es") return v.name;
+  return pick(v.name, VEHICLE_CLASSES.find((x) => x.id === v.id)?.name, VEHICLES_ES[v.id]?.name);
+}
+
 export function regionName(region: Region, lang: PublicLang): string {
   return (lang === "es" ? REGION_NAMES_ES : REGION_NAMES)[region];
 }
