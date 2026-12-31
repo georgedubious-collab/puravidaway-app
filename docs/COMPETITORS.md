@@ -268,7 +268,7 @@ Status as of 2026-11-08 in brackets.
    cancellation window (ICT permit shown as a per-driver badge, never a blanket claim; see
    PROJECT.md §10). **[Done: `RIDE_PROMISES` in `src/lib/trust.ts` — flight tracking on airport
    pickups, the name sign at arrivals on airport pickups (the traveller chooses the text, 2026-11-11;
-   Welcome Pickups-style meet and greet), 60 min free waiting, child seats free on request, refund if
+   Welcome Pickups-style meet and greet), free waiting (60 min after landing on airport pickups, 15 min elsewhere since 2026-12-30), child seats free on request, refund if
    cancelled up to 24 h before; luggage on each vehicle card.]** The driver's language is a per-ride request, **not** a
    blanket promise: a cheaper Spanish-speaking Economy class is planned.
 3. Sightseeing stops show duration and whether entrance fees are included. **[Done: free /

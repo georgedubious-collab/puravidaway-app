@@ -86,13 +86,13 @@ export function HowItWorksPage({ lang, cashFeeBps }: { lang: PublicLang; cashFee
     lang,
     [
       ["Flight tracking", "On airport pickups we follow your flight."],
-      ["60 min free waiting", "After your flight lands, or after your pickup time."],
+      ["Free waiting time", "60 minutes after your flight lands; 15 minutes after your pickup time at other addresses."],
       ["Child seats", "Free on request; tell us the children's ages."],
       ["Refundable cancellation", "Cancel up to 24 hours before pickup on rides and 1-day tours for a refund, minus the card fee."],
     ],
     [
       ["Seguimiento del vuelo", "En recogidas en el aeropuerto seguimos su vuelo."],
-      ["60 min de espera gratis", "Después de que aterriza su vuelo, o después de la hora de recogida."],
+      ["Tiempo de espera gratis", "60 minutos después de que aterriza su vuelo; 15 minutos después de la hora de recogida en otras direcciones."],
       ["Sillas para niños", "Gratis a solicitud; indíquenos las edades de los niños."],
       ["Cancelación con reembolso", "Cancele hasta 24 horas antes de la recogida en traslados y tours de un día y le reembolsamos, menos la comisión de la tarjeta."],
     ],
