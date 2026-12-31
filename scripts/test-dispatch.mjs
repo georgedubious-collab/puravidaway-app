@@ -22,6 +22,7 @@ registerHooks({
 const d = await import("../src/lib/dispatch.ts");
 const { routeMinutes, SIGHTSEEING_STOPS } = await import("../src/lib/catalog.ts");
 const { BUILT_IN_CATALOG } = await import("../src/lib/catalogModel.ts");
+const alertText = await import("../src/lib/jobAlertText.ts");
 
 let passed = 0;
 const failures = [];
@@ -389,6 +390,29 @@ eq("updateBooking keeps the internal notes when the calendar doesn't send them",
   const crmPhone = readFileSync(new URL("../src/lib/adminPhone.ts", import.meta.url), "utf8");
   eq("booking bar's map button uses the same rule", crmPhone.includes('if (isLiveTrip(b, ctx.now)) out.push("map")'), true);
   eq("phone day view keeps the calendar's clash rules (findClashes, no copy)", page.includes("ClashLine") && !/CLASH_BUFFER_MINUTES\s*\*/.test(page), true);
+}
+
+// ---- The "new job" alert to drivers (src/lib/jobAlertText.ts, rehearsal 2026-12-31) ----
+{
+  const job = { what: "La Fortuna → Monteverde", when: "2 de enero de 2027 · 9:30 a. m.", pax: 3, payout: 157.5 };
+  const es = alertText.jobAlertEmail({ ...job, lang: "es", first: "Vera", near: false });
+  const en = alertText.jobAlertEmail({ ...job, when: "2027-01-02 · 9:30 AM", lang: "en", first: "Vera", near: true });
+  const all = (m) => [m.subject, ...m.lines, m.button].join("\n");
+  eq("new-job email: the payout is exact, cents included (ES)", all(es).includes("$157.50") && !all(es).includes("$158"), true);
+  eq("new-job email: the payout is exact, cents included (EN)", all(en).includes("$157.50") && !all(en).includes("$158"), true);
+  eq("new-job email: Spanish for a Spanish driver", es.subject.startsWith("Nuevo viaje: La Fortuna → Monteverde") && es.lines[0] === "Hola Vera:" && es.button === "Ver el viaje", true);
+  eq("new-job email: no English left in the Spanish one", /New job|I want it|Payout|traveller|Hi /.test(all(es)), false);
+  eq("new-job email: says Lo quiero and the 1-hour window", /"Lo quiero"/.test(all(es)) && /1 hora/.test(all(es)), true);
+  eq("new-job email: English for a driver who chose English", en.subject.startsWith("New job: ") && en.lines[0] === "Hi Vera," && en.button === "See the job", true);
+  eq("new-job email: home-area line only when it starts in their area", [es.lines.length, en.lines.length], [3, 4]);
+  eq("new-job email: one traveller is singular", alertText.jobAlertEmail({ ...job, pax: 1, lang: "es", first: "", near: false }).lines.join(" ").includes("1 pasajero."), true);
+  const push = alertText.jobAlertPush({ ...job, lang: "es" });
+  eq("new-job push: exact payout", push.body.includes("pago $157.50"), true);
+  eq("new-job push: whole dollars stay whole", alertText.jobAlertPush({ ...job, payout: 150, lang: "en" }).body.includes("payout $150.00"), true);
+  const board = readFileSync(new URL("../src/app/driver/jobs/page.tsx", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../apps/driver/src/screens/Jobs.tsx", import.meta.url), "utf8");
+  eq("job board (site) does not round the payout", /Math\.round\(Number\(j\.driver_payout\)\)/.test(board), false);
+  eq("job board (app) does not round the payout", /Math\.round\(Number\(job\.driver_payout\)\)/.test(app), false);
 }
 
 if (failures.length) {
