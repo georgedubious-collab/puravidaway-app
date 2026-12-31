@@ -36,7 +36,7 @@ export function HowItWorksPage({ lang, cashFeeBps }: { lang: PublicLang; cashFee
       },
       {
         title: "See a fixed price",
-        text: "See a fixed price per vehicle, with the season already included, before you book. The price you see is the price you pay: no surge and no fuel surcharge.",
+        text: "See a fixed price per vehicle, with the season already included, before you book. The price you see is the price you pay, with no fuel surcharge.",
       },
       {
         title: "Send your request and choose how to pay",
@@ -62,7 +62,7 @@ export function HowItWorksPage({ lang, cashFeeBps }: { lang: PublicLang; cashFee
       },
       {
         title: "Vea un precio fijo",
-        text: "Vea un precio fijo por vehículo, con la temporada ya incluida, antes de reservar. El precio que ve es el que paga: sin tarifas dinámicas ni recargo por combustible.",
+        text: "Vea un precio fijo por vehículo, con la temporada ya incluida, antes de reservar. El precio que ve es el que paga, sin recargo por combustible.",
       },
       {
         title: "Envíe su solicitud y elija cómo pagar",
@@ -86,13 +86,13 @@ export function HowItWorksPage({ lang, cashFeeBps }: { lang: PublicLang; cashFee
     lang,
     [
       ["Flight tracking", "On airport pickups we follow your flight."],
-      ["60 min free waiting", "After your flight lands, or after your pickup time."],
+      ["Free waiting time", "60 minutes after your flight lands; 15 minutes after your pickup time at other addresses."],
       ["Child seats", "Free on request; tell us the children's ages."],
       ["Refundable cancellation", "Cancel up to 24 hours before pickup on rides and 1-day tours for a refund, minus the card fee."],
     ],
     [
       ["Seguimiento del vuelo", "En recogidas en el aeropuerto seguimos su vuelo."],
-      ["60 min de espera gratis", "Después de que aterriza su vuelo, o después de la hora de recogida."],
+      ["Tiempo de espera gratis", "60 minutos después de que aterriza su vuelo; 15 minutos después de la hora de recogida en otras direcciones."],
       ["Sillas para niños", "Gratis a solicitud; indíquenos las edades de los niños."],
       ["Cancelación con reembolso", "Cancele hasta 24 horas antes de la recogida en traslados y tours de un día y le reembolsamos, menos la comisión de la tarjeta."],
     ],

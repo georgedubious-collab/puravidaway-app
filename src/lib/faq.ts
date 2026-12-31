@@ -84,8 +84,8 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: "extras",
         q: { en: "Are there any extra charges?", es: "¿Hay cargos adicionales?" },
         a: {
-          en: "The price is confirmed before you pay: no surge and no fuel surcharge. Prices include the night premium when your pickup is at night, and ferry fares on routes that take the ferry. Entrance fees at sightseeing stops are shown on each stop: free, included, or paid at the gate.",
-          es: "El precio se confirma antes de pagar: sin tarifas dinámicas ni recargo por combustible. Los precios incluyen el recargo nocturno cuando la recogida es de noche y el ferry en las rutas que lo usan. Las entradas en las paradas turísticas se indican en cada parada: gratis, incluida o se paga en la entrada.",
+          en: "The price is confirmed before you pay, and there is no fuel surcharge. Prices include the night premium when your pickup is at night, and ferry fares on routes that take the ferry. Entrance fees at sightseeing stops are shown on each stop: free, included, or paid at the gate.",
+          es: "El precio se confirma antes de pagar y no hay recargo por combustible. Los precios incluyen el recargo nocturno cuando la recogida es de noche y el ferry en las rutas que lo usan. Las entradas en las paradas turísticas se indican en cada parada: gratis, incluida o se paga en la entrada.",
         },
       },
       {
@@ -122,8 +122,8 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: "waiting",
         q: { en: "How long will the driver wait?", es: "¿Cuánto tiempo espera el conductor?" },
         a: {
-          en: "Up to 60 minutes free, after your flight lands or after your pickup time.",
-          es: "Hasta 60 minutos gratis, después de que aterriza su vuelo o después de la hora de recogida.",
+          en: "On airport pickups, up to 60 minutes free after your flight lands. At hotels, docks and other addresses, up to 15 minutes free after your pickup time. If you know you'll be late, message us.",
+          es: "En las recogidas en el aeropuerto, hasta 60 minutos gratis después de que aterriza su vuelo. En hoteles, muelles y otras direcciones, hasta 15 minutos gratis después de la hora de recogida. Si sabe que va a atrasarse, escríbanos.",
         },
       },
       {

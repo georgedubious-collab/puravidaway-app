@@ -7,6 +7,7 @@ import { ADMIN_EMAIL, SITE_URL, sendEmail } from "@/lib/email";
 import { InputError, runAction, type FormState } from "@/lib/forms/formState";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { driverDbMessage } from "@/lib/driverDbMessages";
+import { driverRefusal, isNotApprovedRefusal } from "@/lib/driverStatusMessages";
 import { makeT } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 
@@ -40,7 +41,13 @@ export async function offerJob(_prev: FormState, fd: FormData): Promise<FormStat
     if (error) {
       // The function raises plain-language messages; anything else is a real failure.
       if (/^(Your driver account|Your new documents|You marked that day|Pick one of|This job|That vehicle|Please keep)/.test(error.message)) {
-        throw new InputError(driverDbMessage(error.message, lang));
+        let message = error.message;
+        // "Not approved yet" is wrong for a suspended driver: answer with their real status.
+        if (isNotApprovedRefusal(message)) {
+          const { data: d } = await supabase.from("drivers").select("kyc_status").eq("id", me.id).maybeSingle();
+          message = driverRefusal(message, d?.kyc_status as string | undefined);
+        }
+        throw new InputError(driverDbMessage(message, lang));
       }
       throw new Error(error.message);
     }

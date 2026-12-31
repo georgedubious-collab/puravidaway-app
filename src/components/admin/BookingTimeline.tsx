@@ -103,9 +103,21 @@ export function describeEvent(e: BookingEvent, lang: TeamLang, who: { driver: Lo
               .filter(Boolean)
               .join(" · ") || t("no se pudo enviar a nadie", "nobody could be reached"),
         };
+      if (a.kind === "refund_sent")
+        return {
+          title: t("Aviso de reembolso enviado", "Refund sent notice"),
+          detail: a.traveller ? t("viajero (correo)", "traveller (email)") : t("no se pudo enviar al viajero", "the traveller could not be reached"),
+        };
       return {
         title: t("Avisos de cancelación enviados", "Cancellation notices sent"),
-        detail: [a.traveller ? t("viajero (correo)", "traveller (email)") : "", a.driver ? t("conductor (correo)", "driver (email)") : ""].filter(Boolean).join(" · ") || t("nadie", "nobody"),
+        detail:
+          [
+            a.traveller ? t("viajero (correo)", "traveller (email)") : "",
+            a.driver ? t("conductor (correo)", "driver (email)") : "",
+            a.driver_push ? t("conductor (app)", "driver (app)") : "",
+          ]
+            .filter(Boolean)
+            .join(" · ") || t("nadie", "nobody"),
       };
     // The team edited where / when the trip starts (migration 0056).
     case "places": {

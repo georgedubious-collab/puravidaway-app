@@ -459,8 +459,8 @@ export const TOWN_CORRIDORS: Corridor[] = [
       faq: q(
         "What if our boat reaches Sierpe late?",
         "¿Qué pasa si nuestra lancha llega tarde a Sierpe?",
-        "Your driver waits up to 60 minutes after the pickup time you gave us. If you know the boat is running later than that, message us on WhatsApp.",
-        "Su conductor espera hasta 60 minutos después de la hora de recogida que nos indicó. Si sabe que la lancha viene con más atraso, escríbanos por WhatsApp.",
+        "Your driver waits up to 15 minutes after the pickup time you gave us at no extra cost. If you know the boat is running late, message us on WhatsApp as soon as you can.",
+        "Su conductor espera hasta 15 minutos después de la hora de recogida que nos indicó, sin costo adicional. Si sabe que la lancha viene atrasada, escríbanos por WhatsApp lo antes posible.",
       ),
     },
   },

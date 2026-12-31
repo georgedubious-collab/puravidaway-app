@@ -1,11 +1,11 @@
 import "server-only";
-import { bookedItemName } from "./catalog";
-import { placeNameFor } from "./catalogEs";
+import { bookingWhat } from "./bookingWhat";
 import { getCatalog } from "./catalogSource";
 import { driverCancelEmail, driverReassignedEmail, driverRemovedTeamEmail, travellerCancelEmail } from "./cancellationMessages";
 import { formatScheduledAt, formatScheduledAtFor } from "./dates";
 import { ADMIN_EMAIL, SITE_URL, sendEmail } from "./email";
 import { parsePublicLang } from "./publicLang";
+import { pushDriverCancelled } from "./refundNotices";
 import { createSupabaseAdminClient } from "./supabase/admin";
 import { adminBookingPath, sendTeamAlert } from "./teamAlerts";
 import { alertText } from "./teamAlertRules";
@@ -28,10 +28,9 @@ type Booking = {
 };
 const BOOKING_COLS = "id, booking_ref, service_type, catalog_item_id, origin, destination, scheduled_at, trip_id";
 
+/** The route, or the tour's name in the reader's language (a tour has no route). */
 async function whatFor(b: Booking, lang: "en" | "es"): Promise<string> {
-  if (b.service_type === "transfer") return `${placeNameFor(b.origin, lang)} → ${placeNameFor(b.destination, lang)}`;
-  const catalog = await getCatalog();
-  return bookedItemName(catalog.dayTours, b.catalog_item_id, lang) ?? b.catalog_item_id ?? "";
+  return bookingWhat(b, await getCatalog(), lang);
 }
 
 /** Record something the server did on a booking (booking_events, service role). */
@@ -45,11 +44,13 @@ export async function logBookingEvent(bookingId: string, actorId: string | null,
 /**
  * The team cancelled a booking with "Avisar al viajero y al conductor" ticked: an email to the
  * traveller (their language) and to the driver who was assigned (their language, Spanish by default).
+ * The driver's app gets a push too (2026-12-31). `noShow` and `cardFee` only change the wording
+ * of the traveller's email (src/lib/cancellationMessages.ts).
  */
 export async function sendCancellationNotices(
   bookingId: string,
   driverId: string | null,
-  c: { by: "traveller" | "team" | "driver" | "weather"; amountReceived: number; refundDue: number },
+  c: { by: "traveller" | "team" | "driver" | "weather"; amountReceived: number; refundDue: number; noShow?: boolean; cardFee?: number },
   actorId: string,
 ): Promise<void> {
   try {
@@ -72,11 +73,14 @@ export async function sendCancellationNotices(
         by: c.by,
         amountReceived: c.amountReceived,
         refundDue: c.refundDue,
+        noShow: c.noShow,
+        cardFee: c.cardFee,
         tripUrl: trip.access_token ? `${SITE_URL}/trip/${trip.access_token}` : null,
       });
       toTraveller = await sendEmail({ to: trip.guest_email, ...mail });
     }
     let toDriver = false;
+    let driverPush = false;
     if (driverId) {
       const { data: who } = await db.from("profiles").select("full_name, email, app_lang").eq("id", driverId).maybeSingle();
       if (who?.email) {
@@ -91,8 +95,14 @@ export async function sendCancellationNotices(
         });
         toDriver = await sendEmail({ to: who.email, ...mail });
       }
+      const pushLang = who?.app_lang === "en" ? "en" : "es";
+      driverPush = await pushDriverCancelled(bookingId, driverId, pushLang, {
+        ref: b.booking_ref,
+        route: await whatFor(b, pushLang),
+        when: formatScheduledAt(b.scheduled_at, pushLang),
+      });
     }
-    await logBookingEvent(bookingId, actorId, "notified", { traveller: toTraveller, driver: toDriver });
+    await logBookingEvent(bookingId, actorId, "notified", { traveller: toTraveller, driver: toDriver, driver_push: driverPush });
   } catch (e) {
     console.error("[crm] cancellation notices", e);
   }
@@ -141,7 +151,7 @@ export async function alertTeamDriverRemoved(
       // One alert per removal; a double-submitted form within 10 minutes sends nothing more.
       dedupeKey: `${bookingId}:${removedDriverId}:${Math.floor(Date.now() / 600000)}`,
       push: { ...push, url: adminBookingPath(bookingId) },
-      email: ADMIN_EMAIL ? { to: ADMIN_EMAIL, subject: mail.subject, lines: mail.lines, button: mail.button } : null,
+      email: ADMIN_EMAIL ? { to: ADMIN_EMAIL, lang: mail.lang, subject: mail.subject, lines: mail.lines, button: mail.button } : null,
       exceptAdminId: actorId,
     });
     return r.emailed || r.pushed > 0;

@@ -1119,8 +1119,14 @@ test("D4.8 a suspended driver can neither move their trip nor use its chat", asy
   const me = await fresh();
   const trip = await booking({ driver: me, scheduled_at: at(HOUR) });
   await db.from("drivers").update({ kyc_status: "suspended" }).eq("id", me.id);
-  said(await step(request, me, trip.id, "in_progress"), "Your driver account is not approved for trips.");
-  said(await step(request, me, trip.id, "in_progress", ES), "Su cuenta de conductor no está aprobada para viajes.");
+  // Since 2026-12-31 the answer names the real reason (paused), not "not approved for trips".
+  said(await step(request, me, trip.id, "in_progress"), "Your driver account is paused. Please contact our team.");
+  said(await step(request, me, trip.id, "in_progress", ES), "Su cuenta de conductor está en pausa. Por favor, contacte a nuestro equipo.");
+  // "Lo quiero" from a page left open: the same clear answer, and no offer is recorded.
+  const job = await booking();
+  said(await offer(request, me, job.id, me.vehicleId, 100), "Your driver account is paused. Please contact our team.");
+  said(await offer(request, me, job.id, me.vehicleId, 100, {}, ES), "Su cuenta de conductor está en pausa. Por favor, contacte a nuestro equipo.");
+  expect(await bidOf(job.id, me.id)).toBeNull();
   said(await call(request, "GET", `/api/v1/chat/${trip.id}`, me), "Your driver account is paused. Please contact our team.");
   said(await post(request, `/api/v1/chat/${trip.id}`, me, { text: "Hello" }), "Your driver account is paused. Please contact our team.");
   expect((await one("bookings", trip.id, "status")).status).toBe("confirmed");
@@ -1429,4 +1435,87 @@ test("D5.7 without a sign-in the database gives out no jobs or trips", async () 
 test("D5.8 a driver cannot run the scheduled job that reposts jobs", async () => {
   const r = await A.as.rpc("auto_repost_jobs");
   expect(r.error?.message ?? "").toMatch(/permission denied|Only the scheduled job/);
+});
+
+/* ======================================================================================
+   D6. Delete my account
+   ====================================================================================== */
+
+/** Every file left under a folder of the document store, at any depth. */
+async function filesUnder(folder: string): Promise<string[]> {
+  const out: string[] = [];
+  const { data, error } = await db.storage.from(BUCKET).list(folder, { limit: 1000 });
+  if (error) throw new Error(`list ${folder}: ${error.message}`);
+  for (const item of data ?? []) {
+    if (item.id) out.push(`${folder}/${item.name}`);
+    else out.push(...(await filesUnder(`${folder}/${item.name}`)));
+  }
+  return out;
+}
+
+test("D6.1 a driver with a settled past trip, a cancelled trip, chat messages and vehicle files deletes cleanly: no files left, trips kept", async ({ request }) => {
+  const d = await fresh();
+  // Files like the website and the app upload them: own documents, and vehicle files two folders down.
+  for (const [path, type] of [
+    [`${d.id}/license-${RUN}.pdf`, "application/pdf"],
+    [`${d.id}/vehicles/${d.vehicleId}/insurance-${RUN}.pdf`, "application/pdf"],
+    [`${d.id}/vehicles/${d.vehicleId}/photo-${RUN}.jpg`, "image/jpeg"],
+    [`${d.id}/vehicles/${d.vehicleId}/plate_photo-${RUN}.jpg`, "image/jpeg"],
+  ]) {
+    const up = await d.as.storage.from(BUCKET).upload(path, PDF, { contentType: type });
+    expect(up.error, path).toBeNull();
+  }
+  expect(await filesUnder(d.id)).toHaveLength(4);
+
+  const done = await booking({ driver: d, status: "completed", scheduled_at: at(-48 * HOUR), amount_paid: 140 });
+  const settled = await db.from("bookings").update({ driver_settled_at: new Date().toISOString() }).eq("id", done.id);
+  expect(settled.error).toBeNull();
+  const dropped = await booking({ driver: d, status: "cancelled", scheduled_at: at(-24 * HOUR) });
+  const said1 = await db.rpc("post_chat_message", { p_booking: done.id, p_sender: d.id, p_role: "driver", p_message: "I am at the arrivals door", p_original: null, p_kinds: null });
+  expect(said1.error).toBeNull();
+
+  const r = await post(request, "/api/v1/driver/delete-account", d, { lang: "es" });
+  accepted(r);
+
+  expect(await filesUnder(d.id)).toEqual([]);
+  const { data: account } = await db.from("profiles").select("id").eq("id", d.id);
+  expect(account ?? []).toEqual([]);
+  const { data: record } = await db.from("drivers").select("id").eq("id", d.id);
+  expect(record ?? []).toEqual([]);
+  const { data: cars } = await db.from("driver_vehicles").select("id").eq("driver_id", d.id);
+  expect(cars ?? []).toEqual([]);
+
+  const kept = await one("bookings", done.id);
+  expect(kept.status).toBe("completed");
+  expect(kept.assigned_driver_id).toBeNull();
+  expect(kept.assigned_vehicle_id).toBeNull();
+  expect(Number(kept.total_price)).toBe(140);
+  expect(Number(kept.driver_payout)).toBe(100);
+  expect(kept.driver_settled_at).not.toBeNull();
+  const keptCancelled = await one("bookings", dropped.id);
+  expect(keptCancelled.status).toBe("cancelled");
+  expect(keptCancelled.assigned_driver_id).toBeNull();
+
+  const { data: history } = await db.from("booking_events").select("before").eq("booking_id", done.id).eq("action", "assignment");
+  expect((history ?? []).some((h) => (h.before as Row | null)?.driver_name === "Fresh Driver")).toBe(true);
+  const { data: chat } = await db.from("trip_chats").select("message, sender_id, sender_role").eq("booking_id", done.id);
+  expect(chat ?? []).toEqual([{ message: "I am at the arrivals door", sender_id: null, sender_role: "driver" }]);
+});
+
+test("D6.2 a driver with an upcoming trip, or a finished trip not settled yet, is refused and keeps everything", async ({ request }) => {
+  const d = await fresh();
+  const up = await d.as.storage.from(BUCKET).upload(`${d.id}/vehicles/${d.vehicleId}/photo-${RUN}.jpg`, PDF, { contentType: "image/jpeg" });
+  expect(up.error).toBeNull();
+  const unsettled = await booking({ driver: d, status: "completed", scheduled_at: at(-48 * HOUR) });
+  const r1 = await post(request, "/api/v1/driver/delete-account", d, {});
+  expect(r1.status).toBe(403);
+  refused(r1, /haven't settled yet/);
+  await db.from("bookings").update({ driver_settled_at: new Date().toISOString() }).eq("id", unsettled.id);
+  await booking({ driver: d });
+  const r2 = await post(request, "/api/v1/driver/delete-account", d, { lang: "es" });
+  expect(r2.status).toBe(403);
+  refused(r2, /^Tiene viajes próximos asignados/);
+  expect(await filesUnder(d.id)).toHaveLength(1);
+  expect((await one("drivers", d.id)).id).toBe(d.id);
+  expect((await one("bookings", unsettled.id)).assigned_vehicle_id).toBe(d.vehicleId);
 });

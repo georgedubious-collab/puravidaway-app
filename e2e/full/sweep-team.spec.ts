@@ -634,6 +634,16 @@ test.describe("T2 booking lifecycle", () => {
     expect(c(r!.refund_paid_amount)).toBe(15000);
     expect(r!.refund_method).toBe("card");
     expect(r!.refund_paid_on).toBe(dayFromNow(0));
+    // The traveller is told once (launch rehearsal 2026-12-31): one "refund sent" notice in the
+    // history, and their trip page shows the refund and a way to reach the team.
+    await expect
+      .poll(async () => (await db.from("booking_events").select("id").eq("booking_id", refundBookingId).eq("action", "notified").eq("after->>kind", "refund_sent")).data?.length)
+      .toBe(1);
+    const { data: bk } = await db.from("bookings").select("trip_id").eq("id", refundBookingId).single();
+    const { data: tr } = await db.from("trips").select("access_token").eq("id", bk!.trip_id).single();
+    await page.goto(`/trip/${tr!.access_token}`);
+    await expect(page.getByText(/Refund of \$150\.00 sent on|Reembolso de \$150\.00 enviado el/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "WhatsApp" }).first()).toBeVisible();
   });
 
   test("T2.13 the traveller cancels less than 24 h before pickup: no refund", async ({ browser }) => {

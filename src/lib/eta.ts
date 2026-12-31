@@ -1,4 +1,6 @@
 import "server-only";
+import { bookingWhat } from "./bookingWhat";
+import { getCatalog } from "./catalogSource";
 import { formatScheduledAt } from "./dates";
 import { ADMIN_EMAIL, SITE_URL } from "./email";
 import { trafficRoute } from "./googleMaps";
@@ -38,6 +40,8 @@ interface AlertBooking {
   id: string;
   booking_ref: string;
   scheduled_at: string | null;
+  service_type: string | null;
+  catalog_item_id: string | null;
   origin: string | null;
   destination: string | null;
   trip_id: string | null;
@@ -68,9 +72,11 @@ async function alertTeam(
     db.from("profiles").select("full_name, phone").eq("id", b.driverId).maybeSingle(),
     b.trip_id ? db.from("trips").select("guest_name, guest_phone").eq("id", b.trip_id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
+  // A day tour has no origin or destination: name the tour instead of printing "— → —".
+  const tourCatalog = b.service_type === "transfer" ? null : await getCatalog();
   const push = alertText(kind, {
     ref: b.booking_ref,
-    route: `${b.origin ?? "—"} → ${b.destination ?? "—"}`,
+    route: tourCatalog ? bookingWhat(b, tourCatalog, "es") : `${b.origin ?? "—"} → ${b.destination ?? "—"}`,
     when: formatScheduledAt(b.scheduled_at, "es"),
     guestName: guest?.guest_name,
     driver: who?.full_name,
@@ -85,7 +91,7 @@ async function alertTeam(
           subject,
           lines: [
             ...what.filter(Boolean),
-            `Trip: ${b.origin ?? ""} → ${b.destination ?? ""}, pickup ${formatScheduledAt(b.scheduled_at)} (Costa Rica time).`,
+            `Trip: ${tourCatalog ? bookingWhat(b, tourCatalog, "en") : `${b.origin ?? ""} → ${b.destination ?? ""}`}, pickup ${formatScheduledAt(b.scheduled_at)} (Costa Rica time).`,
             `Driver: ${who?.full_name ?? "—"}${who?.phone ? `, ${who.phone}` : ""}${b.en_route_at ? "" : " (has NOT tapped \"I'm on my way\")"}.`,
             `Traveller: ${guest?.guest_name ?? "—"}${guest?.guest_phone ? `, ${guest.guest_phone}` : ""}.`,
             "This alert is sent once per booking. The live page keeps the estimate up to date.",
@@ -109,7 +115,7 @@ export async function checkAllEtas(): Promise<{ trips: number; checked: number; 
     const now = Date.now();
     const { data: rows } = await db
       .from("bookings")
-      .select("id, booking_ref, scheduled_at, origin, destination, trip_id, en_route_at, late_alert_at, assigned_driver_id")
+      .select("id, booking_ref, scheduled_at, service_type, catalog_item_id, origin, destination, trip_id, en_route_at, late_alert_at, assigned_driver_id")
       .eq("status", "confirmed")
       .not("assigned_driver_id", "is", null)
       .gte("scheduled_at", new Date(now - ARRIVED_WATCH_MS).toISOString())
@@ -268,7 +274,7 @@ export async function checkDriverEta(driverId: string): Promise<EtaResult> {
 
     const { data: b } = await db
       .from("bookings")
-      .select("id, booking_ref, status, scheduled_at, origin, destination, origin_coords, trip_id, late_alert_at, en_route_at")
+      .select("id, booking_ref, status, scheduled_at, service_type, catalog_item_id, origin, destination, origin_coords, trip_id, late_alert_at, en_route_at")
       .eq("id", loc.booking_id)
       .maybeSingle();
     // Only before the pickup, and only when we know exactly where the pickup is.

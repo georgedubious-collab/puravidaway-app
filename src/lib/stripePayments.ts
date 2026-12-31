@@ -14,7 +14,10 @@ import {
   type PayableBooking,
 } from "./cardHold";
 import { todayInCostaRica } from "./dates";
+import { refreshDemand } from "./demandRefresh";
 import { ADMIN_EMAIL, SITE_URL } from "./email";
+import { sendRefundSentNotice } from "./refundNotices";
+import { saveRefundPaid } from "./refundPaid";
 import { sendHeldNotices } from "./requestNotices";
 import { createSupabaseAdminClient } from "./supabase/admin";
 import { adminBookingPath, sendTeamAlert } from "./teamAlerts";
@@ -271,6 +274,8 @@ async function addToBooking(db: Db, bookingId: string, d: { held?: number; paid?
     console.error("[stripe] booking amount not saved", bookingId, up.error.message);
     return false;
   }
+  // A paid request now counts towards its day (busy-day pricing).
+  if (d.paid) refreshDemand();
   return true;
 }
 
@@ -470,7 +475,10 @@ async function alertSaveFailed(db: Db, intentId: string, bookingIds: string[], w
  * stored values matching Stripe's total.
  *   - A cancelled booking (it has a booking_refunds row): refund paid = its share, today (Costa
  *     Rica), by card. A refund the team already recorded with another amount is left alone and
- *     the team is told; so is one larger than what the booking received.
+ *     the team is told; so is one larger than what the booking received. The traveller is
+ *     emailed "your refund has been sent" for what this event added (2026-12-31), once: the save
+ *     only counts if the amount recorded is still the one read above (src/lib/refundPaid.ts), so
+ *     the same event delivered twice sends one email.
  *   - A booking NOT cancelled in our admin: never cancelled automatically; the team is told.
  *   - The payment row: raw_payload.refunded_cents = the share; status 'refunded' once the whole
  *     charge is refunded ('succeeded' while partly refunded).
@@ -554,14 +562,19 @@ async function recordStripeRefund(db: Db, charge: Stripe.Charge): Promise<boolea
         const ours = recorded === null || recorded === before;
         if (!ours || after > Math.round(Number(ref.amount_received ?? 0) * 100)) check.push(r.bookingId);
         else {
-          const up = await db
-            .from("booking_refunds")
-            .update({ refund_paid_amount: after / 100, refund_paid_on: today, refund_method: "card" })
-            .eq("booking_id", r.bookingId);
+          const up = await saveRefundPaid(
+            db,
+            r.bookingId,
+            { refund_paid_amount: after / 100, refund_paid_on: today, refund_method: "card" },
+            recorded === null ? null : recorded / 100,
+          );
           if (up.error) {
-            console.error("[stripe] refund: refund paid not saved", r.bookingId, up.error.message);
+            console.error("[stripe] refund: refund paid not saved", r.bookingId, up.error);
             return false;
           }
+          // Tell the traveller what this refund added (never throws; nothing when another
+          // delivery of the same event saved it first).
+          if (up.changed) await sendRefundSentNotice(r.bookingId, (after - (recorded ?? 0)) / 100, "card", null);
         }
       }
     }

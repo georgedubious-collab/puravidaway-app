@@ -109,8 +109,8 @@ export default async function DriverDetail({ params }: { params: Promise<{ id: s
       field: "decision",
       values: ["suspend"],
       message: t(
-        `${who} quedará suspendido: deja de recibir trabajos desde ya y ve su mensaje en el portal. Los viajes que ya tiene asignados no se quitan solos: revíselos en Reservas.`,
-        `${who} will be suspended: no new jobs from now on, and they see your message in the portal. Trips already assigned to them are not removed: check them in Bookings.`,
+        `${who} quedará suspendido: deja de recibir trabajos desde ya y recibe un aviso con su mensaje (app y correo), que también ve en el portal. Los viajes que ya tiene asignados no se quitan solos: revíselos en Reservas.`,
+        `${who} will be suspended: no new jobs from now on, and they get a notice with your message (app and email), which they also see in the portal. Trips already assigned to them are not removed: check them in Bookings.`,
       ),
     },
   ];
