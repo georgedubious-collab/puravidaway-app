@@ -151,6 +151,25 @@ ok("driver email never holds traveller details or money", !/Emily|Smith|@|\+506|
 const alert = cm.driverRemovedTeamEmail({ ref: "CRPT-1", route: "SJO → MA", when: "x", driver: "Carlos Mora", reason: "driver_dropped", reopened: true, replacedBy: null, bookingUrl: "https://x/admin/bookings/1" });
 ok("team alert (Spanish) says the traveller was not told and the booking reopened", alert.lines.some((l) => l.includes("NO se le avisó")) && alert.lines.some((l) => l.includes("Abierta para conductores")) && alert.lines.some((l) => l.includes("el conductor canceló")));
 
+// --- What a booking is called in a message (src/lib/bookingWhat.ts): a route, or the tour in the reader's language
+{
+  const bw = await import("../src/lib/bookingWhat.ts");
+  const tourRow = { service_type: "day_tour", catalog_item_id: "dt2", origin: null, destination: null };
+  eq("day tour, Spanish reader: the Spanish tour name", bw.bookingWhat(tourRow, BUILT_IN_CATALOG, "es"), "Caminata de vida silvestre en el Parque Nacional Manuel Antonio + catamarán con snorkel");
+  eq("day tour, English reader: the English tour name", bw.bookingWhat(tourRow, BUILT_IN_CATALOG, "en"), "Manuel Antonio National Park Wildlife Walk + Catamaran Snorkel");
+  eq("day tour: never an arrow", /→/.test(bw.bookingWhat(tourRow, BUILT_IN_CATALOG, "en") + bw.bookingWhat(tourRow, BUILT_IN_CATALOG, "es")), false);
+  eq("unknown tour: a plain word, not an empty route or an internal id", [bw.bookingWhat({ ...tourRow, catalog_item_id: "gone-tour" }, BUILT_IN_CATALOG, "en"), bw.bookingWhat({ ...tourRow, catalog_item_id: null }, BUILT_IN_CATALOG, "es")], ["Tour", "Tour"]);
+  eq("ride: the route with places in the reader's language", bw.bookingWhat({ service_type: "transfer", catalog_item_id: null, origin: "SJO Airport / San José", destination: "La Fortuna / Arenal" }, BUILT_IN_CATALOG, "es"), "Aeropuerto SJO / San José → La Fortuna / Arenal");
+  eq("tourNames: both languages at once", bw.tourNames(BUILT_IN_CATALOG, "dt2"), { en: "Manuel Antonio National Park Wildlife Walk + Catamaran Snorkel", es: "Caminata de vida silvestre en el Parque Nacional Manuel Antonio + catamarán con snorkel" });
+  const notices = (await import("node:fs")).readFileSync(new URL("../src/lib/crmNotices.ts", import.meta.url), "utf8");
+  ok("cancellation and driver-removed notices name the booking through bookingWhat", /bookingWhat\(b, await getCatalog\(\), lang\)/.test(notices));
+  ok("the team's Spanish 'driver removed' email keeps its language (Spanish footer)", /lang: mail\.lang/.test(notices));
+  const eta = (await import("node:fs")).readFileSync(new URL("../src/lib/eta.ts", import.meta.url), "utf8");
+  ok("late-driver and no-location team alerts name a day tour instead of an empty route", /b\.service_type === "transfer" \? null : await getCatalog\(\)/.test(eta) && /bookingWhat\(b, tourCatalog, "es"\)/.test(eta) && /bookingWhat\(b, tourCatalog, "en"\)/.test(eta));
+  const chat = (await import("node:fs")).readFileSync(new URL("../src/app/chat/actions.ts", import.meta.url), "utf8");
+  ok("the driver's 'new chat message' email greets in its own language", /tr\(lang, `Hi \$\{first \|\| "there"\},`, first \? `Hola \$\{first\},` : "Hola,"\)/.test(chat));
+}
+
 // --- Cancellation + refund wording for the traveller (launch rehearsal 2026-12-31) ------------------
 {
   // In time, card: $259.00 paid − $7.54 card fee = $251.46, and the email says so with the numbers.

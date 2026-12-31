@@ -62,6 +62,50 @@ check("route checks the drivers table", /from\("drivers"\)/.test(code), true);
   check("Spanish refusal", rules.driverDeletionRefusal({ role: "driver", bookings: [{ status: "confirmed", driver_settled_at: null }] }, "es").startsWith("Tiene"), true);
 }
 
+// Driver files (launch rehearsal 2026-12-31): vehicle documents and photos live two folders down
+// (<driver>/vehicles/<vehicle>/<file>) and were left behind. Every file at any depth is found.
+{
+  const D = "driver-1";
+  const tree = {
+    [D]: [{ name: "license-1.pdf", id: "f1" }, { name: "cedula-1.jpg", id: "f2" }, { name: "vehicles", id: null }],
+    [`${D}/vehicles`]: [{ name: "car-a", id: null }, { name: "car-b", id: null }],
+    [`${D}/vehicles/car-a`]: [{ name: "insurance-1.pdf", id: "f3" }, { name: "photo-1.jpg", id: "f4" }, { name: "plate_photo-1.jpg", id: "f5" }],
+    [`${D}/vehicles/car-b`]: [{ name: "photo-9.jpg", id: "f6" }, { name: "old", id: null }],
+    [`${D}/vehicles/car-b/old`]: [{ name: "dekra-0.pdf", id: "f7" }],
+    "driver-2": [{ name: "license-2.pdf", id: "x1" }],
+  };
+  const lister = (t) => async (folder, offset, limit) => (t[folder] ?? []).slice(offset, offset + limit);
+  const all = await rules.listFilesDeep(lister(tree), D);
+  check("files: every file at any depth is listed", JSON.stringify([...(all ?? [])].sort()), JSON.stringify([
+    `${D}/cedula-1.jpg`, `${D}/license-1.pdf`, `${D}/vehicles/car-a/insurance-1.pdf`, `${D}/vehicles/car-a/photo-1.jpg`,
+    `${D}/vehicles/car-a/plate_photo-1.jpg`, `${D}/vehicles/car-b/old/dekra-0.pdf`, `${D}/vehicles/car-b/photo-9.jpg`,
+  ].sort()));
+  check("files: never another driver's folder", (all ?? []).some((p) => !p.startsWith(`${D}/`)), false);
+  check("files: an empty folder gives an empty list", JSON.stringify(await rules.listFilesDeep(lister(tree), "nobody")), "[]");
+  const many = { big: Array.from({ length: 2500 }, (_, i) => ({ name: `photo-${i}.jpg`, id: `p${i}` })) };
+  check("files: a folder with more files than one page is listed in full", (await rules.listFilesDeep(lister(many), "big"))?.length, 2500);
+  const broken = async (folder, offset, limit) => (folder.endsWith("car-a") ? null : lister(tree)(folder, offset, limit));
+  check("files: a failed listing fails the whole list (never a partial one)", await rules.listFilesDeep(broken, D), null);
+}
+
+// The driver route: nothing that can't be undone (erasing files) before the sign-in is gone, and
+// the vehicle is emptied on finished trips first (or the database refuses the deletion).
+{
+  const src = readFileSync(new URL("../src/app/api/v1/driver/delete-account/route.ts", import.meta.url), "utf8");
+  const c = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  const at = (re) => c.search(re);
+  check("driver route starts with signedIn()", /const me = await signedIn\(\);\s*if \(me instanceof Response\) return me;/.test(c), true);
+  check("driver route deletes only me.id", (c.match(/deleteUser\(([^)]*)\)/) ?? [])[1], "me.id");
+  check("driver route reads no id from the body", /body\.(id|userId|user_id|email)/.test(c), false);
+  check("driver route lists files at any depth", /listFilesDeep\(/.test(c), true);
+  check("driver route empties the vehicle on finished trips", /assigned_vehicle_id: null/.test(c), true);
+  check("…only on the signed-in driver's trips", /assigned_vehicle_id: null \}\)\s*\.eq\("assigned_driver_id", me\.id\)/.test(c), true);
+  check("…before deleting the sign-in", at(/assigned_vehicle_id: null/) > 0 && at(/assigned_vehicle_id: null/) < at(/deleteUser\(/), true);
+  check("driver route lists the files before changing anything", at(/listFilesDeep\(/) < at(/\.insert\(/) && at(/listFilesDeep\(/) < at(/\.update\(/), true);
+  check("driver route erases files only after the sign-in is gone", at(/deleteUser\(/) > 0 && at(/deleteUser\(/) < at(/\.remove\(/), true);
+  check("driver route never changes money or status on bookings", /from\("bookings"\)\s*\.update\(\{(?! assigned_vehicle_id: null \})/.test(c), false);
+}
+
 if (failures.length) {
   console.error(failures.join("\n"));
   console.error(`\n${failures.length} failed, ${passed} passed`);

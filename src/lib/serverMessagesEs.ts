@@ -82,6 +82,8 @@ const EXACT: Record<string, string> = {
   "Chat isn't switched on yet.": "El chat aún no está activo.",
   "Please sign in again.": "Por favor, inicie sesión de nuevo.",
   "Your driver account is paused. Please contact our team.": "Su cuenta de conductor está en pausa. Por favor, contacte a nuestro equipo.",
+  "Your driver application was not approved. Please contact our team.":
+    "Su solicitud como conductor no fue aprobada. Por favor, contacte a nuestro equipo.",
   "You don't have access to this chat.": "Usted no tiene acceso a este chat.",
   "Couldn't load the chat. Please reload the page.": "No se pudo cargar el chat. Por favor, recargue la página.",
   "Write a message first.": "Escriba un mensaje primero.",

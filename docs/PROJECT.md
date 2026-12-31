@@ -251,7 +251,8 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   with `?lang=en|es`). All of these texts live in one file, `src/lib/travellerMessages.ts`, English
   and Spanish side by side; `node scripts/preview-traveller-messages.mjs` prints them all for
   proofreading. Emails to the team and to drivers are unchanged, plus one line "Client language:
-  Spanish" when it applies; the admin booking page shows the traveller's language and opens
+  Spanish" when it applies (in a driver's email the line is in the driver's own language:
+  "Idioma del cliente: español." in Spanish, 2026-12-31); the admin booking page shows the traveller's language and opens
   WhatsApp with a Spanish greeting. English wording is exactly as before.
   **Public website in Spanish (2026-11-10):** every public page exists in English and Spanish.
   Spanish lives under `/es`: the booking storefront at `/es` (same `Storefront`, same trip-request
@@ -321,7 +322,7 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   seven entries no longer fit next to the logo at laptop width) and in the footer's Destinations column. First six articles:
   San José → La Fortuna, San José → Manuel Antonio, San José → Monteverde, Liberia airport →
   Tamarindo, SJO or LIR, and a drive-times table between all our towns. Articles are data in
-  `src/lib/blog/` (`articlesRoutes.ts`, `articlesPlanning.ts`, shared texts in `shared.ts`, rules
+  `src/lib/blog/` (`articlesRoutes.ts`, `articlesPlanning.ts`, `articlesChoosing.ts` since 2026-12-30, shared texts in `shared.ts`, rules
   in `types.ts`), English and Spanish side by side, drawn by
   `src/components/site/pages/BlogPages.tsx` with the guides' parts (rides table, other ways,
   FAQ, call to action, link pills) plus a price-by-vehicle table and a drive-time grid. **To add
@@ -431,7 +432,7 @@ Legal pages (`/terms`, `/privacy`, `/cancellation`) are linked from every footer
    passengers (fixed price only since 2026-11-11; the Fixed Price vs Driver Bids toggle is gone),
    sightseeing stop cards (duration, price, whether there is an entrance fee: free, included or paid at the gate), vehicle
    cards with the price per car and "from $X per person (N travellers)", the "Every ride includes"
-   list (flight tracking and the name sign at arrivals on airport pickups, 60 min free waiting, child seats free on request, free
+   list (flight tracking and the name sign at arrivals on airport pickups, free waiting (60 min after the flight lands on airport pickups, 15 min after the pickup time everywhere else; Jorge, 2026-12-30), child seats free on request, free
    cancellation up to 24 h), live route timeline with total duration, flight number or hotel
    field, "How many bags?" / "¿Cuántas maletas?" as two counters, **Large suitcases** / "Maletas grandes" and
    **Carry-ons** / "Maletas de mano" (each 0–20; each starts at 1 per traveller and follows the traveller count
@@ -604,9 +605,20 @@ and error states, `AdminActionForm`).
     minutes before; the system doesn't record which or the real arrival), drop-outs after accepting
     (recorded from 2026-11-12), offers accepted / sent, driver payout of settled trips. Read-only.
 - **Drivers are told** (push to the driver app + email, in their language, `profiles.app_lang`) when
-  the team approves or rejects their application, approves / rejects / puts on hold one of their
+  the team approves or rejects their application, suspends them ("Su cuenta de conductor está en
+  pausa", with the team's message and how to reach us on WhatsApp) or reinstates them ("…está activa
+  de nuevo", not "solicitud aprobada"), approves / rejects / puts on hold one of their
   vehicles, or sets a vehicle's category for the first time — once per decision, only about their own
-  account (`src/lib/driverReviewNotices.ts`).
+  account (`src/lib/driverReviewNotices.ts`). The suspension notice is the one message a suspended
+  driver still gets (chat pushes and reminders skip them). Approving a suspended or rejected driver
+  clears the old message from their portal unless a new one is typed in the same save, and a
+  vehicle-approved notice says "Ya puede recibir trabajos" only when that is true (2026-12-31).
+- **A suspended or rejected driver in the portal** (2026-12-31): `/driver/trips`, `/driver/jobs` and
+  any `/driver/trips/<id>` link show the same red "Suspendido / No aprobado" box as the profile page
+  (status, the team's message, contact our team on WhatsApp); "Lo quiero" and the trip steps answer
+  "Su cuenta de conductor está en pausa…" (website and app). A trip link that is no longer the
+  driver's opens a driver-portal "Este viaje no está en su lista" page, not the customers' 404
+  (`src/lib/driverStatusMessages.ts`).
 - **Despacho / Dispatch calendar** (`/admin/dispatch`, 2026-11-12): one week, Monday–Sunday in Costa
   Rica time (previous / next week, "Hoy"); below large screens one day with ‹ › (see "The admin on
   a phone"). A row per approved
@@ -645,7 +657,11 @@ and error states, `AdminActionForm`).
     and their payout, never the traveller's contact or price). Once per assignment: saving the
     booking again with the same driver sends nothing. Texts and the rule in
     `src/lib/assignmentMessages.ts` (also used by "Aceptar oferta"), sending in
-    `src/lib/assignmentNotices.ts`.
+    `src/lib/assignmentNotices.ts`. **Day tours (2026-12-31):** a tour has no pickup-to-drop-off
+    route, so these messages name the tour in the reader's language and say "your tour is
+    confirmed" / "you've got the tour" (they used to print an empty route, " → "). The one helper
+    that names a booking in a message is `bookingWhat` in `src/lib/bookingWhat.ts` (route for a
+    ride, tour name for a tour); the cancellation, driver-removed and late-driver notices use it too.
 - **The admin on a phone** (Jorge approved the mockup 2026-11-13; no migration). Large screens
   (`lg`, 1024 px and up) are unchanged; below that, for the installed "CRPT Admin" app:
   - **Bottom tab bar** (`AdminNav`): Inicio / Reservas / Despacho / En vivo / Más, fixed at the
@@ -1320,6 +1336,7 @@ own stop   = round_to_dollar(minutes there × wait rate/60 + extra km × per km 
 night      = round_to_cent(round_to_dollar(standard × vehicle factor × area factor) × season multiplier × night %)
              only when the pickup time is in the night window (§6.6), else 0
 transfer   = (ride + Σ selected stop prices + Σ own stop prices) × season multiplier
+             (season multiplier = the season's × the pickup date's busy-day factor, §6.2; 1.00 × 1.00 today)
              + night
              + ferries × (car-and-driver fare + passengers × passenger fare)
 ```
@@ -1364,8 +1381,9 @@ payout are worked out from it exactly as from a formula price.
 - **Pinned today:** SJO ↔ Puerto Jiménez (2026-11-12, §5.1) and **La Fortuna ↔
   Monteverde** (Jorge, 2026-12-30): Economy $187, Standard $192, Minivan $230, 4x4 $250, Van $259,
   both ways, about 4–5% under Daytrip's $197 low / $200 sedan (the formula was about 25% under).
-  The second one was added by hand at `/admin/pricing`, not by a migration; the built-in copy is
-  `PINNED_PRICES_DEFAULT` in `src/lib/pinnedPrices.ts`.
+  The second one was added by hand at `/admin/pricing`; migration 0077 seeds the same prices in a
+  database built from the migrations (it skips a class that already has a pin on that pair). The
+  built-in copy is `PINNED_PRICES_DEFAULT` in `src/lib/pinnedPrices.ts`.
 - **Admin:** `/admin/pricing` → "Precios fijos por ruta": the list of pinned routes with a price
   box per vehicle and today's formula price under each box (and the way-back formula when it
   differs), "Mismo precio en los dos sentidos", "Quitar precio fijo" (back to the formula, with
@@ -1381,14 +1399,44 @@ payout are worked out from it exactly as from a formula price.
   and `npm run test:db` (who can read and write, the seed, prices with the pins read from the
   database, removing a pin returns to the formula, the migration is harmless if run twice).
 
-### 6.2 Season multipliers
+### 6.2 Season multipliers and busy-day pricing
 | Season | Multiplier |
 | :--- | :--- |
 | Green season | 1.00× |
-| High season (Dec–Apr) | 1.15× |
-| Peak holiday (Christmas / New Year / Easter weeks) | 1.25× |
+| High season (Dec–Apr) | 1.00× (was 1.15× until 2026-12-30) |
+| Peak holiday (Christmas / New Year / Easter weeks) | 1.00× (was 1.25× until 2026-12-30) |
 
-Multipliers live in the database and are edited from the admin pricing manager.
+Multipliers live in the database and are edited from the admin pricing manager. Since
+2026-12-30 every season is ×1.00 (live by hand; migration 0077 for databases built from the
+migrations).
+
+**Busy-day pricing (Jorge, 2026-12-30, migration 0077, `docs/PRICING.md` §4.6; OFF by default).**
+Instead of calendar seasons, a pickup date costs more when many rides are already booked on it.
+- Settings in `pricing_settings` (§7.6), edited at `/admin/pricing` → "Precios por demanda (días
+  llenos)": on / off, daily capacity (rides a day the team can handle, default 10), step 1 (from
+  70% full → +10%), step 2 (from 90% full → +20%), quiet-day discount (below X% full → −Y%, off).
+  Never above +30% or below −15%.
+- How full = bookings with a pickup on that Costa Rica calendar day ÷ daily capacity. Counted:
+  `pending_bids`, `confirmed`, `in_progress`, `completed`, and `pending_payment` with something
+  paid. Not counted: `cancelled`, unpaid `pending_payment`, test bookings (a `payments` row with
+  provider `test`). Rides and day tours both count. Function `busy_day_counts(from, to)`.
+- The factor multiplies the season multiplier (`priceSeasonForYmd()` in
+  `src/lib/catalogModel.ts`), so it sits exactly where the season does in §6.1: ride + stops and
+  day tours, pinned routes included; the night premium is charged on the result; ferries, cash
+  fee, promo codes and the commission are unchanged; the driver's payout rises with the price.
+- The server counts the rides and puts only the resulting multipliers per date (next 365 days,
+  only the dates that differ) in the catalog as `catalog.demand`; counts and capacity never
+  reach a browser or an app. `demandMultiplierBps(date, catalog)` in `src/lib/demandPricing.ts`
+  is the one function the website, the app's quote API and the server re-check use.
+- Counts are re-read every 5 minutes and at once after a booking is made, paid, posted,
+  cancelled or moved (`refreshDemand()`, `src/lib/demandRefresh.ts`). A page loaded before a
+  step change gets the existing "prices changed, check the new totals" answer.
+- No label for travellers (no busy-day badge; the app quote's `season` stays the season's own).
+  `/admin/pricing` shows the team the next days with rides: date, rides, % full, price change.
+- A booking's price is fixed when it is made; nothing re-prices it later.
+- Tests: `npm run test:busy-day`, `npm run test:db`.
+- **Later (option 3, not built):** full dynamic pricing from searches, lead time and route
+  popularity. `quote_search_counts` (§7.6) collects the first data for it.
 
 ### 6.3 Fixed prices for travellers; drivers' offers on the job board
 > **Decided (Jorge, 2026-11-11): "Let's do fixed prices only for now."** Travellers always book
@@ -1813,7 +1861,9 @@ chip) · `note` (≤ 4000) · `updated_by` / `updated_at` (set by the database).
 `created_at` · unique (`booking_id`, `driver_id`)
 
 ### 7.5 `trip_chats`
-`id` uuid PK · `booking_id` → `bookings.id` · `sender_id` → `profiles.id` · `sender_role`
+`id` uuid PK · `booking_id` → `bookings.id` · `sender_id` → `profiles.id` (empty for a traveller
+without an account and for a traveller or driver who deleted their account, migration 0078; a team
+message always has it) · `sender_role`
 (`client` | `driver` | `admin`) · `message` text (contact details from travellers and drivers
 already hidden) · `flagged` bool (something was hidden; migration 0034) · `sent_at`
 
@@ -1883,6 +1933,22 @@ and `season_for_date(date)` returns the season for a travel date.
      `src/lib/reviewReminder.ts`, `npm run test:reviews`.
 - `hub_pricing` — hub_id (one of the 10 hubs, or an extra pricing area: `SouthNicoya`; `PuertoJimenez` since migration 0055), area_factor
   (0.50–2.00), updated_at. Public read, admin write. Loaded as `areaFactorBps`.
+- `pricing_settings` (busy-day pricing, migration 0077, §6.2): `demand_enabled` bool (default
+  false), `demand_daily_capacity` int (default 10, 0–1000), `demand_step1_fill_pct` int (70,
+  1–200) / `demand_step1_bps` int (1000, 0–3000), `demand_step2_fill_pct` (90) /
+  `demand_step2_bps` (2000, 0–3000; step 2 never below step 1), `demand_quiet_fill_pct` int (0,
+  0–100, never above step 1's %) / `demand_quiet_bps` int (0, 0–1500). Public read like the rest
+  of the row (so the capacity and the steps are readable by anyone who asks the database for
+  them, as the commission already is); admin write.
+- `busy_day_counts(p_from date, p_to date)` (migration 0077) → `day`, `rides`: booked rides per
+  Costa Rica calendar day (§6.2). Runs with the caller's rights, so RLS decides: the server and
+  admins count everything, a traveller or driver only their own bookings, a visitor nothing.
+- `quote_search_counts` (migration 0077) — `searched_on` (Costa Rica date), `origin_hub`,
+  `destination_hub`, `travel_date`, `searches`; one row per combination. How many price quotes
+  were asked, for demand-based pricing later. No personal data, no IP, no place names. Admins
+  read; only the server writes, through `log_quote_search(origin, destination, travel_date)`
+  (after the customer app's quote is answered, `src/lib/quoteSearchLog.ts`; the website's own
+  price display is not counted yet).
 - `pinned_route_prices` (migration 0058, §6.1) — id, origin_hub, destination_hub (two different
   hubs), vehicle_class_id (→ `vehicle_classes`, deleted with it), price (USD, 1–5000, green-season
   base for the whole vehicle), both_ways (default true), updated_at; one row per pair and class.
@@ -1956,7 +2022,7 @@ and `season_for_date(date)` returns the season for a travel date.
   their own offers and admins see all (travellers never read offers, since migration 0017).
   `accept_offer()` (admins only) refuses an offer whose vehicle is gone, no longer approved or on
   hold for a document check (migration 0070).
-- **catalog tables:** public read for active items; admin write. **pricing_settings** (cash fee, ride formula), **hub_pricing** (area factors) and **pinned_route_prices** (fixed price per route and class, migration 0058): public read, admin write.
+- **catalog tables:** public read for active items; admin write. **pricing_settings** (cash fee, ride formula), **hub_pricing** (area factors) and **pinned_route_prices** (fixed price per route and class, migration 0058): public read, admin write. The busy-day settings (migration 0077) are columns of **pricing_settings** and follow it. **quote_search_counts** (migration 0077): admins read, only the server writes (no write policy).
 - **payments:** written only by the server (service role); clients read their own; admins read all.
 - **auth_code_requests** (sign-in code rate limits, migration 0050): RLS on with **no policies**;
   browsers and apps can't read or write it. Only the server (service role) uses it, through
@@ -2094,9 +2160,16 @@ multi-day trips were retired (§1, §5.5) and are not on the roadmap.
     settled (`driverDeletionRefusal`, `src/lib/accountDeletion.ts`, `npm run test:account-deletion`);
     team accounts refused. Otherwise it writes who drove each of their bookings into the booking's
     history (`booking_events`, action `assignment`, because `bookings.assigned_driver_id` is emptied),
-    unlinks their chat messages (kept on the bookings), deletes every file in their folder of
-    `driver-kyc-docs`, their push tokens and the sign-in, which removes the profile, driver record,
-    vehicles, offers, reviews, location and calendar (on delete cascade). Public page for both
+    unlinks their chat messages (kept on the bookings; migration 0078 lets a driver's message lose
+    its sender), empties the vehicle on their finished trips (the database refuses a trip with a
+    vehicle but no driver, which used to block the deletion of any driver who had ever had a trip),
+    deletes their push tokens and the sign-in, which removes the profile, driver record, vehicles,
+    offers, reviews, location and calendar (on delete cascade), and last erases every file in their
+    folder of `driver-kyc-docs` at any depth (vehicle files are in
+    `<driver>/vehicles/<vehicle>/`; `listFilesDeep`). Order (launch rehearsal, 2026-12-31): the
+    files are listed first and erased only once the sign-in is gone, so a failure never leaves an
+    account without its documents; if erasing fails after that, the server log names the folder
+    for the team to empty by hand. Database side in `rls.test.mjs` (last block). Public page for both
     stores: `/delete-account` (ES `/es/eliminar-cuenta`), linked from the Privacy Policy; by email or
     WhatsApp without the app, done within 30 days. **Decided for travellers (Jorge, 2026-12-19), built:** traveller app → Account →
     "Delete my account" (two taps on the same screen; it explains first) removes the sign-in, its
@@ -2242,6 +2315,20 @@ multi-day trips were retired (§1, §5.5) and are not on the roadmap.
     Sierpe…) stay on the formula, about 20% under Daytrip where Daytrip sells them; (f) Daytrip's
     prices are from 2026-10-14 and for SJO → Puerto Jiménez only; re-check before relying on
     "under Daytrip", and nothing customer-facing names Daytrip.
+27. **Busy-day pricing: assumptions to confirm (open, built 2026-12-30, §6.2, migration 0077).**
+    Decided by Jorge: option 1 now (one daily capacity + steps), full dynamic pricing later; no
+    label for travellers; off until he switches it on. Assumed until Jorge says otherwise: (a) a
+    day's rides = `pending_bids`, `confirmed`, `in_progress`, `completed` and paid
+    `pending_payment`; unpaid requests (including cash requests the team has not posted yet),
+    cancelled and test bookings don't count; (b) day tours count as a ride of that day; (c) the
+    factor also applies on top of pinned route prices and to day tours, exactly like a season;
+    (d) one capacity for the whole country, not per region or vehicle class; (e) the capacity and
+    steps are stored in `pricing_settings`, which anyone can read from the database (like the
+    commission), although no page shows them; (f) the quiet-day discount, when switched on,
+    discounts almost every far-off date, because those are still empty; (g) when the team edits
+    the date or place of an existing booking, the form proposes today's price for the new date
+    (busy-day factor included) and keeps the old price unless the team picks the new one;
+    (h) quotes are counted for later (`quote_search_counts`) from the customer app only.
 
 ---
 
@@ -2304,7 +2391,7 @@ come from one codebase.
 **Expo** (React Native + TypeScript, the same language as the website):
 - Background location, push notifications and camera are standard, well-supported modules.
 - **EAS Build** compiles the iOS app in the cloud, so no Mac is needed.
-- **EAS Update** ships small fixes to installed apps without waiting for store review. Set up 2026-11-11 in both apps (channel `main`, runtime version = the app's `version`; publish with `scripts/app-update.sh`). A native change needs a new build and a higher `version`.
+- **EAS Update** ships small fixes to installed apps without waiting for store review. Set up 2026-11-11 in both apps (channel `main`, runtime version = the app's `version`; publish with `scripts/app-update.sh`). A native change needs a new build and a higher `version`. Since 2026-12-31 the same update can be sent without a computer: GitHub → Actions → "Send app update" (`.github/workflows/app-update.yml`, started by hand only, always from `main`, needs the `EXPO_TOKEN` repository secret).
 
 Not chosen:
 - **Capacitor wrapping the website.** The website is rendered on the server for each request,

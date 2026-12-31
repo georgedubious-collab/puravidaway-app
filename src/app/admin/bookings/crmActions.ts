@@ -2,6 +2,7 @@
 
 import { cardFeeOf } from "@/lib/cardHold";
 import { revalidatePath } from "next/cache";
+import { refreshDemand } from "@/lib/demandRefresh";
 import { after } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { refundFeeTakenOff } from "@/lib/cancellationMessages";
@@ -117,6 +118,7 @@ export async function cancelWithRefund(_prev: FormState, fd: FormData): Promise<
       };
       after(() => sendCancellationNotices(id, driverId, notice, me.id));
     }
+    refreshDemand();
     revalidatePath(`/admin/bookings/${id}`);
     revalidatePath("/admin/bookings");
     revalidatePath("/admin");
