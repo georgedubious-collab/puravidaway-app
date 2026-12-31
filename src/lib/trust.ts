@@ -109,8 +109,8 @@ export const RIDE_PROMISES: RidePromise[] = [
     airportOnly: true,
   },
   {
-    title: "60 min free waiting",
-    text: "Your driver waits up to 60 minutes after your flight lands, or after your pickup time.",
+    title: "Free waiting time",
+    text: "On airport pickups your driver waits up to 60 minutes after your flight lands. At hotels, docks and other addresses, up to 15 minutes after your pickup time.",
   },
   {
     title: "Child seats free on request",
@@ -136,8 +136,8 @@ export const RIDE_PROMISES_ES: RidePromise[] = [
     airportOnly: true,
   },
   {
-    title: "60 min de espera gratis",
-    text: "Su conductor espera hasta 60 minutos después de que aterrice su vuelo, o después de su hora de recogida.",
+    title: "Tiempo de espera gratis",
+    text: "En las recogidas en el aeropuerto su conductor espera hasta 60 minutos después de que aterrice su vuelo. En hoteles, muelles y otras direcciones, hasta 15 minutos después de su hora de recogida.",
   },
   {
     title: "Sillas para niños gratis a solicitud",

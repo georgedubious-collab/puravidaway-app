@@ -431,7 +431,7 @@ Legal pages (`/terms`, `/privacy`, `/cancellation`) are linked from every footer
    passengers (fixed price only since 2026-11-11; the Fixed Price vs Driver Bids toggle is gone),
    sightseeing stop cards (duration, price, whether there is an entrance fee: free, included or paid at the gate), vehicle
    cards with the price per car and "from $X per person (N travellers)", the "Every ride includes"
-   list (flight tracking and the name sign at arrivals on airport pickups, 60 min free waiting, child seats free on request, free
+   list (flight tracking and the name sign at arrivals on airport pickups, free waiting (60 min after the flight lands on airport pickups, 15 min after the pickup time everywhere else; Jorge, 2026-12-30), child seats free on request, free
    cancellation up to 24 h), live route timeline with total duration, flight number or hotel
    field, "How many bags?" / "¿Cuántas maletas?" as two counters, **Large suitcases** / "Maletas grandes" and
    **Carry-ons** / "Maletas de mano" (each 0–20; each starts at 1 per traveller and follows the traveller count

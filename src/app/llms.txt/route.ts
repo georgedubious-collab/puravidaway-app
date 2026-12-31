@@ -28,7 +28,7 @@ export async function GET() {
 
 Key facts:
 - Prices are per vehicle in USD, confirmed before payment; season and ferry fares are included in the shown price.
-- Every ride: 60 minutes free waiting; flight tracking on airport pickups, where the driver waits at arrivals holding a sign with the traveller's name (or the text they choose); child seats free on request; cancel up to 24 hours before pickup on rides and 1-day tours for a refund (minus the card processing fee on card payments).
+- Every ride: free waiting (60 minutes after the flight lands on airport pickups, 15 minutes after the pickup time at other addresses); flight tracking on airport pickups, where the driver waits at arrivals holding a sign with the traveller's name (or the text they choose); child seats free on request; cancel up to 24 hours before pickup on rides and 1-day tours for a refund (minus the card processing fee on card payments).
 - ${night}
 - Payment: online in full (${CARD_CHECKOUT ? "by card when booking, charged at booking; refunded in full if the team can't serve the trip" : "secure link sent after the team confirms"}), or cash to the driver on rides and 1-day tours plus a cash booking fee.
 - Drivers are interviewed and checked (criminal and driving records, licence, INS commercial insurance, Dekra/RTV inspection, Marchamo). An ICT tourism permit is shown as a badge on the profile of drivers who hold one.

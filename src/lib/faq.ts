@@ -122,8 +122,8 @@ export const FAQ_GROUPS: FaqGroup[] = [
         id: "waiting",
         q: { en: "How long will the driver wait?", es: "¿Cuánto tiempo espera el conductor?" },
         a: {
-          en: "Up to 60 minutes free, after your flight lands or after your pickup time.",
-          es: "Hasta 60 minutos gratis, después de que aterriza su vuelo o después de la hora de recogida.",
+          en: "On airport pickups, up to 60 minutes free after your flight lands. At hotels, docks and other addresses, up to 15 minutes free after your pickup time. If you know you'll be late, message us.",
+          es: "En las recogidas en el aeropuerto, hasta 60 minutos gratis después de que aterriza su vuelo. En hoteles, muelles y otras direcciones, hasta 15 minutos gratis después de la hora de recogida. Si sabe que va a atrasarse, escríbanos.",
         },
       },
       {
