@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { Car, CheckCircle2, CreditCard, Languages, ShieldCheck, Zap } from "lucide-react";
+import { Car, CheckCircle2, CreditCard, Languages, MessageCircle, Phone, ShieldCheck, Zap } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { ChatBox } from "@/components/ChatBox";
 import { HtmlLang } from "@/components/site/HtmlLang";
@@ -16,11 +16,12 @@ import { onlineDueCents } from "@/lib/cardHold";
 import { STRIPE_ENABLED, recordCheckout } from "@/lib/stripePayments";
 import { signEditable } from "@/lib/sign";
 import { TRIP_TOKEN, bookingDue, serviceLabel, usd, type BookingRow, type BookingStatus } from "@/lib/bookings";
+import { tripRefundNote, type RefundRecord } from "@/lib/cancellationMessages";
 import { localizeCatalog, placeNameFor } from "@/lib/catalogEs";
-import { bookedItemName } from "@/lib/catalog";
+import { WHATSAPP_NUMBER, bookedItemName } from "@/lib/catalog";
 import { getCatalog } from "@/lib/catalogSource";
 import { CUSTOM_STOP_ENTRANCE, isStoredCustomStop, savedStopLabel } from "@/lib/customStops";
-import { formatScheduledAtFor, nowMs } from "@/lib/dates";
+import { formatScheduledAtFor, formatYmdFor, nowMs } from "@/lib/dates";
 import { coordsOf, storedLine } from "@/lib/liveMap";
 import { pickupToDropoffLines } from "@/lib/liveRoute";
 import { englishLevelLabel, prefsSummary } from "@/lib/preferences";
@@ -158,6 +159,16 @@ export default async function TripPage({ params, searchParams }: Props) {
     bookings.filter((b) => locationOf(b.id) && (b.status === "confirmed" || b.status === "in_progress")),
     nowMs(),
   );
+  // The refund of each CANCELLED booking of this trip, as saved when the team cancelled it
+  // (booking_refunds; the same numbers the team's booking page shows). Only this trip's bookings.
+  const cancelledIds = bookings.filter((b) => b.status === "cancelled").map((b) => b.id);
+  const { data: refundRows } = cancelledIds.length
+    ? await db
+        .from("booking_refunds")
+        .select("booking_id, amount_received, refund_policy, refund_rule, refund_due, refund_paid_amount, refund_paid_on, refund_method")
+        .in("booking_id", cancelledIds)
+    : { data: [] };
+  const refundOf = (id: string) => (refundRows as (RefundRecord & { booking_id: string })[] | null)?.find((r) => r.booking_id === id) ?? null;
   const ratingOf = (id: string) => (reviews as { booking_id: string; stars: number }[] | null)?.find((r) => r.booking_id === id)?.stars;
 
   // Driver + car cards for confirmed bookings only.
@@ -375,6 +386,12 @@ export default async function TripPage({ params, searchParams }: Props) {
           const stopNames = rideStops.map((s) => savedStopLabel(s, stopCatalog));
           const hasOwnStops = rideStops.some(isStoredCustomStop);
           const showDriver = driver && car && ["confirmed", "in_progress", "completed"].includes(b.status);
+          // A cancelled booking: what happens with the money (refund on its way, sent, or none),
+          // and no promise of a payment link or of cash to the driver any more.
+          const cancelled = b.status === "cancelled";
+          const refund = cancelled ? refundOf(b.id) : null;
+          const refundNote = tripRefundNote(lang, refund, refund?.refund_paid_on ? formatYmdFor(refund.refund_paid_on, lang) : "");
+          const paidInFull = Number(b.amount_paid ?? 0) >= Number(b.total_price) && Number(b.total_price) > 0;
           return (
             <section key={b.id} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -399,26 +416,28 @@ export default async function TripPage({ params, searchParams }: Props) {
                 </div>
                 <div className="text-right">
                   <p className="text-lg font-extrabold text-emerald-700">{usd(bookingDue(b))}</p>
-                  <p className="text-xs text-slate-500">
-                    {b.payment_mode === "cash_driver"
-                      ? t(
-                          `Cash to your driver · incl. ${usd(b.cash_fee ?? 0)} cash booking fee`,
-                          `Efectivo al conductor · incluye ${usd(b.cash_fee ?? 0)} de cargo por reserva en efectivo`,
-                        )
-                      : Number(b.amount_paid ?? 0) >= Number(b.total_price) && Number(b.total_price) > 0
-                        ? t("Paid online by card", "Pagado en línea con tarjeta")
-                        : Number(b.amount_held ?? 0) > 0
-                          ? t(
-                              "Card held · charged once your driver is confirmed",
-                              "Tarjeta retenida · se cobra cuando su conductor esté confirmado",
-                            )
-                          : STRIPE_ENABLED
-                            ? t("Online in full · not paid yet", "En línea, pago completo · aún sin pagar")
-                            : t(
-                                "Online in full · secure payment link once confirmed",
-                                "En línea, pago completo · enlace de pago seguro una vez confirmado",
-                              )}
-                  </p>
+                  {(!cancelled || (paidInFull && b.payment_mode !== "cash_driver")) && (
+                    <p className="text-xs text-slate-500">
+                      {b.payment_mode === "cash_driver"
+                        ? t(
+                            `Cash to your driver · incl. ${usd(b.cash_fee ?? 0)} cash booking fee`,
+                            `Efectivo al conductor · incluye ${usd(b.cash_fee ?? 0)} de cargo por reserva en efectivo`,
+                          )
+                        : Number(b.amount_paid ?? 0) >= Number(b.total_price) && Number(b.total_price) > 0
+                          ? t("Paid online by card", "Pagado en línea con tarjeta")
+                          : Number(b.amount_held ?? 0) > 0
+                            ? t(
+                                "Card held · charged once your driver is confirmed",
+                                "Tarjeta retenida · se cobra cuando su conductor esté confirmado",
+                              )
+                            : STRIPE_ENABLED
+                              ? t("Online in full · not paid yet", "En línea, pago completo · aún sin pagar")
+                              : t(
+                                  "Online in full · secure payment link once confirmed",
+                                  "En línea, pago completo · enlace de pago seguro una vez confirmado",
+                                )}
+                    </p>
+                  )}
                   {Number(b.night_premium ?? 0) > 0 && (
                     <p className="text-xs text-slate-500">
                       {t(
@@ -440,6 +459,24 @@ export default async function TripPage({ params, searchParams }: Props) {
                   </p>
                 </div>
               </div>
+
+              {refundNote.state !== "none" && (
+                <p
+                  className={`rounded-xl p-3 text-sm font-semibold ${
+                    refundNote.state === "sent" ? "bg-emerald-50 text-emerald-900" : "bg-slate-50 text-slate-700"
+                  }`}
+                >
+                  {refundNote.text}
+                  {refundNote.state === "no_refund" && (
+                    <>
+                      {" "}
+                      <Link href={t("/cancellation", "/es/cancelacion")} className="underline">
+                        {t("Read the cancellation policy", "Ver la política de cancelación")}
+                      </Link>
+                    </>
+                  )}
+                </p>
+              )}
 
               {showDriver ? (
                 <div className="grid gap-4 rounded-xl bg-emerald-50 p-4 sm:grid-cols-[96px_1fr]">
@@ -566,7 +603,39 @@ export default async function TripPage({ params, searchParams }: Props) {
                 />
               )}
 
-              {b.status !== "cancelled" && (
+              {/* The chat of a cancelled booking is closed: our team stays one tap away. */}
+              {cancelled && (
+                <div className="rounded-xl border border-slate-200 p-3">
+                  <p className="text-sm text-slate-700">
+                    {t(
+                      "This booking was cancelled, so its chat is closed. Questions? Our team is glad to help.",
+                      "Esta reserva fue cancelada y su chat está cerrado. ¿Tiene preguntas? Nuestro equipo le ayuda con gusto.",
+                    )}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <a
+                      href={`tel:+${WHATSAPP_NUMBER}`}
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-emerald-700 px-3 text-sm font-bold text-emerald-800 hover:bg-emerald-50"
+                    >
+                      <Phone className="h-4 w-4" aria-hidden />
+                      {t("Call our team", "Llamar a nuestro equipo")}
+                    </a>
+                    <a
+                      href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                        t(`Hi, I have a question about my cancelled booking ${b.booking_ref}.`, `Hola, tengo una pregunta sobre mi reserva cancelada ${b.booking_ref}.`),
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-3 text-sm font-bold text-white hover:bg-emerald-800"
+                    >
+                      <MessageCircle className="h-4 w-4" aria-hidden />
+                      WhatsApp
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              {!cancelled && (
                 <div>
                   <h3 className="mb-2 text-sm font-extrabold text-slate-900">{chatTitle(b.service_type)}</h3>
                   <ChatBox

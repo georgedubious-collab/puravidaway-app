@@ -569,6 +569,20 @@ and error states, `AdminActionForm`).
     refunds are made by hand in Stripe's dashboard, then recorded here: "Mark refund as paid" (amount, date, card / SINPE / transfer
     / cash). The amount can't be more than what was received; an amount different from the refund
     owed needs a reason, kept in the booking history (2026-12-19).
+    **What the traveller and the driver are told** (launch rehearsal, 2026-12-31;
+    `src/lib/cancellationMessages.ts`, `src/lib/refundNotices.ts`): the cancellation email gives
+    the refund with its numbers when the card fee was taken off ("We'll refund $251.46: the $259.00
+    you paid minus the $7.54 card-processing fee"), words a no-show as one (never "as you asked"),
+    and points to WhatsApp or a reply to the email (the chat of a cancelled booking is closed).
+    When the refund is recorded as paid (here, or by itself from Stripe, §6.4) the traveller gets
+    **"Your refund has been sent"** in their language, once per refund: a double click, or Stripe
+    delivering the same event twice, sends one email (`src/lib/refundPaid.ts`); undoing and marking
+    again sends again. The **private trip page** shows, on a cancelled booking, the refund from the
+    same saved record (on its way / sent on a date / no refund under the policy, with the card fee
+    when that is the difference; never-paid bookings just say "Cancelled", with no payment-link
+    or cash wording) and "Call our team" / WhatsApp buttons in place of the closed chat. The
+    assigned driver's **app gets a push** as well as the email (not a suspended or rejected
+    driver); the history line lists who was reached.
   - **Driver assigned by the team** (booking page or dispatch): a new request or a job open for
     drivers becomes **Confirmed** on save (the job leaves the board; the traveller's page says
     driver confirmed).
@@ -1544,6 +1558,8 @@ Decided by Jorge 2026-11-08 (replaces the 100% / 20% deposit rule):
     correct a card refund). The card fee of a refunded payment still counts on the cancel form
     (Stripe keeps it). Needs the `charge.refunded` event switched on for the live webhook
     endpoint in Stripe (Developers → Webhooks). Tested by `npm run test:stripe-record`.
+    Each refund recorded this way emails the traveller "Your refund has been sent" for the amount
+    that event added (2026-12-31, §4.2 "Cancel booking"); never twice for the same event.
   - **Cards held before 2026-12-19** keep the old rules until they are settled:
   - charged automatically once **every ride on that payment has a driver** (assigning in the admin
     or accepting an offer), or **6 days after booking at the latest** even without a driver (Stripe

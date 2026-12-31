@@ -5,6 +5,7 @@ import { driverCancelEmail, driverReassignedEmail, driverRemovedTeamEmail, trave
 import { formatScheduledAt, formatScheduledAtFor } from "./dates";
 import { ADMIN_EMAIL, SITE_URL, sendEmail } from "./email";
 import { parsePublicLang } from "./publicLang";
+import { pushDriverCancelled } from "./refundNotices";
 import { createSupabaseAdminClient } from "./supabase/admin";
 import { adminBookingPath, sendTeamAlert } from "./teamAlerts";
 import { alertText } from "./teamAlertRules";
@@ -43,11 +44,13 @@ export async function logBookingEvent(bookingId: string, actorId: string | null,
 /**
  * The team cancelled a booking with "Avisar al viajero y al conductor" ticked: an email to the
  * traveller (their language) and to the driver who was assigned (their language, Spanish by default).
+ * The driver's app gets a push too (2026-12-31). `noShow` and `cardFee` only change the wording
+ * of the traveller's email (src/lib/cancellationMessages.ts).
  */
 export async function sendCancellationNotices(
   bookingId: string,
   driverId: string | null,
-  c: { by: "traveller" | "team" | "driver" | "weather"; amountReceived: number; refundDue: number },
+  c: { by: "traveller" | "team" | "driver" | "weather"; amountReceived: number; refundDue: number; noShow?: boolean; cardFee?: number },
   actorId: string,
 ): Promise<void> {
   try {
@@ -70,11 +73,14 @@ export async function sendCancellationNotices(
         by: c.by,
         amountReceived: c.amountReceived,
         refundDue: c.refundDue,
+        noShow: c.noShow,
+        cardFee: c.cardFee,
         tripUrl: trip.access_token ? `${SITE_URL}/trip/${trip.access_token}` : null,
       });
       toTraveller = await sendEmail({ to: trip.guest_email, ...mail });
     }
     let toDriver = false;
+    let driverPush = false;
     if (driverId) {
       const { data: who } = await db.from("profiles").select("full_name, email, app_lang").eq("id", driverId).maybeSingle();
       if (who?.email) {
@@ -89,8 +95,14 @@ export async function sendCancellationNotices(
         });
         toDriver = await sendEmail({ to: who.email, ...mail });
       }
+      const pushLang = who?.app_lang === "en" ? "en" : "es";
+      driverPush = await pushDriverCancelled(bookingId, driverId, pushLang, {
+        ref: b.booking_ref,
+        route: await whatFor(b, pushLang),
+        when: formatScheduledAt(b.scheduled_at, pushLang),
+      });
     }
-    await logBookingEvent(bookingId, actorId, "notified", { traveller: toTraveller, driver: toDriver });
+    await logBookingEvent(bookingId, actorId, "notified", { traveller: toTraveller, driver: toDriver, driver_push: driverPush });
   } catch (e) {
     console.error("[crm] cancellation notices", e);
   }

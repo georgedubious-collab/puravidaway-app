@@ -170,6 +170,78 @@ ok("team alert (Spanish) says the traveller was not told and the booking reopene
   ok("the driver's 'new chat message' email greets in its own language", /tr\(lang, `Hi \$\{first \|\| "there"\},`, first \? `Hola \$\{first\},` : "Hola,"\)/.test(chat));
 }
 
+// --- Cancellation + refund wording for the traveller (launch rehearsal 2026-12-31) ------------------
+{
+  // In time, card: $259.00 paid − $7.54 card fee = $251.46, and the email says so with the numbers.
+  const fee = cm.refundFeeTakenOff({ rule: "free_24h", policy: 251.46, due: 251.46, received: 259 });
+  eq("fee taken off: paid − refund", fee, 7.54);
+  eq("fee: none when the team changed the refund", cm.refundFeeTakenOff({ rule: "free_24h", policy: 251.46, due: 200, received: 259 }), 0);
+  eq("fee: none when we cancelled (full refund)", cm.refundFeeTakenOff({ rule: "we_cancelled", policy: 259, due: 259, received: 259 }), 0);
+  eq("fee: none on a late cancellation", cm.refundFeeTakenOff({ rule: "late_or_no_show", policy: 0, due: 0, received: 259 }), 0);
+  const base = { ...tc, by: "traveller", amountReceived: 259, refundDue: 251.46, cardFee: fee };
+  const en = cm.travellerCancelEmail(base);
+  const es2 = cm.travellerCancelEmail({ ...base, lang: "es" });
+  ok("EN: refund with the card fee explained in numbers", en.lines.some((l) => l.includes("We'll refund $251.46: the $259.00 you paid minus the $7.54 card-processing fee")));
+  ok("ES: refund with the card fee explained in numbers", es2.lines.some((l) => l.includes("Le reembolsaremos $251.46: los $259.00 que pagó menos la comisión de procesamiento de la tarjeta de $7.54")));
+  ok("the three numbers add up (paid − fee = refund)", Math.round(259 * 100) - Math.round(fee * 100) === Math.round(251.46 * 100));
+  ok("EN/ES: cancelled as the traveller asked", en.lines[1].includes("as you asked") && es2.lines[1].includes("como nos pidió"));
+  ok("EN/ES: still promises to say when it is sent", en.lines.some((l) => l.includes("let you know once it has been sent")) && es2.lines.some((l) => l.includes("le avisaremos cuando se haya enviado")));
+  for (const m of [en, es2, cm.travellerCancelEmail(tc), cm.travellerCancelEmail({ ...tc, lang: "es" })]) {
+    const all = m.lines.join(" ");
+    ok(`${m.lang}: does not point to the (closed) trip chat`, !/trip chat|chat de su viaje/.test(all));
+    ok(`${m.lang}: points to WhatsApp and replying to the email`, /WhatsApp/.test(all) && /(reply to this email|responda a este correo)/.test(all));
+    ok(`${m.lang}: no 24/7`, !/24\/7/.test(all));
+  }
+  // The team cancels: the whole amount, no fee line.
+  const team = cm.travellerCancelEmail({ ...tc, amountReceived: 259, refundDue: 259 });
+  ok("team cancels: full refund, no card-fee wording", team.lines.some((l) => l.includes("We'll refund $259.00 to the way you paid")) && !team.lines.join(" ").includes("card-processing"));
+  ok("team cancels ES: full refund", cm.travellerCancelEmail({ ...tc, lang: "es", amountReceived: 259, refundDue: 259 }).lines.some((l) => l.includes("Le reembolsaremos $259.00 por el mismo medio con que pagó")));
+  // A refund the team changed by hand: no fee claimed.
+  ok("refund changed by the team: amount only", !cm.travellerCancelEmail({ ...base, refundDue: 200, cardFee: 0 }).lines.join(" ").includes("card-processing"));
+  // No-show: never "as you asked".
+  const ns = cm.travellerCancelEmail({ ...base, refundDue: 0, cardFee: 0, noShow: true });
+  const nsEs = cm.travellerCancelEmail({ ...base, lang: "es", refundDue: 0, cardFee: 0, noShow: true });
+  ok("no-show EN: not 'as you asked'", !ns.lines.join(" ").includes("as you asked") && ns.lines[1].includes("could not find you at the pickup"));
+  ok("no-show ES: not 'como nos pidió'", !nsEs.lines.join(" ").includes("como nos pidió") && nsEs.lines[1].includes("no pudimos encontrarle en el punto de recogida"));
+  ok("no-show EN/ES: no refund under the policy", ns.lines.some((l) => l.includes("isn't refunded")) && nsEs.lines.some((l) => l.includes("no tiene reembolso")));
+  ok("no-show flag only counts for the traveller", !cm.travellerCancelEmail({ ...tc, noShow: true }).lines[1].includes("could not find you"));
+
+  // "Your refund has been sent" (when the team marks it paid, or Stripe's refund is recorded).
+  const rs = { lang: "en", guestName: "Emily Smith", ref: "CRPT-1", amount: 251.46, method: "card", tripUrl: "https://x/trip/abc" };
+  const sent = cm.refundSentEmail(rs);
+  ok("refund sent EN (card)", sent.subject === "Your refund for CRPT-1 has been sent" && sent.lines[0] === "Hi Emily," && sent.lines[1].includes("Your refund of $251.46 for booking CRPT-1 has been sent to the way you paid") && sent.lines[1].includes("5 to 10 business days") && sent.button.url === "https://x/trip/abc");
+  const sentEs = cm.refundSentEmail({ ...rs, lang: "es" });
+  ok("refund sent ES (card, usted)", sentEs.subject === "Su reembolso de la reserva CRPT-1 fue enviado" && sentEs.lines[0] === "Hola Emily," && sentEs.lines[1].includes("Su reembolso de $251.46 de la reserva CRPT-1 fue enviado por el mismo medio con que pagó") && sentEs.lines[1].includes("5 a 10 días hábiles") && sentEs.lang === "es");
+  ok("refund sent: SINPE", cm.refundSentEmail({ ...rs, method: "sinpe" }).lines[1].includes("by SINPE Móvil") && cm.refundSentEmail({ ...rs, lang: "es", method: "sinpe" }).lines[1].includes("por SINPE Móvil"));
+  ok("refund sent: bank transfer", cm.refundSentEmail({ ...rs, method: "transfer" }).lines[1].includes("by bank transfer") && cm.refundSentEmail({ ...rs, lang: "es", method: "transfer" }).lines[1].includes("por transferencia bancaria"));
+  ok("refund sent: cash", cm.refundSentEmail({ ...rs, method: "cash" }).lines[1].includes("in cash") && cm.refundSentEmail({ ...rs, lang: "es", method: "cash" }).lines[1].includes("en efectivo"));
+  ok("refund sent: only a card refund talks about banks' 5 to 10 days", !cm.refundSentEmail({ ...rs, method: "sinpe" }).lines.join(" ").includes("5 to 10") && !cm.refundSentEmail({ ...rs, method: "cash" }).lines.join(" ").includes("5 to 10"));
+  ok("refund sent: no trip chat, no 24/7", !/trip chat|chat de su viaje|24\/7/.test(sent.lines.join(" ") + sentEs.lines.join(" ")));
+  ok("refund sent without a trip link: no button", !cm.refundSentEmail({ ...rs, tripUrl: null }).button);
+
+  // The trip page's line for a cancelled booking, from the stored refund record.
+  const rec = { amount_received: 259, refund_policy: 251.46, refund_rule: "free_24h", refund_due: 251.46, refund_paid_amount: null, refund_paid_on: null, refund_method: null };
+  const due = cm.tripRefundNote("en", rec, "");
+  eq("trip page: refund owed, with the fee", due, { state: "due", text: "Refund of $251.46 on its way to the way you paid ($259.00 paid, minus the $7.54 card-processing fee)." });
+  eq("trip page ES: refund owed, with the fee", cm.tripRefundNote("es", rec, "").text, "Reembolso de $251.46 en camino por el mismo medio con que pagó ($259.00 pagados, menos la comisión de procesamiento de la tarjeta de $7.54).");
+  const paidRec = { ...rec, refund_paid_amount: "251.46", refund_paid_on: "2026-12-31", refund_method: "card" };
+  eq("trip page: refund sent", cm.tripRefundNote("en", paidRec, "2026-12-31"), { state: "sent", text: "Refund of $251.46 sent on 2026-12-31 ($259.00 paid, minus the $7.54 card-processing fee)." });
+  eq("trip page ES: refund sent", cm.tripRefundNote("es", paidRec, "31 de diciembre de 2026").text, "Reembolso de $251.46 enviado el 31 de diciembre de 2026 ($259.00 pagados, menos la comisión de procesamiento de la tarjeta de $7.54).");
+  eq("trip page: full refund (we cancelled)", cm.tripRefundNote("en", { ...rec, refund_policy: 259, refund_rule: "we_cancelled", refund_due: 259 }, "").text, "Refund of $259.00 on its way to the way you paid.");
+  eq("trip page: a different amount was sent → that amount, no fee claim", cm.tripRefundNote("en", { ...paidRec, refund_paid_amount: 200 }, "2026-12-31").text, "Refund of $200.00 sent on 2026-12-31.");
+  eq("trip page: no refund", cm.tripRefundNote("en", { ...rec, refund_policy: 0, refund_rule: "late_or_no_show", refund_due: 0 }, ""), { state: "no_refund", text: "No refund under our cancellation policy." });
+  eq("trip page ES: no refund", cm.tripRefundNote("es", { ...rec, refund_policy: 0, refund_rule: "late_or_no_show", refund_due: 0 }, "").text, "Sin reembolso según nuestra política de cancelación.");
+  eq("trip page: never paid → nothing more than 'Cancelled'", cm.tripRefundNote("en", { ...rec, amount_received: 0, refund_policy: 0, refund_due: 0 }, ""), { state: "none", text: "" });
+  eq("trip page: no refund record → nothing", cm.tripRefundNote("en", null, ""), { state: "none", text: "" });
+
+  // The push to the assigned driver's app: no traveller details, no money.
+  const dp = cm.driverCancelPush("es", { ref: "CRPT-1", route: "Aeropuerto SJO → Manuel Antonio", when: "2026-12-01 · 9:00 a. m." });
+  eq("driver push ES", dp, { title: "Viaje cancelado: CRPT-1", body: "Aeropuerto SJO → Manuel Antonio · 2026-12-01 · 9:00 a. m.\nYa no tiene que hacerlo." });
+  eq("driver push EN", cm.driverCancelPush("en", { ref: "CRPT-1", route: "SJO Airport → Manuel Antonio", when: "2026-12-01 · 9:00 AM" }), { title: "Trip cancelled: CRPT-1", body: "SJO Airport → Manuel Antonio · 2026-12-01 · 9:00 AM\nYou no longer need to drive it." });
+  ok("driver push never holds traveller details or money", !/Emily|Smith|@|\+506|\$|USD|reembolso|refund|precio|price/i.test(JSON.stringify(dp)));
+  ok("driver push only for an approved driver", cm.pushCancelToDriver("approved") && !cm.pushCancelToDriver("suspended") && !cm.pushCancelToDriver("rejected") && !cm.pushCancelToDriver(null) && !cm.pushCancelToDriver(undefined));
+}
+
 // --- Driver removed / replaced (src/lib/driverChange.ts) + the ONE assignment sender ---------------
 const dc = (await import("../src/lib/driverChange.ts")).driverChange;
 const am = await import("../src/lib/assignmentMessages.ts");
