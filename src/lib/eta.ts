@@ -88,15 +88,16 @@ async function alertTeam(
     email: ADMIN_EMAIL
       ? {
           to: ADMIN_EMAIL,
+          lang: "es",
           subject,
           lines: [
             ...what.filter(Boolean),
-            `Trip: ${tourCatalog ? bookingWhat(b, tourCatalog, "en") : `${b.origin ?? ""} → ${b.destination ?? ""}`}, pickup ${formatScheduledAt(b.scheduled_at)} (Costa Rica time).`,
-            `Driver: ${who?.full_name ?? "—"}${who?.phone ? `, ${who.phone}` : ""}${b.en_route_at ? "" : " (has NOT tapped \"I'm on my way\")"}.`,
-            `Traveller: ${guest?.guest_name ?? "—"}${guest?.guest_phone ? `, ${guest.guest_phone}` : ""}.`,
-            "This alert is sent once per booking. The live page keeps the estimate up to date.",
+            `Viaje: ${tourCatalog ? bookingWhat(b, tourCatalog, "es") : `${b.origin ?? ""} → ${b.destination ?? ""}`}, recogida ${formatScheduledAt(b.scheduled_at, "es")} (hora de Costa Rica).`,
+            `Conductor: ${who?.full_name ?? "—"}${who?.phone ? `, ${who.phone}` : ""}${b.en_route_at ? "" : " (NO ha tocado \"Voy en camino\")"}.`,
+            `Viajero: ${guest?.guest_name ?? "—"}${guest?.guest_phone ? `, ${guest.guest_phone}` : ""}.`,
+            "Este aviso se envía una sola vez por reserva. La página En vivo mantiene la estimación al día.",
           ],
-          button: { label: "Open live trips", url: `${SITE_URL}/admin/live` },
+          button: { label: "Abrir viajes en vivo", url: `${SITE_URL}/admin/live` },
         }
       : null,
   });
@@ -151,8 +152,8 @@ export async function checkAllEtas(): Promise<{ trips: number; checked: number; 
       if (marks.get(b.id as string)?.arrived_at) continue;
       const minutesToPickup = Math.round((new Date(b.scheduled_at as string).getTime() - now) / 60000);
       if (minutesToPickup <= NO_SIGNAL_ALERT_MIN && !b.late_alert_at) {
-        await alertTeam(db, { ...b, driverId } as AlertBooking, "no_location", { minutes: minutesToPickup }, `NO DRIVER LOCATION: ${b.booking_ref} · pickup in ${Math.max(0, minutesToPickup)} min`, [
-          `We have no location from the driver and the pickup is in ${Math.max(0, minutesToPickup)} minutes. They may not have the app open, may not have agreed to share location, or may have no signal. Please call them.`,
+        await alertTeam(db, { ...b, driverId } as AlertBooking, "no_location", { minutes: minutesToPickup }, `SIN UBICACIÓN DEL CONDUCTOR: ${b.booking_ref} · recogida en ${Math.max(0, minutesToPickup)} min`, [
+          `No tenemos la ubicación del conductor y la recogida es en ${Math.max(0, minutesToPickup)} minutos. Puede que no tenga la app abierta, que no haya aceptado compartir la ubicación o que no tenga señal. Por favor llámelo.`,
         ]);
         out.alerts++;
       }
@@ -207,6 +208,7 @@ export async function alertOverdueTrips(): Promise<number> {
         email: ADMIN_EMAIL
           ? {
               to: ADMIN_EMAIL,
+              lang: "es",
               subject: `VIAJE SIN TERMINAR: ${b.booking_ref}`,
               lines: [
                 `El viaje ${b.booking_ref} sigue «en curso» 4 horas después de la llegada prevista (${formatScheduledAt(b.expected_end, "es")}).`,
@@ -318,9 +320,9 @@ export async function checkDriverEta(driverId: string): Promise<EtaResult> {
     if (lateAlertDue({ lateMin, alreadyAlerted: Boolean(b.late_alert_at), arrivedAt: null, metersFromPickup })) {
       alerted = true;
       const positionAge = Math.round((now - new Date(loc.recorded_at).getTime()) / 60000);
-      await alertTeam(db, { ...b, driverId }, "late_driver", { lateMin }, `LATE DRIVER: ${b.booking_ref} · about ${lateMin} min late`, [
-        `The driver is about ${minutes} minutes from the pickup with current traffic and would arrive about ${lateMin} minutes late.`,
-        positionAge > 10 ? `Their last position is ${positionAge} minutes old (parked, no signal, or the app stopped sharing).` : "",
+      await alertTeam(db, { ...b, driverId }, "late_driver", { lateMin }, `CONDUCTOR ATRASADO: ${b.booking_ref} · unos ${lateMin} min tarde`, [
+        `El conductor está a unos ${minutes} minutos de la recogida con el tráfico actual y llegaría unos ${lateMin} minutos tarde.`,
+        positionAge > 10 ? `Su última ubicación es de hace ${positionAge} minutos (estacionado, sin señal o la app dejó de compartir).` : "",
       ]);
     }
     return { checked: true, lateMin, alerted };

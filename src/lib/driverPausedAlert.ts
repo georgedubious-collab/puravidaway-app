@@ -50,6 +50,7 @@ export async function alertDriverPaused(db: Db, driverId: string, status: "suspe
       email: ADMIN_EMAIL
         ? {
             to: ADMIN_EMAIL,
+            lang: "es",
             subject: `REASIGNAR: conductor ${word} con ${trips.length} ${trips.length === 1 ? "viaje" : "viajes"}`,
             lines: [
               `${name ?? "El conductor"} fue ${word}. Ya no ve sus viajes, no comparte ubicación y no lee el chat, pero sigue asignado a estos viajes:`,

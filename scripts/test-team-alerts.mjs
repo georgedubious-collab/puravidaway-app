@@ -9,7 +9,8 @@
  *     "tonight" (pickup within 12 h), the trips without a driver, and the notification text
  *     (never the traveller's phone or email);
  *   - the sender (src/lib/teamAlertCore.ts): once only per alert, email + push, toggles and quiet
- *     hours respected per admin, test pushes, gone subscriptions removed.
+ *     hours respected per admin, test pushes, gone subscriptions removed;
+ *   - every email to the team (to: ADMIN_EMAIL) is written in Spanish (Jorge, 2026-12-31).
  *
  *   npm run test:alerts      (Node 22.15+; Node runs the TypeScript directly)
  */
@@ -378,6 +379,51 @@ eq("500 → failed (kept)", wp.pushOutcome(500), "failed");
   const en = pickupNudgeText("en");
   ok("reminder in Spanish by default, with the button's name", es.body === "¿Ya recogió a su cliente? Toque «Cliente recogido» para iniciar el viaje." && es.title.length > 0);
   ok("reminder in English for drivers who use the app in English", /picked up/i.test(en.body) && en.body.includes("Client picked up") && en.title.length > 0);
+}
+
+// --- Every email to the team is in Spanish (Jorge, 2026-12-31) ------------------------------
+// The emails are written where they are sent, so this reads the source: each `to: ADMIN_EMAIL`
+// block must say lang "es" (or take the language of a Spanish team builder) and hold no English
+// sentence. Booking refs, names, amounts and what travellers or drivers wrote are kept as they are.
+{
+  const { readFileSync, readdirSync, statSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const files = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const p = join(dir, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (/\.tsx?$/.test(name)) files.push(p);
+    }
+  };
+  walk("src");
+  const ENGLISH = [" the ", "The ", "Open ", "Please", "Pays ", "Reply ", "New ", " wants ", "Trip:", "Driver:", "Traveller:", "Card ", "Stripe payment", "`Topic:", "`Name:"];
+  let blocks = 0;
+  for (const file of files) {
+    if (file.endsWith("src/lib/email.ts")) continue;
+    const src = readFileSync(file, "utf8");
+    let at = src.indexOf("to: ADMIN_EMAIL");
+    while (at !== -1) {
+      blocks++;
+      // The email object: up to its button, or the end of the object.
+      const rest = src.slice(at);
+      const end = rest.search(/button:[^\n]*\n|\n\s*\}\)?;?\n|: null,/);
+      const block = (end === -1 ? rest.slice(0, 2500) : rest.slice(0, end + rest.slice(end).indexOf("\n") + 1))
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\/\/[^\n]*/g, "");
+      const line = src.slice(0, at).split("\n").length;
+      ok(`${file}:${line} team email says lang "es"`, /lang: "es"|lang: mail\.lang|\blang,/.test(block));
+      for (const w of ENGLISH) ok(`${file}:${line} team email has no English ("${w.trim()}")`, !block.includes(w));
+      at = src.indexOf("to: ADMIN_EMAIL", at + 1);
+    }
+  }
+  ok(`found the team emails (${blocks})`, blocks >= 18);
+  // Two key ones, word for word.
+  const trip = readFileSync("src/app/trip/actions.ts", "utf8");
+  ok("new request email: Spanish subject", trip.includes('subject: `${soon ? "RECOGIDA EN MENOS DE 12 H · " : ""}Solicitud nueva ${refs.join(", ")}'));
+  ok("new request email: Spanish payment line", trip.includes("Paga en efectivo al conductor:") && trip.includes("Idioma del cliente: inglés."));
+  const chat = readFileSync("src/app/chat/actions.ts", "utf8");
+  ok("chat email: Spanish subject", chat.includes("subject: `Mensaje nuevo sobre el viaje ${b.booking_ref}`"));
 }
 
 console.log(`${passed} checks passed, ${failures.length} failed`);

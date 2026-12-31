@@ -22,9 +22,9 @@ import { cashFeeCents, formatBpsPercent } from "@/lib/pricing";
 import { PROMO_CHANGED_ERROR, discountedMoney, type PromoItemInput, type PromoLine } from "@/lib/promo";
 import { checkPromo } from "@/lib/promoServer";
 import type { CatalogData } from "@/lib/catalogModel";
+import { travellerPhoneOk } from "@/lib/phone";
 import { parsePublicLang, type PublicLang } from "@/lib/publicLang";
 import {
-  clientLanguageNote,
   requestItemLine,
   requestPaymentLine,
   requestPromoLine,
@@ -135,7 +135,8 @@ async function saveTripRequest(input: TripRequestInput, team: TeamEntry | null):
     const lang = parsePublicLang(input.lang);
     if (!name || name.length > 80) return { ok: false, error: "Please add your full name." };
     if (!EMAIL.test(email) || email.length > 120) return { ok: false, error: "Please check your email address." };
-    if (phone.replace(/\D/g, "").length < 7 || phone.length > 30) {
+    // Optional for travellers, and so is the country code (Jorge, 2026-12-31): email is their contact.
+    if (!travellerPhoneOk(phone)) {
       return { ok: false, error: "Please add a mobile number with country code, e.g. +1 555 123 4567." };
     }
     if (input.mode !== "full_100" && input.mode !== "cash_driver" && input.mode !== "deposit_20") {
@@ -204,7 +205,7 @@ async function saveTripRequest(input: TripRequestInput, team: TeamEntry | null):
 
     const tripId = randomUUID();
     const tripToken = randomBytes(32).toString("hex");
-    const tripRow = { id: tripId, access_token: tripToken, guest_name: name, guest_email: email, guest_phone: phone };
+    const tripRow = { id: tripId, access_token: tripToken, guest_name: name, guest_email: email, guest_phone: phone || null };
     let trip = await db.from("trips").insert({ ...tripRow, language: lang });
     // Safety net for the minutes between a deploy and its database update (migration 0033):
     // a request is never lost because the language column isn't there yet.
@@ -386,7 +387,7 @@ async function saveTripRequest(input: TripRequestInput, team: TeamEntry | null):
     const money = (c: number) => `$${(c / 100).toFixed(2)}`;
     const tripUrl = `${SITE_URL}/trip/${tripToken}`;
     // One line per item, e.g. "CRPT-10492 · 2026-11-22, 9:00 AM pickup · Ride: SJO Airport → Manuel Antonio".
-    // The traveller's copy is in their language; the team's copy stays English.
+    // The traveller's copy is in their language; the team's copy is Spanish (Jorge, 2026-12-31).
     const itemLinesIn = (l: PublicLang) => {
       const names = localizeCatalog(catalog, l);
       return priced.map(({ spec, date, ride, customStops }, i) =>
@@ -449,17 +450,18 @@ async function saveTripRequest(input: TripRequestInput, team: TeamEntry | null):
       count: refs.length,
     });
     const pushUrl = ids[first.i] ? adminBookingPath(ids[first.i]) : "/admin/bookings";
+    // The team's copy, in Spanish (Jorge, 2026-12-31); the traveller's notes stay as they wrote them.
     const teamLines = [
-      `${name} (${email}, ${phone}) sent ${refs.length} item${refs.length > 1 ? "s" : ""} worth $${total.toFixed(2)}.`,
+      `${name} (${email}${phone ? `, ${phone}` : ", sin celular"}) envió ${refs.length} ${refs.length > 1 ? "servicios" : "servicio"} por $${total.toFixed(2)}.`,
       cashCents > 0
-        ? `Pays cash to the driver: ${money(cashCents)} (cash fee ${money(feeTotalCents)})${onlineCents > 0 ? `; online in full: ${money(onlineCents)}` : ""}.`
+        ? `Paga en efectivo al conductor: ${money(cashCents)} (cargo por efectivo ${money(feeTotalCents)})${onlineCents > 0 ? `; en línea completo: ${money(onlineCents)}` : ""}.`
         : STRIPE_ENABLED
-          ? `Pays online in full: ${money(onlineCents)} by card on Stripe (charged at booking).`
-          : `Pays online in full: ${money(onlineCents)} (send the payment link once confirmed).`,
-      promo ? `Promo code ${promo.code}: ${money(promo.totalCents)} off (half from our share, half from the driver's payout).` : "",
-      ...itemLines,
-      notes ? `Notes: ${notes}` : "",
-      clientLanguageNote(lang),
+          ? `Paga en línea completo: ${money(onlineCents)} con tarjeta en Stripe (se cobra al reservar).`
+          : `Paga en línea completo: ${money(onlineCents)} (envíe el enlace de pago al confirmar).`,
+      promo ? `Código promocional ${promo.code}: ${money(promo.totalCents)} de descuento (mitad de nuestra parte, mitad del pago al conductor).` : "",
+      ...itemLinesIn("es"),
+      notes ? `Notas: ${notes}` : "",
+      lang === "es" ? "Idioma del cliente: español." : "Idioma del cliente: inglés.",
     ].filter(Boolean);
     const teamAlert = {
       dedupeKey: ids[0] ?? refs[0],
@@ -467,9 +469,10 @@ async function saveTripRequest(input: TripRequestInput, team: TeamEntry | null):
       email: ADMIN_EMAIL
         ? {
             to: ADMIN_EMAIL,
-            subject: `${soon ? "PICKUP WITHIN 12 H · " : ""}New trip request ${refs.join(", ")} · $${total.toFixed(2)}`,
+            lang: "es" as const,
+            subject: `${soon ? "RECOGIDA EN MENOS DE 12 H · " : ""}Solicitud nueva ${refs.join(", ")} · $${total.toFixed(2)}`,
             lines: teamLines,
-            button: { label: "Open in Bookings", url: `${SITE_URL}/admin/bookings` },
+            button: { label: "Abrir en Reservas", url: `${SITE_URL}/admin/bookings` },
           }
         : null,
     };
@@ -498,12 +501,13 @@ async function saveTripRequest(input: TripRequestInput, team: TeamEntry | null):
           email: ADMIN_EMAIL
             ? {
                 to: ADMIN_EMAIL,
-                subject: `UNPAID trip request ${refs.join(", ")} · $${total.toFixed(2)} (card not completed)`,
+                lang: "es" as const,
+                subject: `Solicitud SIN PAGAR ${refs.join(", ")} · $${total.toFixed(2)} (no completó la tarjeta)`,
                 lines: [
-                  `The traveller didn't finish paying by card within ${UNPAID_AFTER_MINUTES} minutes. They got the request email with a "Pay" link to their trip page; you may want to follow up on WhatsApp.`,
+                  `El viajero no terminó de pagar con tarjeta en ${UNPAID_AFTER_MINUTES} minutos. Recibió el correo de la solicitud con un enlace "Pagar" a la página de su viaje; quizás convenga escribirle por WhatsApp.`,
                   ...teamLines,
                 ],
-                button: { label: "Open in Bookings", url: `${SITE_URL}/admin/bookings` },
+                button: { label: "Abrir en Reservas", url: `${SITE_URL}/admin/bookings` },
               }
             : null,
         },

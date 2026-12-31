@@ -57,13 +57,14 @@ export async function offerJob(_prev: FormState, fd: FormData): Promise<FormStat
       if (!ADMIN_EMAIL) return;
       await sendEmail({
         to: ADMIN_EMAIL,
-        subject: `${me.full_name ?? me.email ?? "A driver"} wants ${ref}`,
+        lang: "es",
+        subject: `${me.full_name ?? me.email ?? "Un conductor"} quiere ${ref}`,
         lines: [
-          `${me.full_name ?? "A driver"} wants to drive ${ref} at the listed payout.`,
-          note ? `Their note: ${note}` : "",
-          "Pick a driver on the booking page.",
+          `${me.full_name ?? "Un conductor"} quiere hacer ${ref} por el pago publicado.`,
+          note ? `Su nota: ${note}` : "",
+          "Elija un conductor en la página de la reserva.",
         ].filter(Boolean),
-        button: { label: "Open the booking", url: `${SITE_URL}/admin/bookings/${bookingId}` },
+        button: { label: "Abrir la reserva", url: `${SITE_URL}/admin/bookings/${bookingId}` },
       });
     });
     revalidatePath("/driver/jobs");

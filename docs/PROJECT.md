@@ -75,7 +75,8 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   cash booking fee, `cartTotals()`), WhatsApp deep-link builder.
 - `src/components/` — storefront UI: `site/SiteHeader`, `site/SiteFooter`, `TransfersView`, `DayToursView`,
   `CartDrawer`, `Toast`, `Storefront` (state + localStorage cart).
-- Legal pages (2026-11-08, **draft pending review by a Costa Rican lawyer**): `/terms`,
+- Legal pages (2026-11-08; Jorge launched them with this text on 2026-12-31, so the pages no longer
+  show a "Draft, pending legal review" notice; a Costa Rican lawyer's review is still to come): `/terms`,
   `/privacy`, `/cancellation`, sharing `src/components/legal/LegalPage.tsx`. The operator named on
   Terms and Privacy is **Costa Rica Private Transfers LLC** (Wyoming, with its registered address;
   `LEGAL_ENTITY` / `LEGAL_ENTITY_ES`, 2026-12-08), never the owner. Governing law in the Terms is
@@ -89,6 +90,25 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   `loginLang()` in `src/lib/teamLang.ts`), `src/proxy.ts` (session refresh on account pages),
   `src/lib/auth.ts` (`requireRole`). `/admin` (dashboard) and `/admin/users` (roles; "Add a team member" invites a new admin
   and creates the account, §4.2) are live once Supabase is connected.
+  **After sign-in with no page asked for** (plain `/login`, or the email link's default),
+  `/auth/landing` sends the team to `/admin`, drivers and people who started a driver application to
+  `/driver`, and everyone else, travellers, to **`/account`** ("Your trips": the trips sent with
+  their email, each linking to its private trip page; `landingPath()` in `src/lib/safeNext.ts`).
+  A traveller never lands on the driver application (Jorge, 2026-12-31); it is reached only from
+  the "Drive with us" links (`/login?next=/driver`).
+- **Phone fields (2026-12-31):** a country code picker next to the number (`src/components/PhoneField.tsx`,
+  rules in `src/lib/phone.ts`, no library): Costa Rica +506 first, then US/Canada, Mexico, UK,
+  Germany, France, Spain, Netherlands, Italy, Switzerland, Colombia, Argentina, Brazil, Panama,
+  Nicaragua, Israel, Australia and "Other"; a number typed with "+" is kept as typed. Travellers:
+  the mobile number in the booking form is **optional** and so is the code (email is required and
+  is their contact; Jorge: "email or phone is fine"). Drivers ("Drive with us" and the driver
+  portal): +506 preselected and the number is saved in international form (+506 8888 8888); a
+  number without a code is refused there. The "Drive with us" form keeps the answers after an error.
+- **Team emails are in Spanish (Jorge, 2026-12-31):** every email to `ADMIN_NOTIFY_EMAIL` (new
+  requests, chat messages, contact form, driver requests and offers, trips completed, late or
+  silent drivers, card payment problems, …) has a Spanish subject and body, like the team's phone
+  alerts; booking refs, names, amounts and what travellers or drivers wrote stay as they are.
+  Checked by `npm run test:alerts`.
 - **Sign-in codes are sent only by our server (2026-11-12, after bot sign-ups):** the website
   (`POST /api/auth/send-code`) and both apps (`POST /api/v1/auth/send-code`, same handler,
   `src/lib/authCodeServer.ts`, rules in `src/lib/authCode.ts`) never call Supabase's

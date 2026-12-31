@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ActionForm } from "@/components/ActionForm";
+import { PhoneField } from "@/components/PhoneField";
 import { requireUser, type Profile } from "@/lib/auth";
 import { EXTRA_AREAS, HUBS } from "@/lib/catalog";
 import { hubName } from "@/lib/catalogEs";
@@ -28,6 +29,7 @@ import {
   type VehicleRecord,
 } from "@/lib/driverKyc";
 import { applicantAllIn, approvedBanner, approvedBannerText } from "@/lib/driverStatusMessages";
+import { splitPhone } from "@/lib/phone";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { makeT, type TeamLang } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
@@ -573,9 +575,19 @@ function PersonFields({
       <Field l={t("Nombre completo (como en su identificación)", "Full name (as on your ID)")}>
         <input name="full_name" required autoComplete="name" defaultValue={me.full_name ?? ""} className={input} />
       </Field>
-      <Field l={t("Número de WhatsApp", "WhatsApp number")}>
-        <input name="phone" type="tel" required autoComplete="tel" placeholder="+506 8888 8888" defaultValue={me.phone ?? ""} className={input} />
-      </Field>
+      {/* Costa Rica +506 preselected; an older number saved without a code shows under +506. */}
+      <PhoneField
+        id="driver-phone"
+        name="phone"
+        lang={lang}
+        required
+        label={t("Número de WhatsApp", "WhatsApp number")}
+        labelClassName="block text-sm font-bold text-slate-700"
+        defaultCode={splitPhone(me.phone, "+506").code}
+        defaultNumber={splitPhone(me.phone, "+506").number}
+        placeholder="8888 8888"
+        inputClassName={`${input} mt-1`}
+      />
       <Field l={t("Número de cédula o pasaporte", "Cédula or passport number")}>
         <input name="cedula_number" defaultValue={d?.cedula_number ?? ""} className={input} />
       </Field>

@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { isValidYmd } from "@/lib/dates";
 import { DRIVER_DOC_KEYS, MAX_VEHICLE_PHOTOS, MIN_VEHICLE_PHOTOS, RENEWABLE, VEHICLE_DOC_KEYS, photoOnlyRefused } from "@/lib/driverKyc";
 import { InputError, runAction, type FormState } from "@/lib/forms/formState";
+import { codeField, isInternationalPhone, joinPhone } from "@/lib/phone";
 import { hasContactDetails } from "@/lib/preferences";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -149,6 +150,24 @@ const photoNotPdf = (t: T) => t("Use una foto (JPG, PNG, WEBP, HEIC), no un PDF.
 
 /* ------------------------------ the person ------------------------------ */
 
+/**
+ * The WhatsApp number with its picked country code (Costa Rica preselected; src/lib/phone.ts), in
+ * international form, e.g. +506 8888 8888. Null when nothing was typed.
+ */
+function whatsAppNumber(t: T, fd: FormData): string | null {
+  const typedNumber = text(t, fd, "phone", 30);
+  if (!typedNumber) return null;
+  const phone = joinPhone(fd.get(codeField("phone")) ?? "+506", typedNumber);
+  if (!isInternationalPhone(phone) || phone.length > 30)
+    throw new InputError(
+      t(
+        "Escriba su número de WhatsApp con el código de país, como +506 8888 8888.",
+        "Please enter your WhatsApp number with the country code, like +506 8888 8888.",
+      ),
+    );
+  return phone;
+}
+
 /** Travellers see the first word of a driver's name (2026-12-15): it can't carry contact details. */
 const nameOnlyError = (t: T) =>
   t("Escriba solo su nombre, sin teléfonos, correos ni enlaces.", "Please write only your name, without phone numbers, emails or links.");
@@ -159,7 +178,7 @@ export async function applyAsDriver(_prev: FormState, fd: FormData): Promise<For
   return runAction(async () => {
     const me = await requireUser("/driver");
     const full_name = text(t, fd, "full_name", 80);
-    const phone = text(t, fd, "phone", 30);
+    const phone = whatsAppNumber(t, fd);
     if (!full_name || !phone)
       throw new InputError(t("Agregue su nombre completo y su número de WhatsApp.", "Please add your full name and WhatsApp number."));
     if (fd.get("agree") !== "on")
@@ -181,7 +200,7 @@ export async function saveDriverDetails(_prev: FormState, fd: FormData): Promise
   return runAction(async () => {
     const me = await requireUser("/driver");
     const full_name = text(t, fd, "full_name", 80);
-    const phone = text(t, fd, "phone", 30);
+    const phone = whatsAppNumber(t, fd);
     if (!full_name || !phone)
       throw new InputError(t("Mantenga llenos su nombre completo y su número de WhatsApp.", "Please keep your full name and WhatsApp number filled in."));
     if (hasContactDetails(full_name)) throw new InputError(nameOnlyError(t));

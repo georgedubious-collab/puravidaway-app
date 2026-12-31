@@ -78,9 +78,10 @@ export async function setTripStatus(_prev: FormState, fd: FormData): Promise<For
         if (ADMIN_EMAIL) {
           await sendEmail({
             to: ADMIN_EMAIL,
-            subject: `Trip completed: ${ref} (${me.full_name ?? "driver"})`,
-            lines: [`${me.full_name ?? "The driver"} marked ${ref} completed. The traveller has been asked for a rating.`],
-            button: { label: "Open the booking", url: `${SITE_URL}/admin/bookings/${id}` },
+            lang: "es",
+            subject: `Viaje terminado: ${ref} (${me.full_name ?? "conductor"})`,
+            lines: [`${me.full_name ?? "El conductor"} marcó ${ref} como terminado. Ya se le pidió una calificación al viajero.`],
+            button: { label: "Abrir la reserva", url: `${SITE_URL}/admin/bookings/${id}` },
           });
         }
       });

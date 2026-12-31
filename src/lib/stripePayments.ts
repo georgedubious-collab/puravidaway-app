@@ -369,13 +369,14 @@ async function alertHoldExpired(db: Db, intentId: string, bookingIds: string[]) 
       email: ADMIN_EMAIL
         ? {
             to: ADMIN_EMAIL,
-            subject: `Card hold expired before it was charged: ${refs}`.slice(0, 150),
+            lang: "es",
+            subject: `Retención de tarjeta vencida sin cobrar: ${refs}`.slice(0, 150),
             lines: [
-              `The card hold for ${refs} expired before it could be charged, so nothing was collected.`,
-              "The booking shows \"to pay\" again. Ask the traveller to pay from their trip page, or collect another way, before the ride.",
-              `Stripe payment: ${intentId}`,
+              `La retención de la tarjeta de ${refs} venció antes de poder cobrarse, así que no se cobró nada.`,
+              "La reserva vuelve a mostrar \"por pagar\". Pida al viajero que pague desde la página de su viaje, o cobre de otra forma, antes del viaje.",
+              `Pago en Stripe: ${intentId}`,
             ],
-            button: { label: "Open the booking", url: `${SITE_URL}${url}` },
+            button: { label: "Abrir la reserva", url: `${SITE_URL}${url}` },
           }
         : null,
     });
@@ -407,15 +408,16 @@ async function alertUnowedPayment(db: Db, intentId: string, bookingIds: string[]
       email: ADMIN_EMAIL
         ? {
             to: ADMIN_EMAIL,
-            subject: `${refunded ? "Second card payment refunded" : "Second card payment NOT refunded"}: ${refs}`.slice(0, 150),
+            lang: "es",
+            subject: `${refunded ? "Segundo pago con tarjeta devuelto" : "Segundo pago con tarjeta SIN devolver"}: ${refs}`.slice(0, 150),
             lines: [
-              `A card payment came in for ${refs} that the trip didn't owe (it was already paid, or the price changed while the payment page was open).`,
+              `Llegó un pago con tarjeta para ${refs} que el viaje no debía (ya estaba pagado, o el precio cambió con la página de pago abierta).`,
               refunded
-                ? "It was refunded in full automatically and not added to the booking. Check it in Stripe and let the traveller know; their bank may take a few days to show the refund."
-                : "It could NOT be refunded automatically and was not added to the booking. Refund it by hand in Stripe.",
-              `Stripe payment: ${intentId}`,
+                ? "Se devolvió completo automáticamente y no se sumó a la reserva. Revíselo en Stripe y avise al viajero; su banco puede tardar unos días en mostrar la devolución."
+                : "NO se pudo devolver automáticamente y no se sumó a la reserva. Devuélvalo a mano en Stripe.",
+              `Pago en Stripe: ${intentId}`,
             ],
-            button: { label: "Open the booking", url: `${SITE_URL}${url}` },
+            button: { label: "Abrir la reserva", url: `${SITE_URL}${url}` },
           }
         : null,
     });
@@ -447,14 +449,15 @@ async function alertSaveFailed(db: Db, intentId: string, bookingIds: string[], w
       email: ADMIN_EMAIL
         ? {
             to: ADMIN_EMAIL,
-            subject: `Card payment charged but NOT saved: ${refs}`.slice(0, 150),
+            lang: "es",
+            subject: `Pago con tarjeta cobrado pero NO guardado: ${refs}`.slice(0, 150),
             lines: [
-              `A card payment for ${refs} went through in Stripe, but it couldn't be saved on the booking.`,
-              "Stripe keeps sending it to the site and it is saved on its own once the problem clears. If the booking still shows \"to pay\" in an hour, check the payment in Stripe and record it by hand. Don't ask the traveller to pay again.",
-              `What failed: ${why}`.slice(0, 300),
-              `Stripe payment: ${intentId}`,
+              `Un pago con tarjeta de ${refs} se cobró en Stripe, pero no se pudo guardar en la reserva.`,
+              "Stripe lo sigue enviando al sitio y se guarda solo cuando se resuelva el problema. Si en una hora la reserva todavía dice \"por pagar\", revise el pago en Stripe y anótelo a mano. No le pida al viajero que pague de nuevo.",
+              `Qué falló: ${why}`.slice(0, 300),
+              `Pago en Stripe: ${intentId}`,
             ],
-            button: { label: "Open the booking", url: `${SITE_URL}${url}` },
+            button: { label: "Abrir la reserva", url: `${SITE_URL}${url}` },
           }
         : null,
     });
@@ -616,20 +619,21 @@ async function alertStripeRefund(list: BookingLine[], chargeId: string, refunded
       email: ADMIN_EMAIL
         ? {
             to: ADMIN_EMAIL,
-            subject: `${reason === "refund_active" ? "Refund made in Stripe, booking still active" : "Refund made in Stripe, not recorded"}: ${refs}`.slice(0, 150),
+            lang: "es",
+            subject: `${reason === "refund_active" ? "Reembolso en Stripe, reserva todavía activa" : "Reembolso en Stripe sin anotar"}: ${refs}`.slice(0, 150),
             lines:
               reason === "refund_active"
                 ? [
-                    `A card refund was made in Stripe for ${refs} (${total} refunded on that payment so far), but the booking is still active here.`,
-                    "It was not cancelled automatically. If the ride is off, cancel it on the booking page; if the price changed, adjust it there.",
-                    `Stripe charge: ${chargeId}`,
+                    `Se hizo un reembolso con tarjeta en Stripe para ${refs} (${total} reembolsados en ese pago hasta ahora), pero la reserva sigue activa aquí.`,
+                    "No se canceló automáticamente. Si el viaje no va, cancélelo en la página de la reserva; si cambió el precio, ajústelo ahí.",
+                    `Cargo en Stripe: ${chargeId}`,
                   ]
                 : [
-                    `A card refund was made in Stripe for ${refs} (${total} refunded on that payment so far), but it couldn't be recorded on the booking by itself.`,
-                    "A different refund amount was already recorded by hand, the refund is more than the booking received, or the booking has no refund line. Check it and use \"Mark refund as paid\" if needed.",
-                    `Stripe charge: ${chargeId}`,
+                    `Se hizo un reembolso con tarjeta en Stripe para ${refs} (${total} reembolsados en ese pago hasta ahora), pero no se pudo anotar solo en la reserva.`,
+                    "Ya se había anotado a mano otro monto de reembolso, el reembolso supera lo que recibió la reserva, o la reserva no tiene línea de reembolso. Revíselo y use \"Marcar reembolso como pagado\" si hace falta.",
+                    `Cargo en Stripe: ${chargeId}`,
                   ],
-            button: { label: "Open the booking", url: `${SITE_URL}${url}` },
+            button: { label: "Abrir la reserva", url: `${SITE_URL}${url}` },
           }
         : null,
     });

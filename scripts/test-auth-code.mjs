@@ -226,6 +226,21 @@ for (const reviewEmail of [undefined, "", "   "]) {
   check("reviewer set, other email: normal flow", [out.ok, log.allowCalls, log.created, log.sent], [true, 1, ["ana@example.com"], ["ana@example.com"]]);
 }
 
+// --- where /auth/landing sends someone after sign-in (landingPath in src/lib/safeNext.ts) --------
+{
+  const { landingPath, DEFAULT_NEXT, safeNext } = await import("../src/lib/safeNext.ts");
+  // A traveller must never land on the driver application (launch rehearsal, 2026-12-31).
+  check("landing: traveller → their trips", landingPath({ role: "client" }, false), "/account");
+  check("landing: driver applicant (application started, role still client) → driver portal", landingPath({ role: "client" }, true), "/driver");
+  check("landing: approved driver → driver portal", landingPath({ role: "driver" }, true), "/driver");
+  check("landing: driver role without a record → driver portal", landingPath({ role: "driver" }, false), "/driver");
+  check("landing: team → /admin", landingPath({ role: "admin" }, false), "/admin");
+  check("landing: signed out → /login", landingPath(null, false), "/login");
+  check("landing: unknown role counts as traveller", landingPath({ role: "x" }, false), "/account");
+  // No next page asked for (plain /login, or the email link's default) → /auth/landing, not /driver.
+  check("no next → landing", [safeNext(null), safeNext(""), DEFAULT_NEXT], ["/auth/landing", "/auth/landing", "/auth/landing"]);
+}
+
 // --- Turnstile server check (fake Cloudflare) ------------------------------------------------
 {
   let sentBody = null;

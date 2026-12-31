@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { accepted, approvedDriver, call, dayFromNow, person, refused, tripsOf, type Person, type Reply } from "./api";
-import { db } from "./support";
+import { db, signIn } from "./support";
 
 /**
  * Launch sweep, traveller side: what a traveller can do in the customer app (/api/v1/client/*,
@@ -555,11 +555,13 @@ test.describe("T. trip requests", () => {
     refused(await send(request, anna, [item], { name: "A".repeat(81) }), /Please add your full name/);
   });
 
-  test("T8. a phone number without enough digits is refused", async ({ request }) => {
+  test("T8. a phone number without enough digits is refused; no phone at all is fine", async ({ request }) => {
     const anna = await who("anna", "Anna Sweeper");
     const item = await rideItem(request);
     refused(await send(request, anna, [item], { phone: "12345" }), /mobile number with country code/);
-    refused(await send(request, anna, [item], { phone: "" }), /mobile number with country code/);
+    // The phone is optional since 2026-12-31 (Jorge: email or phone is fine); it used to be refused.
+    const none = await book(request, await who("nophone", "Nora Nophone"), [{}], { phone: "" });
+    expect((await tripByToken(none.token)).guest_phone ?? "").toBe("");
   });
 
   test("T9. an empty trip is refused", async ({ request }) => {
@@ -1169,6 +1171,19 @@ test.describe("R. trip page and the traveller app", () => {
     expect(es.body.message).toBe("Si este correo tiene viajes con nosotros, le enviamos un código de 6 dígitos.");
     const { data } = await db.from("profiles").select("id").in("email", [stranger, mail("stranger-es")]);
     expect(data ?? []).toEqual([]);
+  });
+
+  test("R24. a traveller who signs in at /login lands on their trips, never on the driver application", async ({ browser, request }) => {
+    const t = await annaTrip(request);
+    // No page asked for: the same default as plain /login and the email link (/auth/landing).
+    const page = await signIn(browser, (await who("anna", "Anna Sweeper")).email, "/auth/landing");
+    await expect(page).toHaveURL(/\/account/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your trips");
+    await expect(page.getByText(t.refs[0]).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /Open trip page/ }).first()).toHaveAttribute("href", new RegExp(`/trip/${t.token}`));
+    const text = await page.locator("body").innerText();
+    expect(text).not.toMatch(/Maneje con|Drive with|licencia|cédula/i);
+    await page.context().close();
   });
 });
 

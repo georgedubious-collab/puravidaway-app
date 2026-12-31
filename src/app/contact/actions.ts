@@ -48,20 +48,22 @@ export async function sendContactMessage(_prev: ContactState, fd: FormData): Pro
   );
   if (!process.env.RESEND_API_KEY || !ADMIN_EMAIL) return { error: unavailable };
 
-  const topicLabel = CONTACT_TOPICS.find((x) => x.id === topic)!.label.en;
+  // To the team, in Spanish (Jorge, 2026-12-31); the traveller's message stays as they wrote it.
+  const topicLabel = CONTACT_TOPICS.find((x) => x.id === topic)!.label.es;
   const sent = await sendEmail({
     to: ADMIN_EMAIL,
+    lang: "es",
     // No personal data in the subject: sendEmail logs subjects when something fails.
-    subject: `Website contact form: ${topicLabel}`,
+    subject: `Formulario de contacto del sitio: ${topicLabel}`,
     replyTo: email,
     lines: [
-      `Topic: ${topicLabel}`,
-      `Name: ${name}`,
-      `Email: ${email}`,
-      `Page language: ${lang === "es" ? "Spanish" : "English"}`,
-      "Message:",
+      `Tema: ${topicLabel}`,
+      `Nombre: ${name}`,
+      `Correo: ${email}`,
+      `Idioma de la página: ${lang === "es" ? "español" : "inglés"}`,
+      "Mensaje:",
       ...message.split(/\n{2,}/),
-      "Reply to this email to answer the traveller.",
+      `Responda a este correo para contestarle al viajero${lang === "es" ? "" : " (escribió en inglés)"}.`,
     ],
   });
   return sent ? { ok: true } : { error: unavailable };

@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import { sendDriverLead, type DriverLeadState } from "@/app/drive-with-us/actions";
 import { LEAD_AREAS, LEAD_ICT, LEAD_LANGUAGES, LEAD_LIMITS, LEAD_PHONES, LEAD_VEHICLES } from "@/lib/driverLeads";
 import { t, type PublicLang } from "@/lib/publicLang";
+import { PhoneField } from "../PhoneField";
 
 const field =
   "mt-1 w-full min-h-12 rounded-xl border border-slate-300 bg-white px-3.5 text-base text-slate-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20";
@@ -16,6 +17,11 @@ const pill =
 export function DriverLeadForm({ lang }: { lang: PublicLang }) {
   const [state, action, pending] = useActionState<DriverLeadState, FormData>(sendDriverLead, {});
   const [vehicle, setVehicle] = useState("");
+  // After an error React empties the form; the server sends the answers back and they are the
+  // fields' defaults again, so one mistake doesn't wipe everything (launch rehearsal 2026-12-31).
+  const v = state.values ?? {};
+  const val = (k: string) => (typeof v[k] === "string" ? (v[k] as string) : "");
+  const langs = Array.isArray(v.languages) ? v.languages : null;
 
   if (state.ok) {
     return (
@@ -36,7 +42,8 @@ export function DriverLeadForm({ lang }: { lang: PublicLang }) {
   }
 
   return (
-    <form action={action} className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
+    // A new key after each answer: the fields start again from the answers sent back.
+    <form key={JSON.stringify(v)} action={action} className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
       <input type="hidden" name="lang" value={lang} />
       {/* Honeypot for bots: hidden from people and screen readers. */}
       <div aria-hidden className="absolute -left-[9999px] w-px h-px overflow-hidden">
@@ -49,12 +56,21 @@ export function DriverLeadForm({ lang }: { lang: PublicLang }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <label className={label}>
           {t(lang, "Full name", "Nombre completo")}
-          <input name="full_name" required maxLength={LEAD_LIMITS.name} autoComplete="name" className={field} />
+          <input name="full_name" required maxLength={LEAD_LIMITS.name} autoComplete="name" defaultValue={val("full_name")} className={field} />
         </label>
-        <label className={label}>
-          WhatsApp
-          <input name="phone" type="tel" required inputMode="tel" autoComplete="tel" placeholder="+506 8888 8888" className={field} />
-        </label>
+        {/* Costa Rica +506 preselected; saved as +506 8888 8888 (src/lib/phone.ts). */}
+        <PhoneField
+          id="lead-phone"
+          name="phone"
+          lang={lang}
+          required
+          label="WhatsApp"
+          labelClassName={label}
+          defaultCode={val("phone_code") || "+506"}
+          defaultNumber={val("phone")}
+          placeholder="8888 8888"
+          inputClassName={field}
+        />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -63,14 +79,14 @@ export function DriverLeadForm({ lang }: { lang: PublicLang }) {
           <span className="block text-xs font-medium text-slate-500">
             {t(lang, "We send the app link here", "Aquí le enviamos el enlace de la app")}
           </span>
-          <input name="email" type="email" required maxLength={LEAD_LIMITS.email} autoComplete="email" className={field} />
+          <input name="email" type="email" required maxLength={LEAD_LIMITS.email} autoComplete="email" defaultValue={val("email")} className={field} />
         </label>
         <label className={label}>
           {t(lang, "Where do you live?", "¿Dónde vive?")}
           <span className="block text-xs font-medium text-slate-500">
             {t(lang, "Trips near your base get priority", "Los viajes cerca de su base tienen prioridad")}
           </span>
-          <select name="home_area" required defaultValue="" className={field}>
+          <select name="home_area" required defaultValue={val("home_area")} className={field}>
             <option value="" disabled>
               {t(lang, "Choose…", "Elija…")}
             </option>
@@ -86,7 +102,7 @@ export function DriverLeadForm({ lang }: { lang: PublicLang }) {
       <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <label className={label}>
           {t(lang, "Vehicle type", "Tipo de vehículo")}
-          <select name="vehicle" required value={vehicle} onChange={(e) => setVehicle(e.target.value)} className={field}>
+          <select name="vehicle" required value={vehicle || val("vehicle")} onChange={(e) => setVehicle(e.target.value)} className={field}>
             <option value="" disabled>
               {t(lang, "Choose…", "Elija…")}
             </option>
@@ -97,10 +113,10 @@ export function DriverLeadForm({ lang }: { lang: PublicLang }) {
             ))}
           </select>
         </label>
-        {vehicle !== "none" && (
+        {(vehicle || val("vehicle")) !== "none" && (
           <label className={label}>
             {t(lang, "Passenger seats", "Asientos para pasajeros")}
-            <input name="seats" type="number" inputMode="numeric" min={1} max={LEAD_LIMITS.maxSeats} required className={field} />
+            <input name="seats" type="number" inputMode="numeric" min={1} max={LEAD_LIMITS.maxSeats} required defaultValue={val("seats")} className={field} />
           </label>
         )}
       </div>
@@ -110,7 +126,7 @@ export function DriverLeadForm({ lang }: { lang: PublicLang }) {
         <div className="mt-2 flex flex-wrap gap-2">
           {LEAD_ICT.map((o) => (
             <label key={o.id} className={pill}>
-              <input type="radio" name="ict" value={o.id} required className="accent-emerald-700" />
+              <input type="radio" name="ict" value={o.id} required defaultChecked={val("ict") === o.id} className="accent-emerald-700" />
               {o[lang]}
             </label>
           ))}
@@ -122,7 +138,7 @@ export function DriverLeadForm({ lang }: { lang: PublicLang }) {
         <div className="mt-2 flex flex-wrap gap-2">
           {LEAD_LANGUAGES.map((o) => (
             <label key={o.id} className={pill}>
-              <input type="checkbox" name="languages" value={o.id} defaultChecked={o.id === "es"} className="accent-emerald-700" />
+              <input type="checkbox" name="languages" value={o.id} defaultChecked={langs ? langs.includes(o.id) : o.id === "es"} className="accent-emerald-700" />
               {o[lang]}
             </label>
           ))}
@@ -134,7 +150,7 @@ export function DriverLeadForm({ lang }: { lang: PublicLang }) {
         <div className="mt-2 flex flex-wrap gap-2">
           {LEAD_PHONES.map((o) => (
             <label key={o.id} className={pill}>
-              <input type="radio" name="phone_os" value={o.id} required className="accent-emerald-700" />
+              <input type="radio" name="phone_os" value={o.id} required defaultChecked={val("phone_os") === o.id} className="accent-emerald-700" />
               {o[lang]}
             </label>
           ))}
@@ -142,7 +158,7 @@ export function DriverLeadForm({ lang }: { lang: PublicLang }) {
       </fieldset>
 
       <label className="flex items-start gap-3 text-sm text-slate-600">
-        <input type="checkbox" name="agree" required className="mt-1 h-5 w-5 shrink-0 accent-emerald-700" />
+        <input type="checkbox" name="agree" required defaultChecked={val("agree") === "on"} className="mt-1 h-5 w-5 shrink-0 accent-emerald-700" />
         <span>
           {t(
             lang,

@@ -12,6 +12,19 @@ export interface DriverLeadState {
   ok?: boolean;
   firstName?: string;
   error?: string;
+  /** What was typed, sent back with an error so the form shows it again (launch rehearsal 2026-12-31). */
+  values?: Record<string, string | string[]>;
+}
+
+/** The form's answers as typed (text fields cut to a sane length), to fill the form again after an error. */
+function typed(fd: FormData): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {};
+  for (const k of ["full_name", "phone_code", "phone", "email", "home_area", "vehicle", "seats", "ict", "phone_os", "agree"]) {
+    const v = fd.get(k);
+    if (typeof v === "string") out[k] = v.slice(0, 300);
+  }
+  out.languages = fd.getAll("languages").filter((x): x is string => typeof x === "string").slice(0, 10);
+  return out;
 }
 
 /**
@@ -26,7 +39,7 @@ export async function sendDriverLead(_prev: DriverLeadState, fd: FormData): Prom
   if (String(fd.get("website") ?? "").trim()) return { ok: true };
 
   const parsed = parseDriverLead((k) => fd.get(k), (k) => fd.getAll(k));
-  if (!parsed.ok) return { error: leadProblemText(parsed.problem, lang) };
+  if (!parsed.ok) return { error: leadProblemText(parsed.problem, lang), values: typed(fd) };
   const lead = parsed.lead;
 
   const unavailable = t(
@@ -76,20 +89,21 @@ export async function sendDriverLead(_prev: DriverLeadState, fd: FormData): Prom
       email: ADMIN_EMAIL
         ? {
             to: ADMIN_EMAIL,
+            lang: "es",
             // No personal data in the subject: sendEmail logs subjects when something fails.
-            subject: "New driver request (Drive with us form)",
+            subject: "Solicitud nueva de conductor (formulario Conduzca con nosotros)",
             replyTo: lead.email,
             lines: [
-              `${lead.full_name} wants to drive with us.`,
-              `WhatsApp: ${lead.phone} · Email: ${lead.email}`,
-              `Lives in: ${optionLabel(LEAD_AREAS, lead.home_area, "en")}`,
-              `Vehicle: ${optionLabel(LEAD_VEHICLES, lead.vehicle, "en")}${lead.seats ? ` · ${lead.seats} passenger seats` : ""}`,
-              `ICT permit: ${optionLabel(LEAD_ICT, lead.ict, "en")}`,
-              `Languages: ${lead.languages.map((l) => optionLabel(LEAD_LANGUAGES, l, "en")).join(", ") || "not given"}`,
-              `Phone: ${optionLabel(LEAD_PHONES, lead.phone_os, "en")} · Form in ${lead.lang === "en" ? "English" : "Spanish"}`,
-              "Press \"Invitar\" in Drivers → Requests to send them the driver app.",
+              `${lead.full_name} quiere manejar con nosotros.`,
+              `WhatsApp: ${lead.phone} · Correo: ${lead.email}`,
+              `Vive en: ${optionLabel(LEAD_AREAS, lead.home_area, "es")}`,
+              `Vehículo: ${optionLabel(LEAD_VEHICLES, lead.vehicle, "es")}${lead.seats ? ` · ${lead.seats} asientos para pasajeros` : ""}`,
+              `Permiso ICT: ${optionLabel(LEAD_ICT, lead.ict, "es")}`,
+              `Idiomas: ${lead.languages.map((l) => optionLabel(LEAD_LANGUAGES, l, "es")).join(", ") || "no indicó"}`,
+              `Teléfono: ${optionLabel(LEAD_PHONES, lead.phone_os, "es")} · Formulario en ${lead.lang === "en" ? "inglés" : "español"}`,
+              "Pulse \"Invitar\" en Conductores → Solicitudes para enviarle la app de conductores.",
             ],
-            button: { label: "Open driver requests", url: `${SITE_URL}/admin/drivers/requests` },
+            button: { label: "Abrir solicitudes de conductores", url: `${SITE_URL}/admin/drivers/requests` },
           }
         : null,
     });

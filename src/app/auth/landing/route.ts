@@ -1,13 +1,21 @@
 import { NextResponse } from "next/server";
 import { getCurrentProfile } from "@/lib/auth";
+import { landingPath } from "@/lib/safeNext";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
- * Where to go after signing in when no page was asked for: the team to /admin,
- * everyone else to the driver area (drivers and people applying to drive are the
- * only others who sign in; travellers use their private trip link).
+ * Where to go after signing in when no page was asked for (landingPath in src/lib/safeNext.ts):
+ * the team to /admin, drivers and driver applicants to /driver, travellers to their trips at
+ * /account, never to the driver application.
  */
 export async function GET(req: Request) {
   const me = await getCurrentProfile();
-  const to = !me ? "/login" : me.role === "admin" ? "/admin" : "/driver";
-  return NextResponse.redirect(new URL(to, req.url));
+  let hasDriverRecord = false;
+  if (me && me.role === "client") {
+    // Someone who started a driver application keeps the "client" role until approved.
+    const supabase = await createSupabaseServerClient();
+    const { data } = supabase ? await supabase.from("drivers").select("id").eq("id", me.id).maybeSingle() : { data: null };
+    hasDriverRecord = Boolean(data);
+  }
+  return NextResponse.redirect(new URL(landingPath(me, hasDriverRecord), req.url));
 }

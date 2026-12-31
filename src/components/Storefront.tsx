@@ -97,7 +97,7 @@ export function Storefront({
   const [cartOpen, setCartOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [mode, setMode] = useState<PaymentMode>("full_100");
-  const [contact, setContact] = useState<TripContact>({ name: "", email: "", phone: "", notes: "", noSuggestions: false });
+  const [contact, setContact] = useState<TripContact>({ name: "", email: "", phone: "", phoneCode: "", notes: "", noSuggestions: false });
   const [sentRefs, setSentRefs] = useState<string[] | null>(null);
   const [sentTripToken, setSentTripToken] = useState<string | null>(null);
   const toast = useToast();

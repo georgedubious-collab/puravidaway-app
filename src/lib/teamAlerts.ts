@@ -138,6 +138,7 @@ export async function alertTripsWithoutDriver(now = new Date()): Promise<number>
         email: ADMIN_EMAIL
           ? {
               to: ADMIN_EMAIL,
+              lang: "es",
               subject: `SIN CONDUCTOR: ${row.booking_ref} · recogida ${when}`,
               lines: [
                 `Faltan unas ${Math.max(0, Math.round(minutes / 60))} horas para la recogida de ${row.booking_ref} y todavía no hay conductor asignado.`,

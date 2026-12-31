@@ -393,15 +393,16 @@ async function notifyOthers(ctx: Ctx, text: string, hidden: boolean) {
     if (!claim.error && claim.data === true) {
       await sendEmail({
         to: ADMIN_EMAIL,
-        subject: `New message about trip ${b.booking_ref}`,
+        lang: "es",
+        subject: `Mensaje nuevo sobre el viaje ${b.booking_ref}`,
         lines: [
-          "New chat message.",
-          `From ${ctx.party === "client" ? "the traveller" : "the driver"}:`,
-          `“${snippet(text, "en")}”`,
-          hidden ? "Contact details were hidden from this message. The original is under Flagged messages in the CRM." : "",
-          "Reply in the trip chat (please don't reply to this email).",
+          "Mensaje nuevo en el chat.",
+          `De ${ctx.party === "client" ? "el viajero" : "el conductor"}:`,
+          `“${snippet(text, "es")}”`,
+          hidden ? "Se ocultaron datos de contacto en este mensaje. El original está en Mensajes marcados del CRM." : "",
+          "Responda en el chat del viaje (por favor no responda a este correo).",
         ].filter(Boolean),
-        button: { label: "Open the chat", url: `${SITE_URL}/admin/bookings/${b.id}` },
+        button: { label: "Abrir el chat", url: `${SITE_URL}/admin/bookings/${b.id}` },
       });
     }
   }
@@ -536,6 +537,7 @@ async function alertTeamOfChat(
       email: ADMIN_EMAIL
         ? {
             to: ADMIN_EMAIL,
+            lang: "es",
             subject: e.action === "report" ? `Chat reportado: ${ref}` : `Chat bloqueado: ${ref}`,
             lines: [
               e.action === "report"

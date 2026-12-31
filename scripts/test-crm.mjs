@@ -165,7 +165,8 @@ ok("team alert (Spanish) says the traveller was not told and the booking reopene
   ok("cancellation and driver-removed notices name the booking through bookingWhat", /bookingWhat\(b, await getCatalog\(\), lang\)/.test(notices));
   ok("the team's Spanish 'driver removed' email keeps its language (Spanish footer)", /lang: mail\.lang/.test(notices));
   const eta = (await import("node:fs")).readFileSync(new URL("../src/lib/eta.ts", import.meta.url), "utf8");
-  ok("late-driver and no-location team alerts name a day tour instead of an empty route", /b\.service_type === "transfer" \? null : await getCatalog\(\)/.test(eta) && /bookingWhat\(b, tourCatalog, "es"\)/.test(eta) && /bookingWhat\(b, tourCatalog, "en"\)/.test(eta));
+  // The push and, since 2026-12-31, the email too are Spanish (the email used the English name, "en").
+  ok("late-driver and no-location team alerts name a day tour instead of an empty route", /b\.service_type === "transfer" \? null : await getCatalog\(\)/.test(eta) && (eta.match(/bookingWhat\(b, tourCatalog, "es"\)/g) ?? []).length === 2 && !/bookingWhat\(b, tourCatalog, "en"\)/.test(eta));
   const chat = (await import("node:fs")).readFileSync(new URL("../src/app/chat/actions.ts", import.meta.url), "utf8");
   ok("the driver's 'new chat message' email greets in its own language", /tr\(lang, `Hi \$\{first \|\| "there"\},`, first \? `Hola \$\{first\},` : "Hola,"\)/.test(chat));
 }

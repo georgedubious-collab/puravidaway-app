@@ -217,6 +217,30 @@ test("the request cannot be sent without contact details", async ({ page }) => {
   await expect(form.getByRole("alert").filter({ hasText: "WhatsApp" })).toHaveCount(0);
 });
 
+test("the mobile number is optional and has a country code picker; a number too short is refused", async ({ page }) => {
+  await page.goto(ROUTE);
+  await continueButton(page).click();
+  const form = checkoutForm(page);
+  // The picker: no code chosen by default (travellers needn't pick one), Costa Rica first.
+  const code = form.getByLabel("Country code");
+  await expect(code).toHaveValue("");
+  await expect(code.locator("option").nth(1)).toHaveText(/\+506 Costa Rica/);
+  await form.getByLabel("Full name").fill("Test Traveller");
+  await form.getByRole("textbox", { name: "Email" }).fill("traveller@example.com");
+  // Too short: the form points at the phone field and sends nothing.
+  await form.getByLabel(/Mobile number/).fill("12345");
+  await form.getByRole("button", { name: "Send trip request" }).click();
+  await expect(form.getByLabel(/Mobile number/)).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByRole("alert").filter({ hasText: "WhatsApp" })).toHaveCount(0);
+  // Empty is fine (Jorge, 2026-12-31: email or phone): the request goes to the server, which in
+  // this run has no database and answers with its own message.
+  await form.getByLabel(/Mobile number/).fill("");
+  await code.selectOption("+506");
+  await form.getByRole("button", { name: "Send trip request" }).click();
+  await expect(form.getByRole("alert").filter({ hasText: "WhatsApp" })).toBeVisible();
+  await expect(form.locator("#trip-phone-error")).toHaveCount(0);
+});
+
 /** A moment as its Costa Rica date (UTC−6 all year). */
 const crDay = (ms: number) => new Date(ms - 6 * 3_600_000).toISOString().slice(0, 10);
 

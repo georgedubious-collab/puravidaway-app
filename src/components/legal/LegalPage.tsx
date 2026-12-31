@@ -1,4 +1,3 @@
-import { TriangleAlert } from "lucide-react";
 import { t, type PublicLang } from "@/lib/publicLang";
 import { SiteFooter } from "../site/SiteFooter";
 import { SiteHeader } from "../site/SiteHeader";
@@ -18,7 +17,8 @@ export const LEGAL_ENTITY_ES =
 /**
  * Shared layout for /terms, /privacy and /cancellation and their Spanish versions
  * (/es/terminos, /es/privacidad, /es/cancelacion) — server component.
- * The draft notice stays until a Costa Rican lawyer has reviewed the text.
+ * Launched with this text on 1 January 2027 without a "draft" notice (Jorge, 2026-12-31); a
+ * Costa Rican lawyer's review is still welcome and would change the "last updated" date.
  */
 export function LegalPage({
   title,
@@ -39,19 +39,7 @@ export function LegalPage({
       <SiteHeader lang={lang} />
 
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        <p
-          role="note"
-          className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900"
-        >
-          <TriangleAlert className="w-5 h-5 shrink-0 text-amber-600" aria-hidden />
-          {t(
-            lang,
-            "Draft — pending legal review. This text may change before it becomes final.",
-            "Borrador — pendiente de revisión legal. Este texto puede cambiar antes de ser definitivo.",
-          )}
-        </p>
-
-        <h1 className="mt-6 text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">{title}</h1>
+        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">{title}</h1>
         <p className="mt-2 text-sm text-slate-500">
           {t(lang, "Last updated", "Última actualización:")} {updated}
         </p>

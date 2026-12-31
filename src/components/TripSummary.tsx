@@ -2,7 +2,7 @@
 
 import { CheckCircle2, MessageCircle, Send, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { submitTripRequest } from "@/app/trip/actions";
 import { trackBeginCheckout, trackLead } from "@/lib/analytics";
 import {
@@ -17,9 +17,11 @@ import { DEFAULT_PICKUP_TIME, formatShortDate, formatTime12h } from "@/lib/dates
 import { regionName } from "@/lib/catalogEs";
 import { formatBpsPercent, formatUSD } from "@/lib/pricing";
 import { localizedHref, type PublicLang } from "@/lib/publicLang";
+import { joinPhone } from "@/lib/phone";
 import { localizeServerMessage } from "@/lib/serverMessagesEs";
 import { TOUR_PICKUP_MAX, cleanPickupPlace, pickupPlaceProblem } from "@/lib/tripRequest";
 import { useCatalog } from "./CatalogContext";
+import { PhoneField } from "./PhoneField";
 
 /** Stripe is set up here (src/lib/stripePayments.ts): "pay online" means card on the next step. */
 const CARD_CHECKOUT = Boolean(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY);
@@ -28,7 +30,10 @@ import { usePublicLang, useT } from "./PublicLangContext";
 export interface TripContact {
   name: string;
   email: string;
+  /** Optional (Jorge, 2026-12-31: email or phone is fine); sent joined with `phoneCode`. */
   phone: string;
+  /** The picked country code, "" for none (src/lib/phone.ts). */
+  phoneCode: string;
   notes: string;
   /** "Don't send me suggestions after my trip" (unticked by default; docs/PROJECT.md §4.7). */
   noSuggestions: boolean;
@@ -113,6 +118,8 @@ export function TripSummary({ trip }: { trip: TripState }) {
   const [error, setError] = useState<string | null>(null);
   const [website, setWebsite] = useState(""); // spam trap, hidden from people
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  // The panel is on the page twice (sidebar and phone drawer): each copy has its own field id.
+  const phoneId = `${useId()}-phone`;
 
   if (trip.sentRefs) return <Sent refs={trip.sentRefs} tripToken={trip.sentTripToken} contact={contact} onNewTrip={trip.onNewTrip} />;
 
@@ -150,10 +157,11 @@ export function TripSummary({ trip }: { trip: TripState }) {
       if (problem) pickups[i.id] = localizeServerMessage(problem, lang);
     }
     if (Object.keys(pickups).length) errs.pickups = pickups;
-    if (contact.phone.replace(/\D/g, "").length < 7)
+    // Optional, and the country code too: only a number too short to be one is refused.
+    if (contact.phone.trim() && contact.phone.replace(/\D/g, "").length < 7)
       errs.phone = t(
-        "Please enter your mobile number with the country code, like +1 555 123 4567.",
-        "Por favor, escriba su número de celular con el código de país, como +506 8888 8888.",
+        "Please check your mobile number, like +1 555 123 4567, or leave it empty.",
+        "Por favor, revise su número de celular, como +506 8888 8888, o déjelo vacío.",
       );
     return errs;
   }
@@ -174,11 +182,13 @@ export function TripSummary({ trip }: { trip: TripState }) {
       return;
     }
     startTransition(async () => {
+      const { phoneCode, ...rest } = contact;
       const res = await submitTripRequest({
         items: requestItems(items),
         mode,
         cashFeeBps,
-        ...contact,
+        ...rest,
+        phone: joinPhone(phoneCode, contact.phone),
         website,
         lang,
         // Promo code and the discount shown here; the server checks both again.
@@ -347,17 +357,23 @@ export function TripSummary({ trip }: { trip: TripState }) {
               <input required type="email" inputMode="email" autoComplete="email" {...fieldProps("email")} />
               {fieldError("email")}
             </label>
-            <label className="block text-xs font-bold text-slate-600">
-              {t("Mobile number (with country code)", "Número de celular (con código de país)")}
-              <input
-                required
-                type="tel"
-                autoComplete="tel"
-                placeholder="+1 555 123 4567"
-                {...fieldProps("phone")}
-              />
-              {fieldError("phone")}
-            </label>
+            <PhoneField
+              id={phoneId}
+              name="phone"
+              lang={lang}
+              optional
+              label={t("Mobile number (optional, for WhatsApp)", "Número de celular (opcional, para WhatsApp)")}
+              labelClassName="block text-xs font-bold text-slate-600"
+              code={contact.phoneCode}
+              onCode={(phoneCode) => onContact({ ...contact, phoneCode })}
+              number={contact.phone}
+              onNumber={set("phone")}
+              placeholder="555 123 4567"
+              inputClassName={fieldProps("phone").className}
+              invalid={Boolean(fieldErrors.phone)}
+              describedBy={fieldErrors.phone ? "trip-phone-error" : undefined}
+              error={fieldError("phone")}
+            />
             {legs
               .filter((i) => i.spec?.kind === "day_tour")
               .map((i) => {

@@ -8,6 +8,7 @@
  * Pure rules only (no server imports), so the page, the server actions and
  * scripts/test-driver-leads.mjs share them.
  */
+import { joinPhone } from "./phone";
 
 export type LeadLang = "es" | "en";
 
@@ -133,8 +134,10 @@ export function parseDriverLead(
   if (!full_name || full_name.length > LEAD_LIMITS.name) return { ok: false, problem: "name" };
   const email = normaliseLeadEmail(get("email"));
   if (!validLeadEmail(email)) return { ok: false, problem: "email" };
-  const phone = cleanPhone(get("phone"));
-  if (!phone || phone.length > LEAD_LIMITS.phone) return { ok: false, problem: "phone" };
+  // With the picked country code (Costa Rica preselected; an older page without the picker counts
+  // as Costa Rica): saved in international form, so "Other" without a "+" is refused.
+  const phone = cleanPhone(joinPhone(get("phone_code") ?? "+506", get("phone")));
+  if (!phone || !phone.startsWith("+") || phone.length > LEAD_LIMITS.phone) return { ok: false, problem: "phone" };
   const home_area = str("home_area");
   if (!ids(LEAD_AREAS).includes(home_area)) return { ok: false, problem: "area" };
   const vehicle = str("vehicle");
@@ -160,7 +163,10 @@ export function leadProblemText(p: LeadProblem, lang: LeadLang): string {
   const m: Record<LeadProblem, [string, string]> = {
     name: ["Por favor escriba su nombre completo.", "Please enter your full name."],
     email: ["Por favor escriba un correo válido.", "Please enter a valid email address."],
-    phone: ["Por favor escriba su número de WhatsApp.", "Please enter your WhatsApp number."],
+    phone: [
+      "Por favor escriba su número de WhatsApp con el código de país, como +506 8888 8888.",
+      "Please enter your WhatsApp number with the country code, like +506 8888 8888.",
+    ],
     area: ["Por favor elija dónde vive.", "Please choose where you live."],
     vehicle: ["Por favor elija su tipo de vehículo.", "Please choose your vehicle type."],
     seats: ["Por favor escriba cuántos pasajeros caben en su vehículo.", "Please enter how many passengers your vehicle seats."],
