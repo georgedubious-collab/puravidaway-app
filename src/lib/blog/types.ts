@@ -26,7 +26,7 @@
  *   entry rules change: describe them in general and say "check current times / prices".
  *   Never state Sierpe–Drake Bay boat times.
  * - Our service only as the site already states it (src/lib/trust.ts, src/lib/faq.ts): name sign
- *   at arrivals, flight tracking, 60 minutes of free waiting, pickups at any hour ({night}),
+ *   at arrivals, flight tracking, free waiting (60 minutes after landing on airport pickups, 15 minutes elsewhere), pickups at any hour ({night}),
  *   child seats and boosters free on request, an electric vehicle "if available". No "24/7".
  *   ICT permit only as a per-driver badge.
  * - Never name the owner or his other businesses; no hotel names, no affiliate links.

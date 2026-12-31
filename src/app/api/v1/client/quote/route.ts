@@ -1,4 +1,6 @@
+import { after } from "next/server";
 import { QuoteError, rideQuote } from "@/lib/appQuote";
+import { logQuoteSearch } from "@/lib/quoteSearchLog";
 import { localizeServerMessage } from "@/lib/serverMessagesEs";
 import { json } from "../../shared";
 
@@ -26,6 +28,12 @@ export async function POST(req: Request) {
       customStops: Array.isArray(b.customStops) ? b.customStops : undefined,
       lang,
     });
+    // Count the quote (towns + travel date only) once the answer is on its way; never fails it.
+    try {
+      after(() => logQuoteSearch(quote.base.origin, quote.base.destination, String(b.date ?? "")));
+    } catch {
+      /* counting is optional */
+    }
     return json({ ok: true, quote });
   } catch (e) {
     if (e instanceof QuoteError) return json({ ok: false, error: localizeServerMessage(e.message, lang) }, 400);

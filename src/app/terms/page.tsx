@@ -72,7 +72,7 @@ export default function TermsPage() {
             estimate only.
           </li>
           <li>
-            Prices can vary by season (for example high season and holiday weeks). The price in your
+            Prices can vary by date; the price shown before you book is the price you pay. The price in your
             written confirmation is the price you pay for the services listed in it; we don’t add
             surge or fuel surcharges afterwards.
           </li>
