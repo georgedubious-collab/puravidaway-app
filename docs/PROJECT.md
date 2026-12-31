@@ -251,7 +251,8 @@ and **Welcome Pickups**. Every pricing, product and UX decision is checked again
   with `?lang=en|es`). All of these texts live in one file, `src/lib/travellerMessages.ts`, English
   and Spanish side by side; `node scripts/preview-traveller-messages.mjs` prints them all for
   proofreading. Emails to the team and to drivers are unchanged, plus one line "Client language:
-  Spanish" when it applies; the admin booking page shows the traveller's language and opens
+  Spanish" when it applies (in a driver's email the line is in the driver's own language:
+  "Idioma del cliente: español." in Spanish, 2026-12-31); the admin booking page shows the traveller's language and opens
   WhatsApp with a Spanish greeting. English wording is exactly as before.
   **Public website in Spanish (2026-11-10):** every public page exists in English and Spanish.
   Spanish lives under `/es`: the booking storefront at `/es` (same `Storefront`, same trip-request
@@ -631,7 +632,11 @@ and error states, `AdminActionForm`).
     and their payout, never the traveller's contact or price). Once per assignment: saving the
     booking again with the same driver sends nothing. Texts and the rule in
     `src/lib/assignmentMessages.ts` (also used by "Aceptar oferta"), sending in
-    `src/lib/assignmentNotices.ts`.
+    `src/lib/assignmentNotices.ts`. **Day tours (2026-12-31):** a tour has no pickup-to-drop-off
+    route, so these messages name the tour in the reader's language and say "your tour is
+    confirmed" / "you've got the tour" (they used to print an empty route, " → "). The one helper
+    that names a booking in a message is `bookingWhat` in `src/lib/bookingWhat.ts` (route for a
+    ride, tour name for a tour); the cancellation, driver-removed and late-driver notices use it too.
 - **The admin on a phone** (Jorge approved the mockup 2026-11-13; no migration). Large screens
   (`lg`, 1024 px and up) are unchanged; below that, for the installed "CRPT Admin" app:
   - **Bottom tab bar** (`AdminNav`): Inicio / Reservas / Despacho / En vivo / Más, fixed at the
