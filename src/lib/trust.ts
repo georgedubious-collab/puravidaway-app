@@ -179,7 +179,7 @@ export function guarantees(cashFeeBps: number, lang: "en" | "es" = "en"): Guaran
     return [
       {
         title: "Precio confirmado antes de pagar",
-        text: "Sin tarifas dinámicas, sin recargo por combustible y sin extras al llegar a su hotel.",
+        text: "Sin recargo por combustible y sin extras al llegar a su hotel.",
       },
       {
         title: "Reembolso si cancela hasta 24 h antes de la recogida",
@@ -203,7 +203,7 @@ export function guarantees(cashFeeBps: number, lang: "en" | "es" = "en"): Guaran
   return [
     {
       title: "Price confirmed before you pay",
-      text: "No surge, no fuel surcharge, nothing extra at the hotel door.",
+      text: "No fuel surcharge and nothing extra at the hotel door.",
     },
     {
       title: "Cancel up to 24 h before pickup for a refund",

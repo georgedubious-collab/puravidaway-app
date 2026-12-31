@@ -1191,6 +1191,9 @@ const chatGet = (request: APIRequestContext, who: Person | null, id: string, hea
   call(request, "GET", `/api/v1/chat/${id}`, who, undefined, headers);
 const chatPost = (request: APIRequestContext, who: Person | null, id: string, text: string, headers: Record<string, string> = {}) =>
   post(request, `/api/v1/chat/${id}`, who, { text }, headers);
+/** "I agree" to the chat rules: asked once before a driver's first message (once per account, migration 0073). */
+const acceptRules = (request: APIRequestContext, who: Person | null, id: string, headers: Record<string, string> = {}) =>
+  post(request, `/api/v1/chat/${id}/safety`, who, { action: "accept_rules" }, headers);
 type Msg = { party: string; name: string; text: string; mine: boolean };
 const msgs = (r: Reply) => (r.body.messages ?? []) as Msg[];
 
@@ -1211,6 +1214,21 @@ test("D4.10 the assigned driver reads the traveller's message (first name only) 
   expect(read.body.open).toBe(true);
   expect(msgs(read)).toEqual([expect.objectContaining({ party: "client", name: GUEST.first, text: "Hi! We land at 3pm.", mine: false })]);
 
+  // Before their first message a driver accepts the chat rules (once per account): until then
+  // nothing is sent, in their language, and the chat says so.
+  expect(read.body.rulesAccepted).toBe(false);
+  const early = await chatPost(request, A, trip.id, "Hello Tessa");
+  said(early, "Please accept the chat rules before your first message.");
+  expect(early.body.code).toBe("rules");
+  said(await chatPost(request, A, trip.id, "Hola Tessa", ES), "Por favor, acepte las reglas del chat antes de su primer mensaje.");
+  const { data: none } = await db.from("trip_chats").select("id").eq("booking_id", trip.id).eq("sender_role", "driver");
+  expect(none ?? []).toEqual([]);
+  // Another driver can't accept on this trip's chat.
+  said(await acceptRules(request, B, trip.id), "You don't have access to this chat.");
+  const agreed = await acceptRules(request, A, trip.id);
+  accepted(agreed);
+  expect(agreed.body.rulesAccepted).toBe(true);
+
   const sent = await chatPost(request, A, trip.id, "Hello Tessa, I'll be at arrivals with your sign.");
   accepted(sent);
   expect(sent.body.notice).toBeUndefined();
@@ -1224,6 +1242,7 @@ test("D4.10 the assigned driver reads the traveller's message (first name only) 
 
 test("D4.11 a phone number the driver writes in the chat is hidden, flagged for the team, and the driver is told", async ({ request }) => {
   const trip = await booking({ driver: A, scheduled_at: at(24 * HOUR) });
+  accepted(await acceptRules(request, A, trip.id));
   const text = "You can reach me at 8888 7777";
   const r = await chatPost(request, A, trip.id, text);
   accepted(r);
@@ -1244,6 +1263,7 @@ test("D4.11 a phone number the driver writes in the chat is hidden, flagged for 
 
 test("D4.12 in Spanish the driver gets the notice in Spanish and sees [oculto]", async ({ request }) => {
   const trip = await booking({ driver: A, scheduled_at: at(24 * HOUR) });
+  accepted(await acceptRules(request, A, trip.id));
   const r = await chatPost(request, A, trip.id, "Escríbame a juan.perez@gmail.com", ES);
   accepted(r);
   expect(r.body.notice).toBe("Por su seguridad, los datos de contacto se ocultan. Use este chat o llame a nuestro equipo.");
@@ -1255,6 +1275,7 @@ test("D4.12 in Spanish the driver gets the notice in Spanish and sees [oculto]",
 
 test("D4.13 another driver can neither read nor write the trip chat", async ({ request }) => {
   const trip = await booking({ driver: A, scheduled_at: at(24 * HOUR) });
+  accepted(await acceptRules(request, A, trip.id));
   accepted(await chatPost(request, A, trip.id, "See you tomorrow."));
   said(await chatGet(request, B, trip.id), "You don't have access to this chat.");
   said(await chatPost(request, B, trip.id, "I can take this one"), "You don't have access to this chat.");

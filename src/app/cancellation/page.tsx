@@ -51,7 +51,7 @@ export default function CancellationPage() {
             pickup, subject to availability of drivers (and of tour places on a day tour).
           </li>
           <li>
-            If the new date has a different season price, or a change costs us extra with a park or
+            If the new date has a different price, or a change costs us extra with a park or
             operator, we tell you the difference before you accept the change.
           </li>
           <li>Changes asked for less than 24 hours ahead are treated as a cancellation and a new booking.</li>

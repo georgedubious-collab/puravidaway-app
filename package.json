@@ -44,7 +44,8 @@
     "test:notice": "node --no-warnings scripts/test-booking-notice.mjs",
     "test:traveller-app": "node --no-warnings scripts/test-traveller-app.mjs",
     "db:seed": "node scripts/generate-catalog-seed.mjs",
-    "test:ride-cart": "node --no-warnings scripts/test-ride-cart.mjs"
+    "test:ride-cart": "node --no-warnings scripts/test-ride-cart.mjs",
+    "test:busy-day": "node --no-warnings scripts/test-busy-day.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.7.0",

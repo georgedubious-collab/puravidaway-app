@@ -1,6 +1,6 @@
 import "server-only";
 import { perPersonTierCents, stopFitsRoute } from "./catalog";
-import { seasonForYmd } from "./catalogModel";
+import { priceSeasonForYmd, seasonForYmd } from "./catalogModel";
 import { hubName, localizeCatalog, regionName } from "./catalogEs";
 import { getCatalog } from "./catalogSource";
 import {
@@ -128,7 +128,11 @@ export async function rideQuote(input: {
     throw e;
   }
   const catalog = localizeCatalog(await getCatalog(), lang);
+  // `season` is only for the badge (the season's own name and percentage); every price uses
+  // `priceSeason`, which also carries the date's busy-day factor. That factor is never shown as
+  // a label: the traveller just sees the price for the date (Jorge, 2026-12-30).
   const season = seasonForYmd(input.date, catalog);
+  const priceSeason = priceSeasonForYmd(input.date, catalog);
   const fits = catalog.stops.filter((s) => stopFitsRoute(s, origin.hub, destination.hub));
   const stopIds = input.stopIds.filter((id) => fits.some((s) => s.id === id));
   // The traveller's own stops: looked up and measured here; a refusal (too many, too long, too
@@ -162,7 +166,7 @@ export async function rideQuote(input: {
       vehicleId: v.id,
       stopIds: v.allowsStops ? stopIds : [],
       customStops: v.allowsStops ? custom : [],
-      season,
+      season: priceSeason,
       catalog,
       route,
       pax: input.pax,
@@ -212,8 +216,8 @@ export async function rideQuote(input: {
       name: s.name,
       description: s.description,
       durationMin: s.durationMin,
-      cents: applyMultiplier(s.priceCents + s.tourPerPersonCents * input.pax, season.multiplierBps),
-      tourPerPersonCents: applyMultiplier(s.tourPerPersonCents, season.multiplierBps),
+      cents: applyMultiplier(s.priceCents + s.tourPerPersonCents * input.pax, priceSeason.multiplierBps),
+      tourPerPersonCents: applyMultiplier(s.tourPerPersonCents, priceSeason.multiplierBps),
       entrance: s.entrance,
     })),
     custom: {
@@ -221,7 +225,7 @@ export async function rideQuote(input: {
         id: c.id,
         label: c.label,
         minutes: c.minutes,
-        cents: applyMultiplier(customStopCents(c, catalog), season.multiplierBps),
+        cents: applyMultiplier(customStopCents(c, catalog), priceSeason.multiplierBps),
         detourKm: c.detourKm,
         detourMin: c.detourMin,
       })),
@@ -253,7 +257,7 @@ export async function tourQuotes(date: string, pax: number, lang: PublicLang = "
   if (!isValidYmd(date) || date < today) throw new QuoteError("Pick a date from today onwards.");
   if (!Number.isInteger(pax) || pax < 1 || pax > 10) throw new QuoteError("Choose 1 to 10 travellers.");
   const catalog = localizeCatalog(await getCatalog(), lang);
-  const season = seasonForYmd(date, catalog);
+  const season = priceSeasonForYmd(date, catalog);
   return {
     cashFeeBps: catalog.cashFeeBps,
     tours: catalog.dayTours.map((t) => ({

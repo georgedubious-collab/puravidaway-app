@@ -3,7 +3,7 @@
 import { Sparkles, X } from "lucide-react";
 import { HUB_REGION, perPersonTierCents, type HubId } from "@/lib/catalog";
 import { hubName, regionName } from "@/lib/catalogEs";
-import { seasonForYmd, type CatalogData } from "@/lib/catalogModel";
+import { priceSeasonForYmd, type CatalogData } from "@/lib/catalogModel";
 import { applyMultiplier, formatUSD } from "@/lib/pricing";
 import { useCatalog } from "./CatalogContext";
 import { usePublicLang, useT } from "./PublicLangContext";
@@ -23,7 +23,7 @@ export interface Suggestion {
  */
 export function suggestionsFor(destination: HubId, date: string, catalog: CatalogData): Suggestion[] {
   const region = HUB_REGION[destination];
-  const season = seasonForYmd(date, catalog);
+  const season = priceSeasonForYmd(date, catalog);
   const tour = (t: CatalogData["dayTours"][number]): Suggestion => ({
     kind: "day_tour",
     id: t.id,
