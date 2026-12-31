@@ -4,7 +4,9 @@
  * (2026-12-19): a failure is "error" (Stripe's webhook answers 500 and tries again, the team gets
  * one alert), never "covered"/refunded and never a silent "paid"; a retry after a partial failure
  * adds each amount exactly once; a refunded payment is never saved. A refund made in Stripe's
- * dashboard (charge.refunded, 2026-12-30) is recorded on the cancelled bookings, never doubled.
+ * dashboard (charge.refunded, 2026-12-30) is recorded on the cancelled bookings, never doubled,
+ * and the traveller is told "your refund has been sent" once per refund, however often Stripe
+ * delivers the event (2026-12-31).
  *
  *   npm run test:stripe-record        (Node 22.15+; Node runs the TypeScript directly)
  */
@@ -20,6 +22,8 @@ const STUBS = {
   "./teamAlerts":
     "export const adminBookingPath = (id) => `/admin/bookings/${id}`; export async function sendTeamAlert(kind, input) { globalThis.__fake.alerts.push({ kind, ...input }); return {}; }",
   "./requestNotices": "export async function sendHeldNotices() {}",
+  "./refundNotices":
+    "export async function sendRefundSentNotice(bookingId, amount, method, actorId) { globalThis.__fake.notices.push({ bookingId, amount, method, actorId }); }",
   "./email": "export const ADMIN_EMAIL = 'team@example.com'; export const SITE_URL = 'https://example.com';",
 };
 registerHooks({
@@ -45,7 +49,7 @@ function makeDb(tables) {
       return { data: null, error: { message: `forced ${q.op} failure on ${q.table}`, code: "XX000" } };
     }
     const rows = tables[q.table];
-    const match = (r) => q.filters.every(([k, op, v]) => (op === "eq" ? r[k] === v : op === "in" ? v.includes(r[k]) : true));
+    const match = (r) => q.filters.every(([k, op, v]) => (op === "eq" ? r[k] === v : op === "in" ? v.includes(r[k]) : op === "is" ? (r[k] ?? null) === v : true));
     if (q.op === "insert") {
       const row = { id: `pay${nextId++}`, ...q.payload };
       if (q.table === "payments" && rows.some((r) => r.booking_id === row.booking_id && r.provider_ref === row.provider_ref))
@@ -54,8 +58,9 @@ function makeDb(tables) {
       return { data: [{ id: row.id }], error: null };
     }
     if (q.op === "update") {
-      for (const r of rows.filter(match)) Object.assign(r, q.payload);
-      return { data: null, error: null };
+      const hit = rows.filter(match);
+      for (const r of hit) Object.assign(r, q.payload);
+      return { data: hit.map((r) => ({ ...r })), error: null };
     }
     if (q.op === "delete") {
       tables[q.table] = rows.filter((r) => !match(r));
@@ -75,6 +80,7 @@ function makeDb(tables) {
       delete: () => ((q.op = "delete"), b),
       eq: (k, v) => (q.filters.push([k, "eq", v]), b),
       in: (k, v) => (q.filters.push([k, "in", v]), b),
+      is: (k, v) => (q.filters.push([k, "is", v]), b),
       like: () => b,
       order: () => b,
       limit: (n) => ((q.limit = n), b),
@@ -119,7 +125,7 @@ const booking = (id, o = {}) => ({ id, trip_id: TRIP, status: "pending_payment",
 
 function setup({ bookings = [booking(B1), booking(B2)], payments = [], refunds = [], stripe = {} } = {}) {
   const db = makeDb({ bookings, payments, booking_refunds: refunds });
-  globalThis.__fake = { db, stripe: makeStripe(stripe), alerts: [] };
+  globalThis.__fake = { db, stripe: makeStripe(stripe), alerts: [], notices: [] };
   return globalThis.__fake;
 }
 
@@ -297,6 +303,8 @@ const refundHook = (cents, o = {}) =>
 const refundOf = (f, id) => f.db.tables.booking_refunds.find((r) => r.booking_id === id);
 const payOf = (f, id) => f.db.tables.payments.find((r) => r.booking_id === id);
 const crToday = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Costa_Rica", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+// "Your refund has been sent" notices to the traveller, as "booking:amount" (2026-12-31).
+const told = (f) => f.notices.map((n) => `${n.bookingId === B1 ? "B1" : "B2"}:${n.amount}:${n.method}`).join(" ");
 const clone = (rows) => rows.map((r) => ({ ...r, raw_payload: r.raw_payload ? { ...r.raw_payload } : r.raw_payload }));
 
 {
@@ -315,17 +323,21 @@ const clone = (rows) => rows.map((r) => ({ ...r, raw_payload: r.raw_payload ? { 
   check("… by card, today in Costa Rica", r1.refund_method === "card" && r1.refund_paid_on === crToday && r2.refund_method === "card");
   check("… payment rows marked refunded, refunded cents kept, fee kept", payOf(f, B1).status === "refunded" && payOf(f, B1).raw_payload.refunded_cents === 10000 && payOf(f, B1).raw_payload.fee_cents === 310);
   check("… amount received unchanged, no alert", paid(f, B1) === 100 && f.alerts.length === 0);
+  check("… each traveller notice once, with that booking's amount, by card", told(f) === "B1:100:card B2:50:card");
   check("… the same event again → same values, nothing doubled", (await refundHook(15000)) === "ok" && refundOf(f, B1).refund_paid_amount === 100 && refundOf(f, B2).refund_paid_amount === 50 && f.alerts.length === 0);
+  check("… and no second 'refund sent' notice when Stripe delivers the event twice", told(f) === "B1:100:card B2:50:card");
 }
 {
   // Refund minus the card fee ($150 − $4.65), then the rest in a second refund.
   const f = setup({ bookings: [cancelled(B1), cancelled(B2)], payments: clone(PAID), refunds: [refundRow(B1, 100, 96.9), refundRow(B2, 50, 48.45)] });
   check("partial refund → ok", (await refundHook(14535)) === "ok");
   check("… shared in proportion", refundOf(f, B1).refund_paid_amount === 96.9 && refundOf(f, B2).refund_paid_amount === 48.45);
+  check("… notice: the amounts sent (after the card fee)", told(f) === "B1:96.9:card B2:48.45:card");
   check("… payment stays charged (partly refunded)", payOf(f, B1).status === "succeeded" && payOf(f, B1).raw_payload.refunded_cents === 9690);
   check("… a further refund → the totals, not added on top", (await refundHook(15000)) === "ok" && refundOf(f, B1).refund_paid_amount === 100 && refundOf(f, B2).refund_paid_amount === 50);
   check("… now refunded in full", payOf(f, B1).status === "refunded" && payOf(f, B2).status === "refunded");
   check("… the older event arriving late changes nothing", (await refundHook(14535)) === "ok" && refundOf(f, B1).refund_paid_amount === 100 && payOf(f, B1).status === "refunded");
+  check("… the further refund is its own notice, for what was added only", told(f) === "B1:96.9:card B2:48.45:card B1:3.1:card B2:1.55:card");
   check("… no alert", f.alerts.length === 0);
 }
 {
@@ -338,6 +350,7 @@ const clone = (rows) => rows.map((r) => ({ ...r, raw_payload: r.raw_payload ? { 
   check("hand-recorded refund differs → ok", (await refundHook(15000)) === "ok");
   check("… the team's record is kept", refundOf(f, B1).refund_paid_amount === 90 && refundOf(f, B1).refund_method === "sinpe");
   check("… the other booking is recorded", refundOf(f, B2).refund_paid_amount === 50);
+  check("… a notice for the one recorded here only", told(f) === "B2:50:card");
   const a = f.alerts.filter((x) => x.kind === "payment_problem");
   check("… one alert, opens the booking", a.length === 1 && a[0].push.url === `/admin/bookings/${B1}` && /reembolso/i.test(a[0].push.title));
   await refundHook(15000);
@@ -351,6 +364,7 @@ const clone = (rows) => rows.map((r) => ({ ...r, raw_payload: r.raw_payload ? { 
     refunds: [refundRow(B1, 100, 100, { refund_paid_amount: 100, refund_paid_on: "2026-12-20", refund_method: "card" }), refundRow(B2, 50, 50)],
   });
   check("hand-recorded refund matches → ok, kept, no alert", (await refundHook(15000)) === "ok" && refundOf(f, B1).refund_paid_on === "2026-12-20" && f.alerts.length === 0);
+  check("… the traveller was told when the team recorded it: not again", told(f) === "B2:50:card");
 }
 {
   // More than the booking received can't be recorded (the database refuses it too): team told.
@@ -407,6 +421,26 @@ const clone = (rows) => rows.map((r) => ({ ...r, raw_payload: r.raw_payload ? { 
   check("refund: bookings can't be read → retry", (await refundHook(15000)) === "retry");
   check("… Stripe's retry → ok", (await refundHook(15000)) === "ok");
   check("… values right, once", refundOf(f, B1).refund_paid_amount === 100 && refundOf(f, B2).refund_paid_amount === 50 && payOf(f, B1).status === "refunded" && f.alerts.length === 0);
+  check("… one notice per booking after all the retries", [...told(f).split(" ")].sort().join(" ") === "B1:100:card B2:50:card");
+}
+{
+  // "Mark refund as paid" pressed twice (src/lib/refundPaid.ts): only the first press moves the
+  // refund from "not paid" to "paid", so only the first one emails the traveller.
+  const { saveRefundPaid } = await import("../src/lib/refundPaid.ts");
+  const f = setup({ bookings: [cancelled(B1)], refunds: [refundRow(B1, 100, 96.9)] });
+  const patch = { refund_paid_amount: 96.9, refund_paid_on: "2026-12-31", refund_method: "sinpe" };
+  const first = await saveRefundPaid(f.db, B1, patch, null);
+  const second = await saveRefundPaid(f.db, B1, patch, null);
+  check("mark paid: the first press records it", first.changed === true && first.error === null && refundOf(f, B1).refund_paid_amount === 96.9 && refundOf(f, B1).refund_method === "sinpe");
+  check("mark paid: a second press (double click) changes nothing → no second email", second.changed === false && second.error === null);
+  // Undone, then marked again: a new "paid", so it may tell the traveller again.
+  Object.assign(refundOf(f, B1), { refund_paid_amount: null, refund_paid_on: null, refund_method: null });
+  check("mark paid: after an undo, marking again counts", (await saveRefundPaid(f.db, B1, patch, null)).changed === true);
+  check("mark paid: a booking without a refund row → nothing", (await saveRefundPaid(f.db, B2, patch, null)).changed === false);
+  check("mark paid: only replaces the amount it expects", (await saveRefundPaid(f.db, B1, { ...patch, refund_paid_amount: 100 }, 50)).changed === false && refundOf(f, B1).refund_paid_amount === 96.9);
+  f.db.faults.push({ table: "booking_refunds", op: "update", times: 1 });
+  const bad = await saveRefundPaid(f.db, B1, patch, 96.9);
+  check("mark paid: a database failure is an error, not 'changed'", bad.changed === false && Boolean(bad.error));
 }
 
 // The webhook's answer: retry on error, ok otherwise.
