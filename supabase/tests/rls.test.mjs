@@ -500,9 +500,11 @@ const B = "'10000000-0000-0000-0000-000000000009'";
 await expectOk("server posts a traveller message (no account)", "server", `
   insert into public.trip_chats (booking_id, sender_id, sender_role, message)
   values ('10000000-0000-0000-0000-000000000009', null, 'client', 'Hi! We land at 2pm.')`);
-await expectBlocked("only travellers can post without an account", "server", `
+// (Until migration 0078 this refused a driver message too. A driver's message may now lose its sender,
+// which is what keeps their messages when they delete their account; see the last block of this file.)
+await expectBlocked("a team message always needs its sender", "server", `
   insert into public.trip_chats (booking_id, sender_id, sender_role, message)
-  values ('10000000-0000-0000-0000-000000000009', null, 'driver', 'x')`);
+  values ('10000000-0000-0000-0000-000000000009', null, 'admin', 'x')`);
 // Migration 0034: contact details are hidden (not refused) and the original kept for admins.
 await expectOk("traveller's phone number is hidden, not refused", "server", `
   insert into public.trip_chats (booking_id, sender_id, sender_role, message)
@@ -2890,6 +2892,87 @@ await expectOk("server removes the test booking", "server", "delete from public.
   await expectRows("0075: report_location still returns only true/false", "admin", "select 1 from pg_proc where proname = 'report_location' and pg_get_function_result(oid) = 'boolean' and prosecdef", 1);
   await expectOk("0075: driver withdraws consent", "driver", "select public.set_location_consent(false)");
   await db.exec(`reset role; delete from public.bookings where id in (${PA}, ${PN});`);
+}
+
+// --- Deleting a driver's account (POST /api/v1/driver/delete-account; launch rehearsal 2026-12-31) ---
+// A driver whose past trips still pointed at their vehicle could not be deleted: removing the
+// driver empties bookings.assigned_driver_id, and with assigned_vehicle_id still set the rule
+// "The vehicle must belong to the assigned driver" refused the whole deletion. The route now
+// empties the vehicle on those finished trips first. Bookings must survive, money untouched.
+{
+  const DG = "00000000-0000-0000-0000-0000000000d9";
+  const VG = "'30000000-0000-0000-0000-0000000000d9'";
+  const BD = "'10000000-0000-0000-0000-000000000911'"; // completed and settled, with the vehicle
+  const BC = "'10000000-0000-0000-0000-000000000912'"; // cancelled, with the vehicle
+  const BO = "'10000000-0000-0000-0000-000000000913'"; // an open job they asked for ("Lo quiero")
+  await db.query(`insert into auth.users (id, email) values ($1, 'leaving-driver@example.com')`, [DG]);
+  await db.exec(`
+    reset role; select set_config('request.jwt.claim.sub', '', false);
+    update public.profiles set role = 'driver', full_name = 'Dario Leaving' where id = '${DG}';
+    insert into public.drivers (id, kyc_status, license_expiry, documents) values
+      ('${DG}', 'approved', '2099-01-01', '{"license": "${DG}/license-0.pdf"}');
+    insert into public.driver_vehicles (id, driver_id, status, passenger_capacity, ins_insurance_expiry, dekra_inspection_expiry, marchamo_year, documents, photos) values
+      (${VG}, '${DG}', 'approved', 4, '2099-01-01', '2099-01-01', 2099,
+       '{"insurance": "${DG}/vehicles/d9/insurance-0.pdf", "dekra": "${DG}/vehicles/d9/dekra-0.pdf", "marchamo": "${DG}/vehicles/d9/marchamo-0.pdf"}',
+       '["${DG}/vehicles/d9/photo-0.jpg", "${DG}/vehicles/d9/photo-1.jpg"]');
+  `);
+  await expectOk("driver delete-account: a completed, settled trip with their vehicle", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, driver_payout, platform_fee, status, assigned_driver_id, assigned_vehicle_id, scheduled_at, driver_settled_at)
+    values (${BD}, '${U.client}', 'transfer', 150, 120, 30, 'completed', '${DG}', ${VG}, now() - interval '10 days', now() - interval '5 days')`);
+  await expectOk("driver delete-account: a cancelled trip with their vehicle", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, driver_payout, platform_fee, status, assigned_driver_id, assigned_vehicle_id, scheduled_at)
+    values (${BC}, '${U.client}', 'transfer', 90, 72, 18, 'cancelled', '${DG}', ${VG}, now() - interval '3 days')`);
+  await expectOk("driver delete-account: an open job with their offer on it", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, driver_payout, status, scheduled_at)
+    values (${BO}, '${U.client}', 'transfer', 100, 80, 'pending_bids', now() + interval '9 days')`);
+  await expectOk("driver delete-account: …their offer", "server", `
+    insert into public.bids (booking_id, driver_id, vehicle_id, bid_amount, status) values (${BO}, '${DG}', ${VG}, 80, 'submitted')`);
+  await expectOk("driver delete-account: the accepted offer behind the settled trip", "server", `
+    insert into public.bids (booking_id, driver_id, vehicle_id, bid_amount, status) values (${BD}, '${DG}', ${VG}, 120, 'accepted')`);
+  await expectOk("driver delete-account: a chat message they sent", "server", `
+    insert into public.trip_chats (booking_id, sender_id, sender_role, message) values (${BD}, '${DG}', 'driver', 'I am at the arrivals door')`);
+  await expectOk("driver delete-account: their phone's push token", "server", `
+    insert into public.device_tokens (token, user_id, platform, app) values ('ExponentPushToken[leavingdriverleaving]', '${DG}', 'ios', 'driver')`);
+  await expectBlocked("driver delete-account: emptying the driver while the vehicle is still set is refused (why the order matters)", "server",
+    `update public.bookings set assigned_driver_id = null where id = ${BD}`);
+
+  // What the route does, in order.
+  await expectOk("driver delete-account: who drove is written into the history", "server", `
+    insert into public.booking_events (booking_id, actor_id, action, before, after)
+    select id, null, 'assignment', jsonb_build_object('driver_id', '${DG}', 'driver_name', 'Dario Leaving'), jsonb_build_object('driver_id', null)
+      from public.bookings where assigned_driver_id = '${DG}'`);
+  await expectOk("driver delete-account: chat messages keep their text, lose the link", "server",
+    `update public.trip_chats set sender_id = null where sender_id = '${DG}'`);
+  await expectOk("driver delete-account: the vehicle is emptied on their finished trips", "server",
+    `update public.bookings set assigned_vehicle_id = null where assigned_driver_id = '${DG}' and assigned_vehicle_id is not null`);
+  await expectBlocked("driver delete-account: 0078: a team message still cannot lose its sender", "server",
+    `insert into public.trip_chats (booking_id, sender_id, sender_role, message) values (${BD}, null, 'admin', 'x')`);
+  await expectBlocked("driver delete-account: 0078: drivers still cannot write chat rows themselves", "driver",
+    `insert into public.trip_chats (booking_id, sender_id, sender_role, message) values (${BD}, null, 'driver', 'x')`);
+  await expectOk("driver delete-account: push tokens removed", "server", `delete from public.device_tokens where user_id = '${DG}'`);
+  try {
+    await db.exec(`reset role; delete from auth.users where id = '${DG}'`);
+    passed++;
+  } catch (e) {
+    failures.push(`driver delete-account: deleting the sign-in failed: ${e.message}`);
+  }
+
+  await expectRows("driver delete-account: profile, driver record and vehicle are gone", "admin", `
+    select 1 from public.profiles where id = '${DG}' union all select 1 from public.drivers where id = '${DG}'
+    union all select 1 from public.driver_vehicles where driver_id = '${DG}'`, 0);
+  await expectRows("driver delete-account: their offer is gone, the job stays open", "admin",
+    `select 1 from public.bookings b where b.id = ${BO} and b.status = 'pending_bids' and not exists (select 1 from public.bids o where o.booking_id = b.id)`, 1);
+  await expectRows("driver delete-account: the settled trip stays, money and settlement untouched", "admin", `
+    select 1 from public.bookings where id = ${BD} and status = 'completed' and assigned_driver_id is null and assigned_vehicle_id is null
+       and total_price = 150 and driver_payout = 120 and platform_fee = 30 and driver_settled_at is not null and client_id = '${U.client}'`, 1);
+  await expectRows("driver delete-account: the cancelled trip stays", "admin", `
+    select 1 from public.bookings where id = ${BC} and status = 'cancelled' and assigned_driver_id is null and assigned_vehicle_id is null and driver_payout = 72`, 1);
+  await expectRows("driver delete-account: the history still says who drove", "admin",
+    `select 1 from public.booking_events where booking_id = ${BD} and action = 'assignment' and before ->> 'driver_name' = 'Dario Leaving'`, 1);
+  await expectRows("driver delete-account: the chat message stays on the booking", "admin",
+    `select 1 from public.trip_chats where booking_id = ${BD} and sender_id is null and message = 'I am at the arrivals door'`, 1);
+  await expectRows("driver delete-account: no push tokens left", "admin", `select 1 from public.device_tokens where user_id = '${DG}'`, 0);
+  await db.exec(`reset role; delete from public.bids where booking_id = ${BO}; delete from public.bookings where id in (${BD}, ${BC}, ${BO});`);
 }
 
 // --- Report -----------------------------------------------------------------------------------

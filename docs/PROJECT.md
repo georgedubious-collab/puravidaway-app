@@ -1797,7 +1797,9 @@ chip) · `note` (≤ 4000) · `updated_by` / `updated_at` (set by the database).
 `created_at` · unique (`booking_id`, `driver_id`)
 
 ### 7.5 `trip_chats`
-`id` uuid PK · `booking_id` → `bookings.id` · `sender_id` → `profiles.id` · `sender_role`
+`id` uuid PK · `booking_id` → `bookings.id` · `sender_id` → `profiles.id` (empty for a traveller
+without an account and for a traveller or driver who deleted their account, migration 0078; a team
+message always has it) · `sender_role`
 (`client` | `driver` | `admin`) · `message` text (contact details from travellers and drivers
 already hidden) · `flagged` bool (something was hidden; migration 0034) · `sent_at`
 
@@ -2078,9 +2080,16 @@ multi-day trips were retired (§1, §5.5) and are not on the roadmap.
     settled (`driverDeletionRefusal`, `src/lib/accountDeletion.ts`, `npm run test:account-deletion`);
     team accounts refused. Otherwise it writes who drove each of their bookings into the booking's
     history (`booking_events`, action `assignment`, because `bookings.assigned_driver_id` is emptied),
-    unlinks their chat messages (kept on the bookings), deletes every file in their folder of
-    `driver-kyc-docs`, their push tokens and the sign-in, which removes the profile, driver record,
-    vehicles, offers, reviews, location and calendar (on delete cascade). Public page for both
+    unlinks their chat messages (kept on the bookings; migration 0078 lets a driver's message lose
+    its sender), empties the vehicle on their finished trips (the database refuses a trip with a
+    vehicle but no driver, which used to block the deletion of any driver who had ever had a trip),
+    deletes their push tokens and the sign-in, which removes the profile, driver record, vehicles,
+    offers, reviews, location and calendar (on delete cascade), and last erases every file in their
+    folder of `driver-kyc-docs` at any depth (vehicle files are in
+    `<driver>/vehicles/<vehicle>/`; `listFilesDeep`). Order (launch rehearsal, 2026-12-31): the
+    files are listed first and erased only once the sign-in is gone, so a failure never leaves an
+    account without its documents; if erasing fails after that, the server log names the folder
+    for the team to empty by hand. Database side in `rls.test.mjs` (last block). Public page for both
     stores: `/delete-account` (ES `/es/eliminar-cuenta`), linked from the Privacy Policy; by email or
     WhatsApp without the app, done within 30 days. **Decided for travellers (Jorge, 2026-12-19), built:** traveller app → Account →
     "Delete my account" (two taps on the same screen; it explains first) removes the sign-in, its
