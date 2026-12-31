@@ -3,6 +3,8 @@ import { WHATSAPP_NUMBER, bookedItemName } from "./catalog";
 import { getCatalog } from "./catalogSource";
 import { isStoredCustomStop } from "./customStops";
 import { onlineDueCents } from "./cardHold";
+import { appRefundNote, type RefundRecord } from "./cancellationMessages";
+import { formatYmdFor } from "./dates";
 import { arrivalMarks } from "./pickupArrivalStore";
 import { signEditable, signShown } from "./sign";
 import { STRIPE_ENABLED } from "./stripePayments";
@@ -61,6 +63,12 @@ export interface AppBooking {
    * the minutes there; entrance tickets are paid at the place). Empty on tours. Older apps ignore it.
    */
   stops: { name: string; minutes: number | null; own: boolean }[];
+  /**
+   * A cancelled booking's refund, the same line the private trip page shows (tripRefundNote), in
+   * English and Spanish: on its way, sent, or none under the policy. Null when there is nothing to
+   * say (never paid, no refund record) and on every booking that isn't cancelled. Older apps ignore it.
+   */
+  refund: { state: "due" | "sent" | "no_refund"; en: string; es: string } | null;
 }
 
 export interface AppTrip {
@@ -168,6 +176,23 @@ export async function tripsForEmail(email: string): Promise<{ trips: AppTrip[]; 
     return l ? { lat: l.lat, lng: l.lng, recordedAt: l.recorded_at, etaAt: l.eta_at, lateMin: l.late_min } : null;
   };
 
+  // The refund of each CANCELLED booking, as saved when it was cancelled (booking_refunds, the same
+  // numbers the trip page shows). Only this traveller's own bookings, and only the columns the trip
+  // page reads: never the team's reason or anything about the driver.
+  const cancelledIds = rows.filter((b) => b.status === "cancelled").map((b) => b.id);
+  const { data: refundRows } = cancelledIds.length
+    ? await db
+        .from("booking_refunds")
+        .select("booking_id, amount_received, refund_policy, refund_rule, refund_due, refund_paid_amount, refund_paid_on, refund_method")
+        .in("booking_id", cancelledIds)
+    : { data: [] };
+  const refundOf = (id: string) => ((refundRows ?? []) as (RefundRecord & { booking_id: string })[]).find((r) => r.booking_id === id) ?? null;
+  /** The date a refund was sent, written for each language (as on the trip page). */
+  const paidOnOf = (id: string) => {
+    const on = refundOf(id)?.refund_paid_on ?? "";
+    return { en: on ? formatYmdFor(on, "en") : "", es: on ? formatYmdFor(on, "es") : "" };
+  };
+
   // Reached the pickup already (bookings.arrived_at, migration 0075): "your driver has arrived" instead of an estimate.
   const arrivals = await arrivalMarks(db, shown.filter((b) => b.status === "confirmed").map((b) => b.id));
 
@@ -240,6 +265,7 @@ export async function tripsForEmail(email: string): Promise<{ trips: AppTrip[]; 
                 : { name: catalog.stops.find((x) => x.id === s.id)?.name ?? s.id, minutes: null, own: false },
             )
           : [],
+      refund: b.status === "cancelled" ? appRefundNote(refundOf(b.id), paidOnOf(b.id)) : null,
     };
   };
 

@@ -16,6 +16,9 @@
  * 5. After "Cancel request" the request screen says "Request cancelled", never "Payment received",
  *    and a refusal to cancel is shown in the traveller's language
  *    (apps/client/src/checkoutState.ts, used by screens/Checkout.tsx).
+ * 6. A cancelled booking's trip screen says it is cancelled and shows the refund line the website's
+ *    trip page shows (appRefundNote in src/lib/cancellationMessages.ts, sent by
+ *    src/lib/travellerTrips.ts; cancelledNote in apps/client/src/paymentCard.ts).
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -70,7 +73,8 @@ check("owing by card", card.paymentCardKind({ ...base, dueUsd: 120, payByCard: t
 check("owing, link later", card.paymentCardKind({ ...base, dueUsd: 120 }), "link_coming");
 check("cash", card.paymentCardKind({ ...base, paymentMode: "cash_driver", dueUsd: 80 }), "cash");
 check("held", card.paymentCardKind({ ...base, heldUsd: 80 }), "held");
-check("cancelled text", card.CANCELLED_PAYMENT_TEXT.en, "Cancelled. Our team handles any refund and confirms it by email.");
+// 2026-12-31: "Cancelled." moved into the heading "This booking is cancelled" (cancelledNote, section 6).
+check("cancelled text", card.CANCELLED_PAYMENT_TEXT.en, "Our team handles any refund and confirms it by email.");
 check("cancelled text is formal Spanish", /\b(tu|te|tus)\b/i.test(card.CANCELLED_PAYMENT_TEXT.es), false);
 const detail = readFileSync(join(root, "apps/client/src/screens/TripDetail.tsx"), "utf8");
 check("TripDetail uses paymentCardKind", /paymentCardKind\(/.test(detail), true);
@@ -240,6 +244,63 @@ check("password: any length ready", review.codeReady("a", true), true);
   check("Checkout no longer shows the server's English text for a refused cancel", /cancel-request[\s\S]{0,200}res\.error/.test(checkout), false);
   check("Checkout hides What happens next once cancelled", /view === "cancelled" \? null : \(\s*<Card>\s*<Text style=\{T\.label\}>\{t\("What happens next"/.test(checkout), true);
   check("api() reports the HTTP status", /status: res\.status/.test(apiTs), true);
+}
+
+// --- 6. A cancelled booking in the app says so and shows its refund (launch rehearsal 2026-12-31):
+// the trips answer (src/lib/travellerTrips.ts) carries the same refund line as the website's trip
+// page (tripRefundNote), in English and Spanish, and nothing internal (reason, payout, notes).
+{
+  const cm = await import("../src/lib/cancellationMessages.ts");
+  const rec = { amount_received: 259, refund_policy: 251.46, refund_rule: "free_24h", refund_due: 251.46, refund_paid_amount: null, refund_paid_on: null, refund_method: null };
+  const due = cm.appRefundNote(rec, { en: "", es: "" });
+  check("app refund: on its way", due?.state, "due");
+  check("app refund: same English as the trip page", due?.en, cm.tripRefundNote("en", rec, "").text);
+  check("app refund: same Spanish as the trip page", due?.es, cm.tripRefundNote("es", rec, "").text);
+  check("app refund: card fee said with its numbers", /\$7\.54 card-processing fee/.test(due?.en ?? ""), true);
+  const sent = cm.appRefundNote({ ...rec, refund_paid_amount: "251.46", refund_paid_on: "2026-12-31", refund_method: "card" }, { en: "2026-12-31", es: "31 de diciembre de 2026" });
+  check("app refund: sent", sent?.state, "sent");
+  check("app refund: sent date (en)", /sent on 2026-12-31/.test(sent?.en ?? ""), true);
+  check("app refund: sent date (es)", /enviado el 31 de diciembre de 2026/.test(sent?.es ?? ""), true);
+  const none = cm.appRefundNote({ ...rec, refund_policy: 0, refund_rule: "late_or_no_show", refund_due: 0 }, { en: "", es: "" });
+  check("app refund: no refund", none?.state, "no_refund");
+  check("app refund: no refund (es)", none?.es, "Sin reembolso según nuestra política de cancelación.");
+  check("app refund: never paid → nothing", cm.appRefundNote({ ...rec, amount_received: 0, refund_policy: 0, refund_due: 0 }, { en: "", es: "" }), null);
+  check("app refund: no record → nothing", cm.appRefundNote(null, { en: "", es: "" }), null);
+
+  const trips = readFileSync(join(root, "src/lib/travellerTrips.ts"), "utf8");
+  const sel = trips.match(/from\("booking_refunds"\)\s*\.select\("([^"]+)"\)/);
+  check("trips answer reads booking_refunds", Boolean(sel), true);
+  const cols = (sel?.[1] ?? "").split(",").map((s) => s.trim()).sort().join(",");
+  check(
+    "trips answer reads only the refund columns the traveller may see",
+    cols,
+    ["amount_received", "booking_id", "refund_due", "refund_method", "refund_paid_amount", "refund_paid_on", "refund_policy", "refund_rule"].sort().join(","),
+  );
+  check("trips answer reads refunds of this traveller's cancelled bookings only", /status === "cancelled"[\s\S]{0,400}from\("booking_refunds"\)[\s\S]{0,300}\.in\("booking_id", cancelledIds\)/.test(trips), true);
+  check("trips answer sends the refund line", /refund: b\.status === "cancelled" \? appRefundNote\(/.test(trips), true);
+  check("trips answer never reads the refund reason or the payout", /refund_reason|driver_payout|listed_payout|"payouts"/.test(trips), false);
+
+  const v = (b) => card.cancelledNote(b);
+  check("app: not cancelled → no cancelled card", v({ status: "confirmed" }), null);
+  const plain = v({ status: "cancelled" });
+  check("app: cancelled title (en)", plain?.title.en, "This booking is cancelled");
+  check("app: cancelled title (es)", plain?.title.es, "Esta reserva está cancelada");
+  check("app: older server → our team handles any refund", plain?.text.en, card.CANCELLED_PAYMENT_TEXT.en);
+  check("app: no policy link without a refund line", plain?.policyLink, false);
+  const withRefund = v({ status: "cancelled", refund: { state: "due", en: due.en, es: due.es } });
+  check("app: refund line shown (en)", withRefund?.text.en, due.en);
+  check("app: refund line shown (es)", withRefund?.text.es, due.es);
+  check("app: refund sent is good news", v({ status: "cancelled", refund: { state: "sent", en: sent.en, es: sent.es } })?.tone, "emerald");
+  check("app: no refund links the policy", v({ status: "cancelled", refund: { state: "no_refund", en: none.en, es: none.es } })?.policyLink, true);
+  check("app: cancelled fallback no longer starts with a second 'Cancelled.'", /^Cancel/.test(card.CANCELLED_PAYMENT_TEXT.en), false);
+
+  const detail = readFileSync(join(root, "apps/client/src/screens/TripDetail.tsx"), "utf8");
+  const types = readFileSync(join(root, "apps/client/src/types.ts"), "utf8");
+  check("app type has the refund line", /refund\?: \{ state: "due" \| "sent" \| "no_refund"; en: string; es: string \} \| null/.test(types), true);
+  check("TripDetail shows the cancelled card", /cancelledNote\(b\)/.test(detail), true);
+  check("TripDetail: no chat row on a cancelled booking", /b\.status !== "cancelled" && !liveView \? \(\s*<Card>\s*<ListRow\s+icon="chatbubbles-outline"/.test(detail), true);
+  check("TripDetail: sign card only before the ride", /b\.sign && \["pending_payment", "pending_bids", "confirmed"\]\.includes\(b\.status\)/.test(detail), true);
+  check("TripDetail: Pay by card only outside the cancelled branch", /paymentCardKind\(b\) === "cancelled" \? null : \(/.test(detail), true);
 }
 
 if (failures.length) {

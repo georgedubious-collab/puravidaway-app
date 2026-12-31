@@ -9,6 +9,9 @@
  *    shown in Spanish (the app's default), in English only when the app is in English.
  * 3. Location sharing stops when the driver is signed out: on a sign-out the app didn't start
  *    (expired session) and when report_location is refused for lack of a signed-in driver.
+ * 4. The face photo is a picture, never a PDF (launch rehearsal 2026-12-31): "Tomar selfie" with
+ *    the front camera and "Elegir de mis fotos" only, with a short hint; documents keep the PDF
+ *    button. The same photo-only list as the website (imageOnly in src/lib/driverKyc.ts).
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -109,6 +112,41 @@ check("password: any length ready", review.codeReady("a", true), true);
   check("chat: a refusal for the rules shows the rules card", /res\.code === "rules"\) setRulesAccepted\(false\)/.test(detail), true);
   const api = readFileSync(join(root, "apps/driver/src/api.ts"), "utf8");
   check("api: refusals keep the server's code", /code: json\.code/.test(api), true);
+}
+
+// --- 4. Face photo: selfie or one of the driver's photos, no PDF; documents keep the PDF.
+{
+  check("face photo: no PDF", rules.pdfAllowed({ type: "driver", key: "driver_photo" }), false);
+  check("plate photo: no PDF", rules.pdfAllowed({ type: "vehicle", vehicleId: "v", key: "plate_photo" }), false);
+  check("vehicle photos: no PDF", rules.pdfAllowed({ type: "photo", vehicleId: "v" }), false);
+  for (const key of ["id_front", "id_back", "license", "criminal_record", "ict_permit"]) check(`${key}: PDF allowed`, rules.pdfAllowed({ type: "driver", key }), true);
+  for (const key of ["insurance", "dekra", "marchamo", "vehicle_registration"]) check(`${key}: PDF allowed`, rules.pdfAllowed({ type: "vehicle", vehicleId: "v", key }), true);
+  check("face photo: front camera", rules.isSelfie({ type: "driver", key: "driver_photo" }), true);
+  check("cédula: back camera", rules.isSelfie({ type: "driver", key: "id_front" }), false);
+  check("plate photo: back camera", rules.isSelfie({ type: "vehicle", vehicleId: "v", key: "plate_photo" }), false);
+
+  // The same photo-only documents as the website's driver portal (imageOnly: true).
+  const kyc = src("src/lib/driverKyc.ts");
+  const webImageOnly = (kyc.match(/\{[^{}]*\}/g) ?? [])
+    .filter((o) => /imageOnly: true/.test(o))
+    .map((o) => o.match(/\bkey: "([a-z_]+)"/)?.[1])
+    .sort()
+    .join(",");
+  check("photo-only documents match the website", [...rules.IMAGE_ONLY_DOCS].sort().join(","), webImageOnly);
+  check("website list found", webImageOnly, "driver_photo,plate_photo");
+
+  const upload = src("apps/driver/src/upload.ts");
+  check("upload: the selfie opens the front camera", /cameraType: ImagePicker\.CameraType\.front/.test(upload), true);
+  check("upload: photos keep today's compression", (upload.match(/quality: 0\.7/g) ?? []).length >= 2, true);
+  check("upload: uses the shared rule", /pdfAllowed\(target\)/.test(upload) && /from "\.\/appRules"/.test(upload), true);
+
+  const docs = src("apps/driver/src/screens/Documents.tsx");
+  check("face photo row is a selfie row", /key: "driver_photo",[\s\S]{0,120}selfie: true/.test(docs), true);
+  check("face photo hint (es)", docs.includes("De frente, buena luz, sin lentes oscuros ni gorra."), true);
+  check("face photo hint (en)", docs.includes("Face the camera, good light, no sunglasses or cap."), true);
+  check("selfie button", /t\("Tomar selfie", "Take a selfie"\)/.test(docs), true);
+  check("my photos button", /t\("Elegir de mis fotos", "Choose from my photos"\)/.test(docs), true);
+  check("selfie row has no PDF button", /noPdf=\{doc\.selfie\}|const pdf = !noPdf && !selfie/.test(docs), true);
 }
 
 if (failures.length) {

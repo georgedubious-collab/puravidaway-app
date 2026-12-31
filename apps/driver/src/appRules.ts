@@ -38,3 +38,23 @@ export function isSignedOutError(err: { code?: string | null; message?: string |
   if (err.code === "42501" || err.code === "PGRST301" || err.code === "PGRST302" || err.code === "PGRST303") return true;
   return /\bJWT\b|not authenticated|permission denied/i.test(err.message ?? "");
 }
+
+/** Where an upload goes (the same shape as UploadTarget in upload.ts). */
+type DocTarget = { type: "driver"; key: string } | { type: "vehicle"; vehicleId: string; key: string } | { type: "photo"; vehicleId: string };
+
+/**
+ * Documents that must be a picture, never a PDF: the same list as the website's driver portal
+ * (imageOnly in src/lib/driverKyc.ts; the server refuses a PDF for them too). Travellers see the
+ * face photo, and a PDF would show as a broken image (launch rehearsal, 2026-12-31).
+ */
+export const IMAGE_ONLY_DOCS: readonly string[] = ["driver_photo", "plate_photo"];
+
+/** Vehicle photos and the photo-only documents are pictures; every other document may also be a PDF. */
+export function pdfAllowed(target: DocTarget): boolean {
+  return target.type !== "photo" && !IMAGE_ONLY_DOCS.includes(target.key);
+}
+
+/** The face photo: "Tomar selfie" opens the front camera. */
+export function isSelfie(target: DocTarget): boolean {
+  return target.type === "driver" && target.key === "driver_photo";
+}

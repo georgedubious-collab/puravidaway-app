@@ -1,6 +1,7 @@
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { api } from "./api";
+import { isSelfie, pdfAllowed } from "./appRules";
 import { tr } from "./i18n";
 import { supabase } from "./supabase";
 
@@ -27,7 +28,7 @@ export type UploadSource = "camera" | "library" | "file";
 type Picked = { uri: string; mime?: string };
 
 /** The picked file as a local address and type, or an error, or null when cancelled. */
-async function pick(from: UploadSource, allowPdf: boolean): Promise<Picked | string | null> {
+async function pick(from: UploadSource, allowPdf: boolean, front = false): Promise<Picked | string | null> {
   if (from === "file") {
     const res = await DocumentPicker.getDocumentAsync({
       type: allowPdf ? ["application/pdf", "image/*"] : ["image/*"],
@@ -44,21 +45,23 @@ async function pick(from: UploadSource, allowPdf: boolean): Promise<Picked | str
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) return tr("Permita la cámara en los ajustes del teléfono para tomar una foto.", "Allow the camera in the phone's settings to take a photo.");
   }
-  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7 };
+  // The face photo is a selfie: the front camera (some Android camera apps open the back one anyway).
+  const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7, ...(front ? { cameraType: ImagePicker.CameraType.front } : {}) };
   const result = from === "camera" ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled || !result.assets?.length) return null;
   return { uri: result.assets[0].uri, mime: result.assets[0].mimeType };
 }
 
 /**
- * Take a photo, choose one, or pick a file (PDF or image) and attach it. The file goes straight into the
+ * Take a photo (a selfie for the face photo), choose one, or pick a file (PDF or image; images
+ * only for the photo-only documents) and attach it. The file goes straight into the
  * driver's private folder in storage; the server then links it to the right
  * document, with the same checks as the website. Returns an error message, or
  * null when it worked or the driver cancelled.
  */
 export async function pickAndUpload(userId: string, target: UploadTarget, from: UploadSource, renewed?: string): Promise<string | null> {
   const allowPdf = pdfAllowed(target);
-  const asset = await pick(from, allowPdf);
+  const asset = await pick(from, allowPdf, from === "camera" && isSelfie(target));
   if (asset === null || typeof asset === "string") return asset;
   return uploadOne(userId, target, asset, from, renewed);
 }
@@ -127,17 +130,12 @@ export function capMessage(): string {
   );
 }
 
-/** Vehicle photos and the licence plate photo must be pictures; other documents may also be PDFs. */
-function pdfAllowed(target: UploadTarget): boolean {
-  return target.type === "driver" || (target.type === "vehicle" && target.key !== "plate_photo");
-}
-
 async function uploadOne(userId: string, target: UploadTarget, asset: Picked, from: UploadSource, renewed?: string): Promise<string | null> {
   const allowPdf = pdfAllowed(target);
   if (from === "file" && (!asset.mime || !EXT[asset.mime])) return allowPdf
       ? tr("Use un PDF o una foto (JPG, PNG, WEBP, HEIC).", "Use a PDF or a photo (JPG, PNG, WEBP, HEIC).")
       : tr("Use una foto (JPG, PNG, WEBP, HEIC).", "Use a photo (JPG, PNG, WEBP, HEIC).");
-  if (asset.mime === "application/pdf" && !allowPdf) return tr("Las fotos del vehículo deben ser imágenes, no PDF.", "Vehicle photos must be pictures, not PDFs.");
+  if (asset.mime === "application/pdf" && !allowPdf) return tr("Esta foto debe ser una imagen, no un PDF.", "This photo must be a picture, not a PDF.");
   const type = asset.mime && EXT[asset.mime] ? asset.mime : "image/jpeg";
   const ext = EXT[type];
   let bytes: ArrayBuffer;

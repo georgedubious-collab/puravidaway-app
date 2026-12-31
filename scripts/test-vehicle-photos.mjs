@@ -93,7 +93,8 @@ check("plate photo never signed for travellers", photos.travellerPhotoPaths(driv
 const kyc = read("src/lib/driverKyc.ts");
 check("plate photo is a required vehicle document", /key: "plate_photo"[\s\S]{0,400}required: true/.test(kyc), true);
 check("plate photo listed in the driver app", /key: "plate_photo"/.test(read("apps/driver/src/screens/Documents.tsx")), true);
-check("plate photo is a picture only in the app", /target\.key !== "plate_photo"/.test(app), true);
+// 2026-12-31: the photo-only list moved to apps/driver/src/appRules.ts (IMAGE_ONLY_DOCS, also the face photo).
+check("plate photo is a picture only in the app", /IMAGE_ONLY_DOCS[^=]*= \[[^\]]*"plate_photo"/.test(read("apps/driver/src/appRules.ts")) && /pdfAllowed\(target\)/.test(app), true);
 
 // Both traveller views sign only through travellerPhotoPaths, and only for assigned bookings.
 const trips = read("src/lib/travellerTrips.ts");

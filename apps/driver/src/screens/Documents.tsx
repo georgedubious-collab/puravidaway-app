@@ -22,13 +22,15 @@ import { Badge, Btn, Card, Chip, IconLine, LinkBtn } from "../ui";
 /** Each text as [Spanish, English]. */
 type Pair = [string, string];
 /** Same lists as the website (src/lib/driverKyc.ts). */
-const DRIVER_DOCS: { key: string; label: Pair; hint?: Pair }[] = [
+const DRIVER_DOCS: { key: string; label: Pair; hint?: Pair; selfie?: boolean }[] = [
   {
     key: "driver_photo",
+    // A picture only (the server refuses a PDF): a selfie or one of the driver's photos (2026-12-31).
+    selfie: true,
     label: ["Su foto", "Your photo"],
     hint: [
-      "Una foto clara y amable de su cara, sin lentes de sol. Los clientes la ven cuando usted queda confirmado para su viaje.",
-      "A clear, friendly photo of your face, no sunglasses. Travellers see it once you're confirmed for their trip.",
+      "De frente, buena luz, sin lentes oscuros ni gorra. Los clientes la ven cuando usted queda confirmado para su viaje.",
+      "Face the camera, good light, no sunglasses or cap. Travellers see it once you're confirmed for their trip.",
     ],
   },
   { key: "id_front", label: ["Cédula o pasaporte: frente", "Cédula or passport: front"] },
@@ -323,6 +325,8 @@ export function Documents({
             label={t(...doc.label)}
             hint={doc.hint ? t(...doc.hint) : undefined}
             uploaded={Boolean(driver.documents?.[doc.key])}
+            selfie={doc.selfie}
+            noPdf={doc.selfie}
             renew={reviewed ? RENEW[doc.key] : undefined}
             busy={busy === "doc-" + doc.key}
             onPick={(from, renewed) =>
@@ -832,6 +836,7 @@ function UploadRow({
   renew,
   busy,
   noPdf,
+  selfie,
   onPick,
 }: {
   label: string;
@@ -839,8 +844,10 @@ function UploadRow({
   uploaded: boolean;
   renew?: { ask: Pair; placeholder: Pair };
   busy: boolean;
-  /** A photo only: no PDF button (the licence plate photo). */
+  /** A photo only: no PDF button (the face photo, the licence plate photo). */
   noPdf?: boolean;
+  /** The face photo: "Tomar selfie" (front camera) and "Elegir de mis fotos". */
+  selfie?: boolean;
   onPick: (from: UploadSource, renewed?: string) => void;
 }) {
   const { t } = useT();
@@ -874,7 +881,7 @@ function UploadRow({
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1 }}>
           <Btn
-            label={uploaded ? t("Repetir", "Retake") : t("Tomar foto", "Take photo")}
+            label={selfie ? t("Tomar selfie", "Take a selfie") : uploaded ? t("Repetir", "Retake") : t("Tomar foto", "Take photo")}
             icon="camera-outline"
             alt={uploaded}
             onPress={() => go("camera")}
@@ -882,7 +889,7 @@ function UploadRow({
           />
         </View>
         <View style={{ flex: 1 }}>
-          <Btn label={t("Galería", "Gallery")} icon="images-outline" alt onPress={() => go("library")} disabled={busy} />
+          <Btn label={selfie ? t("Elegir de mis fotos", "Choose from my photos") : t("Galería", "Gallery")} icon="images-outline" alt onPress={() => go("library")} disabled={busy} />
         </View>
         {!noPdf ? (
           <View style={{ flex: 1 }}>

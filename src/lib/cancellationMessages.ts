@@ -210,6 +210,19 @@ export function tripRefundNote(
   return { state: "no_refund", text: es ? "Sin reembolso según nuestra política de cancelación." : "No refund under our cancellation policy." };
 }
 
+/**
+ * The same line for the traveller app's trip screen, in both languages (the app has its own
+ * English / Spanish switch): null when the trip page would say nothing ("none").
+ */
+export function appRefundNote(
+  r: RefundRecord | null | undefined,
+  paidOn: { en: string; es: string },
+): { state: "due" | "sent" | "no_refund"; en: string; es: string } | null {
+  const en = tripRefundNote("en", r, paidOn.en);
+  if (en.state === "none") return null;
+  return { state: en.state, en: en.text, es: tripRefundNote("es", r, paidOn.es).text };
+}
+
 export interface DriverCancel {
   lang: "en" | "es";
   driverName: string | null;

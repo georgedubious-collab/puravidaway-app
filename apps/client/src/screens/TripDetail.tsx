@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useHeaderHeight } from "@react-navigation/elements";
 import * as Linking from "expo-linking";
+import * as WebBrowser from "expo-web-browser";
 import { driveTime as stopTime } from "../prices";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,7 +18,8 @@ import { RouteMap } from "../MapView";
 import { useNav, type RootParams, type TripsParams } from "../nav";
 import { Photo } from "../Photo";
 import { payByCard } from "../pay";
-import { CANCELLED_PAYMENT_TEXT, paymentCardKind } from "../paymentCard";
+import { SITE_URL } from "../config";
+import { cancelledNote, paymentCardKind } from "../paymentCard";
 import { markRatePrompted } from "../ratePrompt";
 import { allBookings, useSession } from "../session";
 import { C, R, S, SHADOW, SHADOW_UP, SP, T, fontFor } from "../theme";
@@ -100,6 +102,7 @@ export function TripDetail() {
 
   const loc = b.driverLocation;
   const stage = bookingStage(b, lang);
+  const cancelled = cancelledNote(b);
   const driverName = b.driver?.firstName ?? t("Your driver", "Su conductor");
   async function pull() {
     setPulling(true);
@@ -249,6 +252,28 @@ export function TripDetail() {
             </>
           )}
 
+          {/* A cancelled booking: said plainly, with its refund (the same line as the website's trip page). */}
+          {cancelled ? (
+            <Card tone={cancelled.tone}>
+              <IconLine icon="close-circle" color={C.red} text={t(cancelled.title.en, cancelled.title.es)} />
+              <Text style={T.body}>{t(cancelled.text.en, cancelled.text.es)}</Text>
+              {cancelled.policyLink ? (
+                <ListRow
+                  icon="document-text-outline"
+                  title={t("Read the cancellation policy", "Ver la política de cancelación")}
+                  onPress={() => void WebBrowser.openBrowserAsync(SITE_URL + t("/cancellation", "/es/cancelacion"))}
+                />
+              ) : null}
+              {whatsapp ? (
+                <ListRow
+                  icon="logo-whatsapp"
+                  title={t("Questions? Message us on WhatsApp", "¿Preguntas? Escríbanos por WhatsApp")}
+                  onPress={() => void Linking.openURL("https://wa.me/" + whatsapp)}
+                />
+              ) : null}
+            </Card>
+          ) : null}
+
           {b.driver ? (
             liveView ? (
               b.driver.bio || b.driver.english || (b.car && (b.car.seats || b.car.photos.length > 0 || b.car.electric)) ? (
@@ -321,10 +346,8 @@ export function TripDetail() {
           ) : null}
 
           <Card>
-            {/* A cancelled booking never asks to pay or says "Paid": our team handles any refund. */}
-            {paymentCardKind(b) === "cancelled" ? (
-              <IconLine icon="close-circle-outline" text={t(CANCELLED_PAYMENT_TEXT.en, CANCELLED_PAYMENT_TEXT.es)} />
-            ) : (
+            {/* A cancelled booking never asks to pay or says "Paid": its refund is in the card at the top. */}
+            {paymentCardKind(b) === "cancelled" ? null : (
               <>
                 <View style={S.row}>
                   <Text style={[T.bodyStrong, { flex: 1 }]}>

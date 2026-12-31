@@ -41,6 +41,11 @@ export interface AppBooking {
    * the minutes there). Older servers don't send it.
    */
   stops?: { name: string; minutes: number | null; own: boolean }[];
+  /**
+   * A cancelled booking's refund, the same line the website's trip page shows, in both languages:
+   * on its way, sent, or none under the policy. Null when there is nothing to say. Older servers don't send it.
+   */
+  refund?: { state: "due" | "sent" | "no_refund"; en: string; es: string } | null;
 }
 
 export interface AppTrip {

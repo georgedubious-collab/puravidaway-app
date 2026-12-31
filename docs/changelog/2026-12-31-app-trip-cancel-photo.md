@@ -1,0 +1,1 @@
+- 2026-12-31 — Claude — Traveller app: a cancelled booking says "This booking is cancelled" with the same refund line as the website trip page (on its way, sent, or no refund), sent by the trips API from booking_refunds. Driver app: the face photo is "Tomar selfie" (front camera) or "Elegir de mis fotos", no PDF, with a short hint; documents keep the PDF button.
