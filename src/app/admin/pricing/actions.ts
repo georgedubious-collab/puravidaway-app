@@ -436,7 +436,7 @@ export async function saveNightPremium(_prev: FormState, fd: FormData): Promise<
 }
 
 /**
- * Busy-day pricing (migration 0074, src/lib/demandPricing.ts): on / off, the rides per day the
+ * Busy-day pricing (migration 0077, src/lib/demandPricing.ts): on / off, the rides per day the
  * team can handle, two steps (from X% full → +Y%) and an optional quiet-day discount. Percentages
  * are whole numbers in the form and stored as basis points. Never above +30% or below −15%; the
  * database refuses those too.

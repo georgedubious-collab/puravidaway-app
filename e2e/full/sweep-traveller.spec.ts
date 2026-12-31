@@ -10,10 +10,10 @@ import { db } from "./support";
  *   - SJO ↔ Puerto Jiménez has pinned prices (migration 0058): Economy $489, Sedan $499,
  *     Minivan $549, 4x4 $585, Van $605 before the season.
  *   - Other routes use the ride formula ($30 + $0.90/km + $10/h, migration 0016; minimum $60 since
- *     migration 0074, it was $120) with the road tables in src/lib/catalog.ts, the vehicle factors
+ *     migration 0077, it was $120) with the road tables in src/lib/catalog.ts, the vehicle factors
  *     (0013) and the area factors (LIR 1.10).
- *   - Seasons: every season is ×1.00 since migration 0074 (Jorge, 2026-12-30: no high-season or
- *     peak surcharge; they were 1.15 and 1.25). Busy-day pricing (0074) is off by default.
+ *   - Seasons: every season is ×1.00 since migration 0077 (Jorge, 2026-12-30: no high-season or
+ *     peak surcharge; they were 1.15 and 1.25). Busy-day pricing (0077) is off by default.
  *   - Night pickups +20% from 22:00 up to 04:00 (0041), cash fee 10% (0012), commission 20% (0017).
  *
  * Shared database: every email here starts with "trav-sweep-", every request carries its own
@@ -247,7 +247,7 @@ test.describe("Q. quotes", () => {
     expect(q(r).cashFeeBps).toBe(1000);
   });
 
-  // Q2 and Q3 expected +15% ($573.85) and +25% ($623.75) until migration 0074 set every season
+  // Q2 and Q3 expected +15% ($573.85) and +25% ($623.75) until migration 0077 set every season
   // to ×1.00 (Jorge, 2026-12-30: no season surcharge). The rule with a surcharge set is still
   // covered by `npm run test:pinned` and `npm run test:night`.
   test("Q2. high season (February) costs the same as any date: Sedan $499", async ({ request }) => {
@@ -279,7 +279,7 @@ test.describe("Q. quotes", () => {
     accepted(tama);
     expect(totals(there).sedan).toBe(26800);
     expect(totals(back).sedan).toBe(29500);
-    // $118 since the minimum fare is $60 (migration 0074): $30 + 69 km + 1 h 30 = $107.10, × 1.10.
+    // $118 since the minimum fare is $60 (migration 0077): $30 + 69 km + 1 h 30 = $107.10, × 1.10.
     // It was $132 while the $120 minimum applied.
     expect(totals(tama).sedan).toBe(11800);
   });
@@ -288,7 +288,7 @@ test.describe("Q. quotes", () => {
     const r = await quote(request, { from: "hub:Sierpe", to: "hub:DrakeBay" });
     accepted(r);
     const t = totals(r);
-    // $90 / $165 since the minimum fare is $60 (migration 0074); $179 / $254 with the $120 minimum.
+    // $90 / $165 since the minimum fare is $60 (migration 0077); $179 / $254 with the $120 minimum.
     expect(t["4x4"]).toBe(9000);
     expect(t.sierpe_combo).toBe(16500);
     expect(t.sierpe_combo - t["4x4"]).toBe(7500);

@@ -7,7 +7,7 @@ import {
   onlineDueCents,
   parseHoldMetadata,
   splitFeeCents,
-  splitRefundCents,
+  shareRefundCents,
   unowedState,
   type CheckoutState,
   type HeldLine,
@@ -465,9 +465,12 @@ async function alertSaveFailed(db: Db, intentId: string, bookingIds: string[], w
  * A refund made in Stripe's dashboard (charge.refunded, 2026-12-30): recorded on our bookings by
  * itself, so the team no longer types it in with "Mark refund as paid" (still there for SINPE,
  * transfer and cash). The refund is Stripe's total so far on that charge (amount_refunded), shared
- * between the bookings of the payment in proportion to their amounts (splitRefundCents), and SET,
- * never added: the same event twice, or a second event for a further partial refund, ends with
- * the stored values matching Stripe's total.
+ * between the bookings of the payment (shareRefundCents): the cancelled ones first, up to what
+ * each is owed and then up to what each paid; only what is left over is shared between the
+ * bookings not cancelled here, by price. So when one ride of two is cancelled and refunded, the
+ * whole refund is that ride's and the ride still on raises no alert. The shares are SET, never
+ * added: the same event twice, or a second event for a further partial refund, ends with the
+ * stored values matching Stripe's total.
  *   - A cancelled booking (it has a booking_refunds row): refund paid = its share, today (Costa
  *     Rica), by card. A refund the team already recorded with another amount is left alone and
  *     the team is told; so is one larger than what the booking received.
@@ -502,12 +505,11 @@ async function recordStripeRefund(db: Db, charge: Stripe.Charge): Promise<boolea
   if (refundedCents < rows.reduce((s, r) => s + r.prev, 0)) return true;
   const totalCents = rows.reduce((s, r) => s + r.cents, 0);
   const full = charge.refunded === true || refundedCents >= totalCents;
-  const shares = splitRefundCents(refundedCents, rows.map((r) => r.cents));
   const ids = [...new Set(rows.map((r) => r.bookingId))];
 
   const [bookings, refunds, others] = await Promise.all([
     db.from("bookings").select("id, booking_ref, status, origin, destination, scheduled_at").in("id", ids).order("scheduled_at", { ascending: true }),
-    db.from("booking_refunds").select("booking_id, amount_received, refund_paid_amount").in("booking_id", ids),
+    db.from("booking_refunds").select("booking_id, amount_received, refund_due, refund_paid_amount").in("booking_id", ids),
     // The same bookings' other card payments (a booking paid in two goes): their refunds count too.
     db.from("payments").select("booking_id, provider_ref, raw_payload").in("booking_id", ids).in("status", ["succeeded", "refunded"]),
   ]);
@@ -523,6 +525,18 @@ async function recordStripeRefund(db: Db, charge: Stripe.Charge): Promise<boolea
         const c = (p.raw_payload as { refunded_cents?: unknown } | null)?.refunded_cents;
         return s + (typeof c === "number" && Number.isInteger(c) ? c : 0);
       }, 0);
+
+  // Cancelled bookings (a refund row) come first: what each is still owed after the refunds of
+  // its other card payments. A row without a usable "refund due" falls back to what it paid here.
+  const shares = shareRefundCents(
+    refundedCents,
+    rows.map((r) => {
+      const ref = (refunds.data ?? []).find((x) => x.booking_id === r.bookingId);
+      if (!ref) return { cents: r.cents, owedCents: null };
+      const due = ref.refund_due === null || ref.refund_due === undefined ? NaN : Math.round(Number(ref.refund_due) * 100);
+      return { cents: r.cents, owedCents: Number.isFinite(due) ? Math.max(0, due - otherCents(r.bookingId)) : r.cents };
+    }),
+  );
 
   const active: string[] = [];
   const check: string[] = [];

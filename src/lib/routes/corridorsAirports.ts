@@ -3,6 +3,7 @@
  * Bus, shuttle and flight notes are general on purpose: no timetables, fares or terminals.
  */
 import { ROUTES_UPDATED as updated, l, q, way } from "./make";
+import { CARD_CHECKOUT } from "../trust";
 import type { Corridor } from "./types";
 
 const MEET = "Your driver meets you at arrivals with a sign with your name";
@@ -57,8 +58,12 @@ export const AIRPORT_CORRIDORS: Corridor[] = [
       q(
         "How do we pay?",
         "¿Cómo se paga?",
-        "Two ways. Pay online in full: once our team confirms your ride, we send you a secure payment link. Or pay your driver in cash on the day, plus a {cashFee} cash booking fee shown in your trip total.",
-        "De dos maneras. Pague en línea el total: una vez que nuestro equipo confirma su traslado, le enviamos un enlace de pago seguro. O pague a su conductor en efectivo el día del viaje, más un cargo por reserva en efectivo de {cashFee} que aparece en el total de su viaje.",
+        CARD_CHECKOUT
+          ? "Two ways. Pay online in full by card (Apple Pay and Google Pay too) when you book: your card is charged then. If we can't serve your ride, you get a full refund. Or pay your driver in cash on the day, plus a {cashFee} cash booking fee shown in your trip total."
+          : "Two ways. Pay online in full: once our team confirms your ride, we send you a secure payment link. Or pay your driver in cash on the day, plus a {cashFee} cash booking fee shown in your trip total.",
+        CARD_CHECKOUT
+          ? "De dos maneras. Pague en línea el total con tarjeta (también Apple Pay y Google Pay) al reservar: su tarjeta se cobra en ese momento. Si no podemos atender su traslado, le devolvemos todo. O pague a su conductor en efectivo el día del viaje, más un cargo por reserva en efectivo de {cashFee} que aparece en el total de su viaje."
+          : "De dos maneras. Pague en línea el total: una vez que nuestro equipo confirma su traslado, le enviamos un enlace de pago seguro. O pague a su conductor en efectivo el día del viaje, más un cargo por reserva en efectivo de {cashFee} que aparece en el total de su viaje.",
       ),
     ],
     ab: {

@@ -71,7 +71,7 @@ interface Settings {
   custom_stop_max?: number; custom_stop_max_wait_min?: number; custom_stop_max_detour_min?: number;
   /* From migration 0041; undefined until it has run. */
   night_premium_bps?: number; night_start_hour?: number; night_end_hour?: number;
-  /* From migration 0074; undefined until it has run. */
+  /* From migration 0077; undefined until it has run. */
   demand_enabled?: boolean; demand_daily_capacity?: number;
   demand_step1_fill_pct?: number; demand_step1_bps?: number; demand_step2_fill_pct?: number; demand_step2_bps?: number;
   demand_quiet_fill_pct?: number; demand_quiet_bps?: number;
@@ -150,7 +150,7 @@ export default async function PricingPage() {
     startHour: ps.data?.night_start_hour ?? NIGHT_PREMIUM_DEFAULT.startHour,
     endHour: ps.data?.night_end_hour ?? NIGHT_PREMIUM_DEFAULT.endHour,
   };
-  // Migration 0074: busy-day pricing. The rides per day are read as the signed-in admin.
+  // Migration 0077: busy-day pricing. The rides per day are read as the signed-in admin.
   const demandReady = ps.data?.demand_enabled !== undefined;
   const demand = readDemandSettings(ps.data as Record<string, unknown> | null | undefined);
   const demandFrom = todayInCostaRica();

@@ -152,7 +152,7 @@ Pickups and local companies.** Three changes, all made by hand in the live datab
    | ---: | ---: | ---: | ---: | ---: |
    | $187 | $192 | $230 | $250 | $259 |
 
-Since migration 0074 (2026-12-30) a database built only from the migrations (the test database
+Since migration 0077 (2026-12-30) a database built only from the migrations (the test database
 of `npm run test:db` and `npm run e2e:full`, or a rebuild) has the same values: minimum $60,
 every season ×1.00 and the La Fortuna ↔ Monteverde pin. The migration only changes a value that
 is still the old seeded one, so on the live database, already changed by hand, it does nothing.
@@ -238,7 +238,7 @@ Code: `src/lib/pinnedPrices.ts` (the rule), `rideDriveCents()` in `src/lib/prici
 place it is applied), table `pinned_route_prices` (public read, admin write). Tests:
 `npm run test:pinned`, `npm run test:db`. Assumptions for Jorge: `docs/PROJECT.md` §9 #26.
 
-### 4.6 Busy-day pricing — built 2026-12-30 (migration 0074), switched OFF until Jorge turns it on
+### 4.6 Busy-day pricing — built 2026-12-30 (migration 0077), switched OFF until Jorge turns it on
 
 Jorge, 2026-12-30: "can we use some sort of system where the prices go higher or lower based
 off demand instead of just doing it by periods". Three options were put to him; he chose
@@ -294,7 +294,7 @@ capacity*), and the steps. All of it is at `/admin/pricing` → "Precios por dem
 
 - The rule is one small file of whole-number arithmetic, `src/lib/demandPricing.ts`
   (`demandFactorBps`, `buildDemandCalendar`, `demandMultiplierBps`).
-- The server counts the rides per day (`busy_day_counts()`, migration 0074) and turns them into
+- The server counts the rides per day (`busy_day_counts()`, migration 0077) and turns them into
   a multiplier per date for the next 365 days. **Only the multipliers, and only for the dates
   that differ, travel inside the catalog** the website and the apps already receive
   (`catalog.demand`); ride counts and the capacity never leave the server.

@@ -20,8 +20,9 @@ import { localizeCatalog, placeNameFor } from "@/lib/catalogEs";
 import { bookedItemName } from "@/lib/catalog";
 import { getCatalog } from "@/lib/catalogSource";
 import { CUSTOM_STOP_ENTRANCE, isStoredCustomStop, savedStopLabel } from "@/lib/customStops";
-import { formatScheduledAtFor } from "@/lib/dates";
-import { coordsOf } from "@/lib/liveMap";
+import { formatScheduledAtFor, nowMs } from "@/lib/dates";
+import { coordsOf, storedLine } from "@/lib/liveMap";
+import { pickupToDropoffLines } from "@/lib/liveRoute";
 import { englishLevelLabel, prefsSummary } from "@/lib/preferences";
 import { parsePublicLang, t as pick, type PublicLang } from "@/lib/publicLang";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -131,12 +132,32 @@ export default async function TripPage({ params, searchParams }: Props) {
     .select("booking_id, stars")
     .in("booking_id", bookings.map((b) => b.id));
   // Where each driver is, only while they share location for that booking (trip window).
-  const { data: locs } = await db
+  const LOC_COLUMNS = "booking_id, lat, lng, heading, recorded_at, eta_at, late_min";
+  const locsWithRoute = await db
     .from("driver_locations")
-    .select("booking_id, lat, lng, heading, recorded_at, eta_at, late_min")
+    .select(`${LOC_COLUMNS}, eta_route`)
     .in("booking_id", bookings.map((b) => b.id));
-  type Loc = { booking_id: string; lat: number; lng: number; heading: number | null; recorded_at: string; eta_at: string | null; late_min: number | null };
+  // Safety net for the minutes between a deploy and its database update (migration 0076):
+  // the map never disappears because the road line's column isn't there yet.
+  const { data: locs } = locsWithRoute.error
+    ? await db.from("driver_locations").select(LOC_COLUMNS).in("booking_id", bookings.map((b) => b.id))
+    : locsWithRoute;
+  type Loc = {
+    booking_id: string;
+    lat: number;
+    lng: number;
+    heading: number | null;
+    recorded_at: string;
+    eta_at: string | null;
+    late_min: number | null;
+    eta_route?: unknown;
+  };
   const locationOf = (id: string) => (locs as Loc[] | null)?.find((l) => l.booking_id === id);
+  // The road lines on the map (2026-12-30): only for trips whose driver is on the map right now.
+  const dropLines = await pickupToDropoffLines(
+    bookings.filter((b) => locationOf(b.id) && (b.status === "confirmed" || b.status === "in_progress")),
+    nowMs(),
+  );
   const ratingOf = (id: string) => (reviews as { booking_id: string; stars: number }[] | null)?.find((r) => r.booking_id === id)?.stars;
 
   // Driver + car cards for confirmed bookings only.
@@ -485,7 +506,12 @@ export default async function TripPage({ params, searchParams }: Props) {
                       ? t("You're on the road", "Usted va en ruta")
                       : t(`Where ${driver.firstName} is now`, `Dónde está ${driver.firstName} ahora`)}
                   </p>
-                  {b.status === "confirmed" && locationOf(b.id)!.eta_at && (
+                  {b.status === "confirmed" && b.arrived_at && (
+                    <p className="text-sm font-bold text-emerald-800">
+                      {t("Your driver has arrived at the pickup point.", "Su conductor ya llegó al punto de recogida.")}
+                    </p>
+                  )}
+                  {b.status === "confirmed" && !b.arrived_at && locationOf(b.id)!.eta_at && (
                     <p className="text-sm text-slate-700">
                       {t(
                         `Arriving at your pickup around ${formatScheduledAtFor(locationOf(b.id)!.eta_at, "en").split(" · ").pop()} with current traffic.`,
@@ -498,6 +524,9 @@ export default async function TripPage({ params, searchParams }: Props) {
                     pickup={coordsOf(b.origin_coords)}
                     dropoff={coordsOf(b.destination_coords)}
                     status={b.status}
+                    toPickup={storedLine(locationOf(b.id)!.eta_route, coordsOf(b.origin_coords))}
+                    toDropoff={dropLines.get(b.id) ?? null}
+                    arrived={Boolean(b.arrived_at)}
                     lang={lang}
                     title={t(`Map: ${driver.firstName}`, `Mapa: ${driver.firstName}`)}
                     className="relative mt-2 h-64 w-full rounded-lg border border-slate-200"

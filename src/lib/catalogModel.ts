@@ -65,7 +65,7 @@ export interface CatalogData {
   /** Limits for "add your own stop" (pricing_settings, migration 0057; src/lib/customStops.ts). */
   customStopLimits: CustomStopLimits;
   /**
-   * Busy-day pricing (src/lib/demandPricing.ts, migration 0074): the multiplier of each travel
+   * Busy-day pricing (src/lib/demandPricing.ts, migration 0077): the multiplier of each travel
    * date that differs from the plain price, or null when it is off. Multipliers only: how many
    * rides a day has is never part of the catalog.
    */

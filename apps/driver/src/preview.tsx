@@ -381,6 +381,7 @@ export function Preview() {
               driver={driver}
               vehicles={vehicles}
               onSignOut={noop}
+              onDeleted={noop}
               onDocuments={noop}
               onHelp={noop}
               location={<LocationCard consented state={{ kind: "on", bookingRef: "CRPT-1042" }} onChanged={done} />}

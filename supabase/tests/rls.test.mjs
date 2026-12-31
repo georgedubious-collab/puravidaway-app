@@ -158,7 +158,7 @@ await expectOk("admin resets the cash fee", "admin", "update public.pricing_sett
 
 // Ride formula (migration 0013)
 // Migration 0016: price level on par with Daytrip.
-// The minimum fare is $60 since migration 0074 (Jorge, 2026-12-30; it was $120 from migration 0016).
+// The minimum fare is $60 since migration 0077 (Jorge, 2026-12-30; it was $120 from migration 0016).
 await expectRows("visitor reads the ride formula", "anon", "select * from public.pricing_settings where ride_base_fare = 30 and ride_per_km = 0.90 and ride_per_hour = 10 and ride_minimum_fare = 60", 1);
 await expectBlocked("visitor cannot change the ride formula", "anon", "update public.pricing_settings set ride_per_km = 0", { affected: 0 });
 await expectBlocked("client cannot change the ride formula", "client", "update public.pricing_settings set ride_minimum_fare = 1", { affected: 0 });
@@ -1234,7 +1234,7 @@ await expectRows("drivers' functions never return the night premium (it is part 
     });
     await expectRows("pinned prices: RLS is on", "server", `select 1 from pg_class where oid = '${T}'::regclass and relrowsecurity`, 1);
     // 5 classes on each of the two pinned routes: SJO ↔ Puerto Jiménez (migration 0058) and
-    // La Fortuna ↔ Monteverde (migration 0074; it was 5 rows before that migration).
+    // La Fortuna ↔ Monteverde (migration 0077; it was 5 rows before that migration).
     await expectRows("visitor reads the pinned prices (5 classes each, SJO ↔ Puerto Jiménez and La Fortuna ↔ Monteverde)", "anon", `select * from ${T}`, 10);
     await expectRows("La Fortuna ↔ Monteverde pinned at the 2026-12-30 prices, both ways", "anon",
       `select 1 from ${T} where origin_hub = 'Arenal' and destination_hub = 'Monteverde' and both_ways
@@ -2830,42 +2830,110 @@ await expectOk("server removes the test booking", "server", "delete from public.
   await db.exec(`reset role; delete from public.admin_alert_prefs where admin_id = '${U.admin}'; delete from public.chat_rules_acceptances; delete from public.trip_chats where booking_id = ${CB}; delete from public.bookings where id = ${CB};`);
 }
 
-// --- Migration 0074: busy-day pricing ------------------------------------------------------------
+// --- Migration 0075: arrival at the pickup is recorded from the driver's position -------------
+{
+  const PA = "'10000000-0000-0000-0000-000000000751'"; // confirmed, pickup in 30 minutes, pickup point known
+  const PN = "'10000000-0000-0000-0000-000000000752'"; // confirmed, pickup in 40 minutes, pickup point unknown
+  const arrived = (id) => `select 1 from public.bookings where id = ${id} and arrived_at is not null`;
+  await expectRows("0075: 250 m is 250 m (haversine)", "server", "select 1 where abs(public.distance_m(9.9981, -84.1166, 9.9981 + 250.0 / 111195, -84.1166) - 250) < 2", 1);
+  await expectOk("0075: driver agrees to share location", "driver", "select public.set_location_consent(true)");
+  await expectOk("0075: server adds a trip with a known pickup point", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, status, assigned_driver_id, scheduled_at, origin, origin_coords, drive_minutes)
+    values (${PA}, '${U.client}', 'transfer', 100, 'confirmed', '${U.driver}', now() + interval '30 minutes', 'Hotel', '{"lat": 9.9981, "lng": -84.1166}', 120)`);
+  await expectRows("0075: a new trip has no arrival", "admin", arrived(PA), 0);
+  await expectRows("0075: a position 5 km away is accepted", "driver", "select 1 where public.report_location(9.9981 + 5000.0 / 111195, -84.1166, 10, 15, 0)", 1);
+  await expectRows("0075: …and does not count as arrived", "admin", arrived(PA), 0);
+  await expectOk("0075: server stores a late estimate", "server", `update public.driver_locations set eta_at = now() + interval '1 hour', late_min = 40 where driver_id = '${U.driver}'`);
+  await expectRows("0075: a different driver's position near the pickup is refused (no trip window)", "pending", "select 1 where not public.report_location(9.9981, -84.1166, 10, 0, 0)", 1);
+  await expectRows("0075: …and stamps nothing", "admin", arrived(PA), 0);
+  await expectBlocked("0075: the driver cannot write arrived_at directly", "driver", `update public.bookings set arrived_at = now() where id = ${PA}`, { affected: 0 });
+  await expectBlocked("0075: nor the reminder mark", "driver", `update public.bookings set pickup_nudge_at = now() where id = ${PA}`, { affected: 0 });
+  await expectBlocked("0075: a client cannot either", "client", `update public.bookings set arrived_at = now() where id = ${PA}`, { affected: 0 });
+  await expectRows("0075: a rough position (accuracy 2 km) near the pickup does not count", "driver", "select 1 where public.report_location(9.9981, -84.1166, 2000, 0, 0)", 1);
+  await expectRows("0075: …no arrival from a rough position", "admin", arrived(PA), 0);
+  await expectRows("0075: 200 m from the pickup is accepted", "driver", "select 1 where public.report_location(9.9981 + 200.0 / 111195, -84.1166, 10, 2, 0)", 1);
+  await expectRows("0075: …and stamps the arrival", "admin", arrived(PA), 1);
+  await expectRows("0075: …and clears the arrival estimate", "admin", `select 1 from public.driver_locations where driver_id = '${U.driver}' and eta_at is null and late_min is null`, 1);
+  await expectOk("0075: server notes the arrival time as 10 minutes ago", "server", `update public.bookings set arrived_at = now() - interval '10 minutes' where id = ${PA}`);
+  await expectRows("0075: another position at the pickup is accepted", "driver", "select 1 where public.report_location(9.9981, -84.1166, 10, 0, 0)", 1);
+  await expectRows("0075: …the arrival is stamped once (the first time stays)", "admin", `select 1 from public.bookings where id = ${PA} and arrived_at < now() - interval '9 minutes'`, 1);
+  await expectRows("0075: driving 5 km away keeps the arrival", "driver", "select 1 where public.report_location(9.9981 + 5000.0 / 111195, -84.1166, 10, 15, 0)", 1);
+  await expectRows("0075: …still arrived", "admin", arrived(PA), 1);
+  await expectOk("0075: server marks the driver's reminder as sent", "server", `update public.bookings set pickup_nudge_at = now() where id = ${PA}`);
+  await expectOk("0075: a change that isn't the driver or the pickup keeps it", "admin", `update public.bookings set flight_or_hotel_notes = 'Room 12', destination = 'SJO' where id = ${PA}`);
+  await expectRows("0075: …still arrived, reminder still marked", "admin", `select 1 from public.bookings where id = ${PA} and arrived_at is not null and pickup_nudge_at is not null`, 1);
+  await expectOk("0075: the team moves the pickup time", "admin", `update public.bookings set scheduled_at = now() + interval '45 minutes' where id = ${PA}`);
+  await expectRows("0075: a new pickup time clears the arrival and the reminder mark", "admin", `select 1 from public.bookings where id = ${PA} and arrived_at is null and pickup_nudge_at is null`, 1);
+  await expectRows("0075: back at the pickup: arrived again", "driver", "select 1 where public.report_location(9.9981, -84.1166, 10, 0, 0)", 1);
+  await expectRows("0075: …stamped for the new time", "admin", arrived(PA), 1);
+  await expectOk("0075: the team moves the pickup place", "admin", `update public.bookings set origin = 'Other hotel', origin_coords = '{"lat": 10.2, "lng": -84.3}' where id = ${PA}`);
+  await expectRows("0075: a new pickup place clears the arrival", "admin", arrived(PA), 0);
+  await expectRows("0075: the old place no longer counts", "driver", "select 1 where public.report_location(9.9981, -84.1166, 10, 0, 0)", 1);
+  await expectRows("0075: …not arrived at the new place", "admin", arrived(PA), 0);
+  await expectRows("0075: at the new place", "driver", "select 1 where public.report_location(10.2, -84.3, 10, 0, 0)", 1);
+  await expectRows("0075: …arrived", "admin", arrived(PA), 1);
+  await expectOk("0075: a saved road route on the same pickup point is not a new place", "admin", `update public.bookings set origin_coords = '{"lat": 10.2, "lng": -84.3, "route": {"totalMinutes": 120}}' where id = ${PA}`);
+  await expectRows("0075: …still arrived", "admin", arrived(PA), 1);
+  await expectOk("0075: server gives the other driver a vehicle-free assignment", "server", `update public.bookings set assigned_driver_id = '${U.pending}', assigned_vehicle_id = null where id = ${PA}`);
+  await expectRows("0075: a new driver clears the arrival", "admin", arrived(PA), 0);
+  await expectOk("0075: server gives the trip back, pickup more than an hour away", "server", `update public.bookings set assigned_driver_id = '${U.driver}', scheduled_at = now() + interval '2 hours' where id = ${PA}`);
+  await expectRows("0075: at the pickup two hours early is accepted", "driver", "select 1 where public.report_location(10.2, -84.3, 10, 0, 0)", 1);
+  await expectRows("0075: …but arrival only counts from one hour before the pickup", "admin", arrived(PA), 0);
+  await expectOk("0075: server brings the pickup to 20 minutes from now", "server", `update public.bookings set scheduled_at = now() + interval '20 minutes' where id = ${PA}`);
+  await expectRows("0075: at the pickup again", "driver", "select 1 where public.report_location(10.2, -84.3, 10, 0, 0)", 1);
+  await expectRows("0075: …arrived", "admin", arrived(PA), 1);
+  await expectRows("0075: driver taps Client picked up", "driver", `select public.driver_set_trip_status(${PA}, 'in_progress') as ref`, 1);
+  await expectOk("0075: server clears the arrival on the started trip to prove it is not stamped again", "server", `update public.bookings set arrived_at = null where id = ${PA}`);
+  await expectRows("0075: a position on a trip in progress", "driver", "select 1 where public.report_location(10.2, -84.3, 10, 0, 0)", 1);
+  await expectRows("0075: …does not stamp an arrival (only before the trip starts)", "admin", arrived(PA), 0);
+  await expectOk("0075: server ends that trip", "server", `update public.bookings set status = 'completed' where id = ${PA}`);
+  await expectOk("0075: server adds a trip without a pickup point", "server", `
+    insert into public.bookings (id, client_id, service_type, total_price, status, assigned_driver_id, scheduled_at, origin)
+    values (${PN}, '${U.client}', 'transfer', 100, 'confirmed', '${U.driver}', now() + interval '40 minutes', 'Somewhere')`);
+  await expectRows("0075: a position for a trip without a pickup point is accepted", "driver", "select 1 where public.report_location(10.2, -84.3, 10, 0, 0)", 1);
+  await expectRows("0075: …and never counts as arrived", "admin", arrived(PN), 0);
+  await expectRows("0075: drivers still cannot read booking rows", "driver", "select * from public.bookings", 0);
+  await expectRows("0075: report_location still returns only true/false", "admin", "select 1 from pg_proc where proname = 'report_location' and pg_get_function_result(oid) = 'boolean' and prosecdef", 1);
+  await expectOk("0075: driver withdraws consent", "driver", "select public.set_location_consent(false)");
+  await db.exec(`reset role; delete from public.bookings where id in (${PA}, ${PN});`);
+}
+
+// --- Migration 0077: busy-day pricing ------------------------------------------------------------
 {
   const eq = (name, got, want) => {
     if (JSON.stringify(got) === JSON.stringify(want)) passed++;
     else failures.push(`${name}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
   };
-  const M74 = readFileSync(join(dir, "20261230000074_busy_day_pricing.sql"), "utf8");
+  const M74 = readFileSync(join(dir, "20261231000077_busy_day_pricing.sql"), "utf8");
   const PS = "public.pricing_settings";
 
   // Settings: off by default, so the migration alone changes no price.
-  await expectRows("0074: busy-day pricing is off by default, capacity 10, +10% from 70%, +20% from 90%, no quiet discount", "anon",
+  await expectRows("0077: busy-day pricing is off by default, capacity 10, +10% from 70%, +20% from 90%, no quiet discount", "anon",
     `select 1 from ${PS} where not demand_enabled and demand_daily_capacity = 10 and demand_step1_fill_pct = 70 and demand_step1_bps = 1000
         and demand_step2_fill_pct = 90 and demand_step2_bps = 2000 and demand_quiet_fill_pct = 0 and demand_quiet_bps = 0`, 1);
   for (const who of ["anon", "client", "driver", "pending"]) {
-    await expectBlocked(`0074: ${who} cannot switch busy-day pricing on`, who, `update ${PS} set demand_enabled = true`, { affected: 0 });
-    await expectBlocked(`0074: ${who} cannot change the daily capacity or the steps`, who, `update ${PS} set demand_daily_capacity = 1, demand_step2_bps = 3000`, { affected: 0 });
+    await expectBlocked(`0077: ${who} cannot switch busy-day pricing on`, who, `update ${PS} set demand_enabled = true`, { affected: 0 });
+    await expectBlocked(`0077: ${who} cannot change the daily capacity or the steps`, who, `update ${PS} set demand_daily_capacity = 1, demand_step2_bps = 3000`, { affected: 0 });
   }
-  await expectRows("0074: …and nothing changed", "anon", `select 1 from ${PS} where not demand_enabled and demand_daily_capacity = 10 and demand_step2_bps = 2000`, 1);
-  await expectBlocked("0074: a surcharge above +30% is refused (step 2)", "admin", `update ${PS} set demand_step2_bps = 3001`);
-  await expectBlocked("0074: a surcharge above +30% is refused (step 1)", "admin", `update ${PS} set demand_step1_bps = 3001, demand_step2_bps = 3000`);
-  await expectBlocked("0074: a negative surcharge is refused", "admin", `update ${PS} set demand_step1_bps = -1`);
-  await expectBlocked("0074: a quiet-day discount above 15% is refused", "admin", `update ${PS} set demand_quiet_bps = 1501`);
-  await expectBlocked("0074: a negative daily capacity is refused", "admin", `update ${PS} set demand_daily_capacity = -1`);
-  await expectBlocked("0074: step 2 below step 1 is refused (% full)", "admin", `update ${PS} set demand_step1_fill_pct = 80, demand_step2_fill_pct = 60`);
-  await expectBlocked("0074: step 2 cheaper than step 1 is refused", "admin", `update ${PS} set demand_step1_bps = 2000, demand_step2_bps = 1000`);
-  await expectBlocked("0074: a quiet limit above step 1 is refused", "admin", `update ${PS} set demand_quiet_fill_pct = 80`);
-  await expectOk("0074: admin switches it on with a capacity of 5 and a quiet-day discount", "admin",
+  await expectRows("0077: …and nothing changed", "anon", `select 1 from ${PS} where not demand_enabled and demand_daily_capacity = 10 and demand_step2_bps = 2000`, 1);
+  await expectBlocked("0077: a surcharge above +30% is refused (step 2)", "admin", `update ${PS} set demand_step2_bps = 3001`);
+  await expectBlocked("0077: a surcharge above +30% is refused (step 1)", "admin", `update ${PS} set demand_step1_bps = 3001, demand_step2_bps = 3000`);
+  await expectBlocked("0077: a negative surcharge is refused", "admin", `update ${PS} set demand_step1_bps = -1`);
+  await expectBlocked("0077: a quiet-day discount above 15% is refused", "admin", `update ${PS} set demand_quiet_bps = 1501`);
+  await expectBlocked("0077: a negative daily capacity is refused", "admin", `update ${PS} set demand_daily_capacity = -1`);
+  await expectBlocked("0077: step 2 below step 1 is refused (% full)", "admin", `update ${PS} set demand_step1_fill_pct = 80, demand_step2_fill_pct = 60`);
+  await expectBlocked("0077: step 2 cheaper than step 1 is refused", "admin", `update ${PS} set demand_step1_bps = 2000, demand_step2_bps = 1000`);
+  await expectBlocked("0077: a quiet limit above step 1 is refused", "admin", `update ${PS} set demand_quiet_fill_pct = 80`);
+  await expectOk("0077: admin switches it on with a capacity of 5 and a quiet-day discount", "admin",
     `update ${PS} set demand_enabled = true, demand_daily_capacity = 5, demand_quiet_fill_pct = 20, demand_quiet_bps = 500`);
-  await expectOk("0074: the top allowed values are accepted (+30%, −15%)", "admin", `update ${PS} set demand_step2_bps = 3000, demand_quiet_bps = 1500`);
-  await expectOk("0074: …back to +20% and −5%", "admin", `update ${PS} set demand_step2_bps = 2000, demand_quiet_bps = 500`);
+  await expectOk("0077: the top allowed values are accepted (+30%, −15%)", "admin", `update ${PS} set demand_step2_bps = 3000, demand_quiet_bps = 1500`);
+  await expectOk("0077: …back to +20% and −5%", "admin", `update ${PS} set demand_step2_bps = 2000, demand_quiet_bps = 500`);
 
   // Rides per Costa Rica day. D = 2031-03-10; Costa Rica is UTC−6, so 23:30 there is already the
   // 11th in UTC and 00:15 there is still 06:15 UTC of the same day.
   const D = "2031-03-10";
   const bk = (n) => `'74000000-0000-0000-0000-${String(n).padStart(12, "0")}'`;
-  await expectOk("0074: server creates bookings around one day", "server", `
+  await expectOk("0077: server creates bookings around one day", "server", `
     insert into public.bookings (id, client_id, service_type, total_price, amount_paid, status, scheduled_at) values
       (${bk(1)}, '${U.client}',  'transfer', 100, 0,   'confirmed',       '${D}T23:30:00-06:00'),
       (${bk(2)}, '${U.client2}', 'transfer', 100, 0,   'in_progress',     '${D}T00:15:00-06:00'),
@@ -2877,22 +2945,22 @@ await expectOk("server removes the test booking", "server", "delete from public.
       (${bk(8)}, '${U.client2}', 'transfer', 100, 100, 'confirmed',       '${D}T13:00:00-06:00'),
       (${bk(9)}, '${U.client2}', 'transfer', 100, 0,   'confirmed',       '2031-03-09T23:59:00-06:00'),
       (${bk(10)}, '${U.client2}', 'transfer', 100, 0,  'confirmed',       '2031-03-11T00:00:00-06:00')`);
-  await expectOk("0074: …one of them a test booking", "server",
+  await expectOk("0077: …one of them a test booking", "server",
     `insert into public.payments (booking_id, provider, amount, type, status) values (${bk(8)}, 'test', 100, 'full', 'succeeded')`);
   const counts = async (who, from = D, to = D) =>
     (await as(who, `select day::text as day, rides from public.busy_day_counts('${from}', '${to}')`)).rows;
   // Counted: confirmed (23:30), in progress (00:15), completed, waiting for a driver, paid and
   // waiting. Not counted: the unpaid request, the cancelled one, the test booking.
-  eq("0074: the server counts 5 rides on the day (Costa Rica day, test / unpaid / cancelled left out)", await counts("server"), [{ day: D, rides: 5 }]);
-  eq("0074: the team sees the same count", await counts("admin"), [{ day: D, rides: 5 }]);
-  eq("0074: 23:59 the night before and 00:00 the next day belong to their own days", await counts("server", "2031-03-09", "2031-03-11"),
+  eq("0077: the server counts 5 rides on the day (Costa Rica day, test / unpaid / cancelled left out)", await counts("server"), [{ day: D, rides: 5 }]);
+  eq("0077: the team sees the same count", await counts("admin"), [{ day: D, rides: 5 }]);
+  eq("0077: 23:59 the night before and 00:00 the next day belong to their own days", await counts("server", "2031-03-09", "2031-03-11"),
     [{ day: "2031-03-09", rides: 1 }, { day: D, rides: 5 }, { day: "2031-03-11", rides: 1 }]);
-  eq("0074: a visitor gets no counts", await counts("anon").catch(() => []), []);
-  eq("0074: a traveller only counts their own booking, never the day's total", await counts("client"), [{ day: D, rides: 1 }]);
-  eq("0074: a driver with no trip that day gets no counts", await counts("driver"), []);
-  await expectRows("0074: busy_day_counts runs with the caller's rights (not security definer)", "server",
+  eq("0077: a visitor gets no counts", await counts("anon").catch(() => []), []);
+  eq("0077: a traveller only counts their own booking, never the day's total", await counts("client"), [{ day: D, rides: 1 }]);
+  eq("0077: a driver with no trip that day gets no counts", await counts("driver"), []);
+  await expectRows("0077: busy_day_counts runs with the caller's rights (not security definer)", "server",
     "select 1 from pg_proc where proname in ('busy_day_counts', 'log_quote_search') and not prosecdef", 2);
-  await expectRows("0074: migration: a visitor may not even call busy_day_counts", "server",
+  await expectRows("0077: migration: a visitor may not even call busy_day_counts", "server",
     "select 1 where position('revoke all on function public.busy_day_counts(date, date) from public, anon;' in $m$" + M74.replaceAll("$m$", "") + "$m$) > 0", 1);
 
   // The price for the day, from the settings and counts in this database.
@@ -2908,73 +2976,73 @@ await expectOk("server removes the test booking", "server", "delete from public.
     const { BUILT_IN_CATALOG } = await import("../../src/lib/catalogModel.ts");
     const { parseSpec, priceItem } = await import("../../src/lib/tripRequest.ts");
     const settings = demand.readDemandSettings((await as("anon", `select * from ${PS}`)).rows[0]);
-    eq("0074: settings read from the database", settings, { enabled: true, dailyCapacity: 5, step1FillPct: 70, step1Bps: 1000, step2FillPct: 90, step2Bps: 2000, quietFillPct: 20, quietBps: 500 });
+    eq("0077: settings read from the database", settings, { enabled: true, dailyCapacity: 5, step1FillPct: 70, step1Bps: 1000, step2FillPct: 90, step2Bps: 2000, quietFillPct: 20, quietBps: 500 });
     const cal = demand.buildDemandCalendar(await counts("server", "2031-03-01", "2031-03-31"), settings, "2031-03-01", "2031-03-31");
-    eq("0074: the calendar: 5 of 5 rides = +20%, 1 of 5 = base price, an empty day = −5%", cal,
+    eq("0077: the calendar: 5 of 5 rides = +20%, 1 of 5 = base price, an empty day = −5%", cal,
       { from: "2031-03-01", to: "2031-03-31", baseBps: 9500, days: { "2031-03-09": 10000, [D]: 12000, "2031-03-11": 10000 } });
     const catalog = { ...BUILT_IN_CATALOG, demand: cal };
     const ride = parseSpec({ kind: "transfer", origin: "SJO", destination: "Arenal", vehicleId: "sedan", stopIds: [], pax: 2, pickupTime: "09:00" });
     const plain = priceItem(ride, D, BUILT_IN_CATALOG).totalCents;
-    eq("0074: a ride on the full day costs 20% more", priceItem(ride, D, catalog).totalCents, Math.round(plain * 1.2));
-    eq("0074: a ride on an empty day costs 5% less", priceItem(ride, "2031-03-20", catalog).totalCents, Math.round(plain * 0.95));
-    eq("0074: a date after the window costs the plain price", priceItem(ride, "2031-04-20", catalog).totalCents, plain);
+    eq("0077: a ride on the full day costs 20% more", priceItem(ride, D, catalog).totalCents, Math.round(plain * 1.2));
+    eq("0077: a ride on an empty day costs 5% less", priceItem(ride, "2031-03-20", catalog).totalCents, Math.round(plain * 0.95));
+    eq("0077: a date after the window costs the plain price", priceItem(ride, "2031-04-20", catalog).totalCents, plain);
     // A cancellation frees the day: 4 of 5 = 80% → +10%.
     await as("server", `update public.bookings set status = 'cancelled' where id = ${bk(4)}`);
     const after = demand.buildDemandCalendar(await counts("server"), settings, "2031-03-01", "2031-03-31");
-    eq("0074: after a cancellation the day drops to +10%", after.days[D], 11000);
+    eq("0077: after a cancellation the day drops to +10%", after.days[D], 11000);
     // A booking keeps the price it was made with: nothing in this migration touches total_price.
-    await expectRows("0074: existing bookings keep their price", "server", `select 1 from public.bookings where id in (${bk(1)}, ${bk(2)}, ${bk(3)}) and total_price = 100`, 3);
+    await expectRows("0077: existing bookings keep their price", "server", `select 1 from public.bookings where id in (${bk(1)}, ${bk(2)}, ${bk(3)}) and total_price = 100`, 3);
     await as("admin", `update ${PS} set demand_enabled = false`);
-    eq("0074: switched off again → no calendar, every date at the plain price",
+    eq("0077: switched off again → no calendar, every date at the plain price",
       demand.buildDemandCalendar(await counts("server"), demand.readDemandSettings((await as("anon", `select * from ${PS}`)).rows[0]), "2031-03-01", "2031-03-31"), null);
   }
 
   // Quote counts for later: numbers only, the server writes, the team reads.
   const Q = "public.quote_search_counts";
-  await expectRows("0074: quote counts: RLS is on", "server", `select 1 from pg_class where oid = '${Q}'::regclass and relrowsecurity`, 1);
-  await expectRows("0074: quote counts hold no person, IP or place name", "server",
+  await expectRows("0077: quote counts: RLS is on", "server", `select 1 from pg_class where oid = '${Q}'::regclass and relrowsecurity`, 1);
+  await expectRows("0077: quote counts hold no person, IP or place name", "server",
     `select 1 from information_schema.columns where table_schema = 'public' and table_name = 'quote_search_counts'
         and column_name not in ('searched_on', 'origin_hub', 'destination_hub', 'travel_date', 'searches')`, 0);
-  await expectOk("0074: the server counts a quote", "server", `select public.log_quote_search('SJO', 'Arenal', '2031-03-10')`);
-  await expectOk("0074: …and the same quote again", "server", `select public.log_quote_search('SJO', 'Arenal', '2031-03-10')`);
-  await expectOk("0074: …and another route", "server", `select public.log_quote_search('LIR', 'Tamarindo', '2031-03-10')`);
-  await expectRows("0074: the same day, route and travel date is one row counted twice", "server", `select 1 from ${Q} where origin_hub = 'SJO' and destination_hub = 'Arenal' and searches = 2`, 1);
-  await expectRows("0074: the team reads the counts", "admin", `select * from ${Q}`, 2);
+  await expectOk("0077: the server counts a quote", "server", `select public.log_quote_search('SJO', 'Arenal', '2031-03-10')`);
+  await expectOk("0077: …and the same quote again", "server", `select public.log_quote_search('SJO', 'Arenal', '2031-03-10')`);
+  await expectOk("0077: …and another route", "server", `select public.log_quote_search('LIR', 'Tamarindo', '2031-03-10')`);
+  await expectRows("0077: the same day, route and travel date is one row counted twice", "server", `select 1 from ${Q} where origin_hub = 'SJO' and destination_hub = 'Arenal' and searches = 2`, 1);
+  await expectRows("0077: the team reads the counts", "admin", `select * from ${Q}`, 2);
   for (const who of ["anon", "client", "driver", "pending"]) {
-    await expectRows(`0074: ${who} reads no quote counts`, who, `select * from ${Q}`, 0);
-    await expectBlocked(`0074: ${who} cannot count a quote`, who, `select public.log_quote_search('SJO', 'Arenal', '2031-03-10')`);
-    await expectBlocked(`0074: ${who} cannot write quote counts`, who, `insert into ${Q} (searched_on, origin_hub, destination_hub, travel_date) values ('2031-01-01', 'SJO', 'LIR', '2031-03-10')`);
-    await expectBlocked(`0074: ${who} cannot change quote counts`, who, `update ${Q} set searches = 999`, { affected: 0 });
-    await expectBlocked(`0074: ${who} cannot delete quote counts`, who, `delete from ${Q}`, { affected: 0 });
+    await expectRows(`0077: ${who} reads no quote counts`, who, `select * from ${Q}`, 0);
+    await expectBlocked(`0077: ${who} cannot count a quote`, who, `select public.log_quote_search('SJO', 'Arenal', '2031-03-10')`);
+    await expectBlocked(`0077: ${who} cannot write quote counts`, who, `insert into ${Q} (searched_on, origin_hub, destination_hub, travel_date) values ('2031-01-01', 'SJO', 'LIR', '2031-03-10')`);
+    await expectBlocked(`0077: ${who} cannot change quote counts`, who, `update ${Q} set searches = 999`, { affected: 0 });
+    await expectBlocked(`0077: ${who} cannot delete quote counts`, who, `delete from ${Q}`, { affected: 0 });
   }
-  await expectBlocked("0074: the team reads but does not edit quote counts", "admin", `update ${Q} set searches = 999`, { affected: 0 });
-  await expectRows("0074: …still 2", "server", `select 1 from ${Q} where origin_hub = 'SJO' and searches = 2`, 1);
+  await expectBlocked("0077: the team reads but does not edit quote counts", "admin", `update ${Q} set searches = 999`, { affected: 0 });
+  await expectRows("0077: …still 2", "server", `select 1 from ${Q} where origin_hub = 'SJO' and searches = 2`, 1);
 
   // Price level of 2026-12-30 in a database built from the migrations.
-  await expectRows("0074: no season surcharge (high and peak ×1.00)", "anon", "select 1 from public.seasons where id in ('high', 'peak') and multiplier = 1.00", 2);
-  await expectRows("0074: minimum fare $60", "anon", `select 1 from ${PS} where ride_minimum_fare = 60`, 1);
+  await expectRows("0077: no season surcharge (high and peak ×1.00)", "anon", "select 1 from public.seasons where id in ('high', 'peak') and multiplier = 1.00", 2);
+  await expectRows("0077: minimum fare $60", "anon", `select 1 from ${PS} where ride_minimum_fare = 60`, 1);
 
   // Running the migration again (it never should) changes nothing the team has set.
   const P = "public.pinned_route_prices";
-  await expectOk("0074: admin sets his own values", "admin",
+  await expectOk("0077: admin sets his own values", "admin",
     `update ${PS} set demand_enabled = true, demand_daily_capacity = 12, ride_minimum_fare = 75`);
-  await expectOk("0074: …and his own season multiplier", "admin", `update public.seasons set multiplier = 1.10 where id = 'high'`);
+  await expectOk("0077: …and his own season multiplier", "admin", `update public.seasons set multiplier = 1.10 where id = 'high'`);
   await db.exec(`reset role; delete from ${P} where 'Monteverde' in (origin_hub, destination_hub)`);
   await db.exec(M74);
-  await expectRows("0074: run again: the team's settings are kept", "anon", `select 1 from ${PS} where demand_enabled and demand_daily_capacity = 12 and ride_minimum_fare = 75`, 1);
-  await expectRows("0074: run again: a season the team changed is kept", "anon", "select 1 from public.seasons where id = 'high' and multiplier = 1.10", 1);
-  await expectRows("0074: run again: missing La Fortuna ↔ Monteverde pins are added once", "anon", `select * from ${P} where origin_hub = 'Arenal' and destination_hub = 'Monteverde'`, 5);
-  await expectOk("0074: admin changes one of those pins", "admin", `update ${P} set price = 199 where origin_hub = 'Arenal' and destination_hub = 'Monteverde' and vehicle_class_id = 'sedan'`);
+  await expectRows("0077: run again: the team's settings are kept", "anon", `select 1 from ${PS} where demand_enabled and demand_daily_capacity = 12 and ride_minimum_fare = 75`, 1);
+  await expectRows("0077: run again: a season the team changed is kept", "anon", "select 1 from public.seasons where id = 'high' and multiplier = 1.10", 1);
+  await expectRows("0077: run again: missing La Fortuna ↔ Monteverde pins are added once", "anon", `select * from ${P} where origin_hub = 'Arenal' and destination_hub = 'Monteverde'`, 5);
+  await expectOk("0077: admin changes one of those pins", "admin", `update ${P} set price = 199 where origin_hub = 'Arenal' and destination_hub = 'Monteverde' and vehicle_class_id = 'sedan'`);
   await db.exec(M74);
-  await expectRows("0074: run again: no duplicates, the team's price is kept", "anon", `select * from ${P} where 'Monteverde' in (origin_hub, destination_hub)`, 5);
-  await expectRows("0074: …$199 still", "anon", `select 1 from ${P} where origin_hub = 'Arenal' and destination_hub = 'Monteverde' and vehicle_class_id = 'sedan' and price = 199`, 1);
+  await expectRows("0077: run again: no duplicates, the team's price is kept", "anon", `select * from ${P} where 'Monteverde' in (origin_hub, destination_hub)`, 5);
+  await expectRows("0077: …$199 still", "anon", `select 1 from ${P} where origin_hub = 'Arenal' and destination_hub = 'Monteverde' and vehicle_class_id = 'sedan' and price = 199`, 1);
   // A pin the team wrote the other way round (Monteverde → La Fortuna) is respected too.
   await db.exec(`reset role; delete from ${P} where 'Monteverde' in (origin_hub, destination_hub);
     insert into ${P} (origin_hub, destination_hub, vehicle_class_id, price, both_ways) values ('Monteverde', 'Arenal', 'sedan', 195, true)`);
   await db.exec(M74);
-  await expectRows("0074: run again: a class pinned in the other direction is not pinned twice", "anon", `select * from ${P} where 'Monteverde' in (origin_hub, destination_hub) and vehicle_class_id = 'sedan'`, 1);
-  await expectRows("0074: …the other four classes are added", "anon", `select * from ${P} where origin_hub = 'Arenal' and destination_hub = 'Monteverde'`, 4);
-  await expectRows("0074: quote counts survive a second run", "server", `select * from ${Q}`, 2);
+  await expectRows("0077: run again: a class pinned in the other direction is not pinned twice", "anon", `select * from ${P} where 'Monteverde' in (origin_hub, destination_hub) and vehicle_class_id = 'sedan'`, 1);
+  await expectRows("0077: …the other four classes are added", "anon", `select * from ${P} where origin_hub = 'Arenal' and destination_hub = 'Monteverde'`, 4);
+  await expectRows("0077: quote counts survive a second run", "server", `select * from ${Q}`, 2);
 
   await db.exec(`reset role; delete from public.payments where booking_id = ${bk(8)};
     delete from public.bookings where id::text like '74000000-%'; delete from ${Q};

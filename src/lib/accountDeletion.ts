@@ -32,3 +32,37 @@ export function accountDeletionFailed(lang: DeletionLang): string {
 export function deletionLang(v: unknown): DeletionLang {
   return v === "es" ? "es" : "en";
 }
+
+/**
+ * "Delete my account" in the driver app (Jorge, 2026-12-30; both stores require it because the
+ * app creates accounts): POST /api/v1/driver/delete-account.
+ *
+ * Allowed only when nothing is still pending with this driver: no assigned trip that isn't
+ * completed or cancelled (the team must reassign it first) and no completed trip whose money
+ * isn't settled yet (we may owe the driver, or a cash trip may owe us). Team accounts are
+ * refused. What goes: the sign-in, profile, driver record, vehicles, offers, reviews, location,
+ * calendar, push tokens and every document file. What stays: the bookings (with who drove them
+ * written into their history) and the driver's chat messages on those bookings, unlinked.
+ */
+export function driverDeletionRefusal(
+  account: { role: string; bookings: { status: string; driver_settled_at: string | null }[] },
+  lang: DeletionLang,
+): string | null {
+  const es = lang === "es";
+  if (account.role !== "driver" && account.role !== "client") {
+    return es
+      ? "Esta cuenta se usa en nuestro equipo, así que no se puede eliminar desde la app. Contacte a nuestro equipo."
+      : "This account is used by our team, so it can't be deleted in the app. Please contact our team.";
+  }
+  if (account.bookings.some((b) => b.status !== "completed" && b.status !== "cancelled")) {
+    return es
+      ? "Tiene viajes próximos asignados. Pida a nuestro equipo que los reasigne y luego podrá eliminar su cuenta."
+      : "You have upcoming trips assigned to you. Ask our team to reassign them, then you can delete your account.";
+  }
+  if (account.bookings.some((b) => b.status === "completed" && !b.driver_settled_at)) {
+    return es
+      ? "Tiene viajes terminados que aún no están liquidados. Cuando nuestro equipo los liquide podrá eliminar su cuenta."
+      : "You have finished trips we haven't settled yet. Once our team settles them, you can delete your account.";
+  }
+  return null;
+}

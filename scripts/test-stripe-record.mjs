@@ -373,6 +373,32 @@ const clone = (rows) => rows.map((r) => ({ ...r, raw_payload: r.raw_payload ? { 
   check("… the same event again: same alert key", a.length === 1 && f.alerts[1]?.dedupeKey === a[0].dedupeKey);
 }
 {
+  // One checkout paid B1 ($100) and B2 ($50); only B2 is cancelled and its $48.45 refunded in Stripe
+  // (2026-12-30 audit): all of it is B2's, the ride still on gets nothing and there is no alert.
+  const f = setup({ bookings: [booking(B1, { status: "confirmed", amount_paid: 100 }), cancelled(B2)], payments: clone(PAID), refunds: [refundRow(B2, 50, 48.45)] });
+  check("one ride of two cancelled, its refund → ok", (await refundHook(4845)) === "ok");
+  check("… the whole refund is recorded on the cancelled ride", refundOf(f, B2).refund_paid_amount === 48.45 && refundOf(f, B2).refund_method === "card");
+  check("… kept on its payment row only", payOf(f, B2).raw_payload.refunded_cents === 4845 && !payOf(f, B1).raw_payload.refunded_cents && payOf(f, B1).status === "succeeded" && payOf(f, B2).status === "succeeded");
+  check("… the active ride is untouched, no alert", f.db.tables.bookings.find((b) => b.id === B1).status === "confirmed" && !refundOf(f, B1) && f.alerts.length === 0);
+  check("… the same event again → same values, still no alert", (await refundHook(4845)) === "ok" && refundOf(f, B2).refund_paid_amount === 48.45 && f.alerts.length === 0);
+  // Later the team refunds more than B2 paid: B2 up to its $50, the rest is on the active ride → team told.
+  check("… a larger refund later → ok", (await refundHook(6000)) === "ok");
+  const a = f.alerts.filter((x) => x.kind === "payment_problem");
+  check("… the cancelled ride up to its payment, the rest on the active one", refundOf(f, B2).refund_paid_amount === 50 && payOf(f, B2).raw_payload.refunded_cents === 5000 && payOf(f, B1).raw_payload.refunded_cents === 1000);
+  check("… one 'still active' alert for the active ride", a.length === 1 && a[0].push.url === `/admin/bookings/${B1}` && /activa/i.test(a[0].push.body));
+}
+{
+  // Both cancelled, a refund smaller than what they are owed together: shared by what each is owed.
+  const f = setup({ bookings: [cancelled(B1), cancelled(B2)], payments: clone(PAID), refunds: [refundRow(B1, 100, 96.9), refundRow(B2, 50, 48.45)] });
+  check("both cancelled, part of the refund → ok, shared by what each is owed", (await refundHook(7000)) === "ok" && refundOf(f, B1).refund_paid_amount === 46.67 && refundOf(f, B2).refund_paid_amount === 23.33 && f.alerts.length === 0);
+  check("… the rest later → the totals owed", (await refundHook(14535)) === "ok" && refundOf(f, B1).refund_paid_amount === 96.9 && refundOf(f, B2).refund_paid_amount === 48.45 && f.alerts.length === 0);
+}
+{
+  // Both cancelled, but only B2 is owed a refund (B1 was cancelled too late): the refund is B2's.
+  const f = setup({ bookings: [cancelled(B1), cancelled(B2)], payments: clone(PAID), refunds: [refundRow(B1, 100, 0), refundRow(B2, 50, 48.45)] });
+  check("both cancelled, one owed nothing → the refund goes to the other", (await refundHook(4845)) === "ok" && refundOf(f, B2).refund_paid_amount === 48.45 && refundOf(f, B1).refund_paid_amount === null && f.alerts.length === 0);
+}
+{
   // Database failures: Stripe is asked to send it again; the retry ends with the right values once.
   const f = setup({ bookings: [cancelled(B1), cancelled(B2)], payments: clone(PAID), refunds: [refundRow(B1, 100, 100), refundRow(B2, 50, 50)] });
   f.db.faults.push({ table: "payments", op: "select", times: 1 });

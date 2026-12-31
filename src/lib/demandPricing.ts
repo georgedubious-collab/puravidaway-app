@@ -1,5 +1,5 @@
 /**
- * Busy-day pricing (Jorge, 2026-12-30; docs/PRICING.md §4.6, migration 0074).
+ * Busy-day pricing (Jorge, 2026-12-30; docs/PRICING.md §4.6, migration 0077).
  *
  * Instead of calendar seasons, a date costs more when many rides are already booked on it.
  * The team sets how many rides a day it can handle (the daily capacity) and two steps:
@@ -9,7 +9,7 @@
  * Switched off by default: every date then costs the same.
  *
  * "How full" = rides booked for that Costa Rica calendar day ÷ daily capacity. The count comes
- * from the database (busy_day_counts(), migration 0074) and stays on the server: the catalog
+ * from the database (busy_day_counts(), migration 0077) and stays on the server: the catalog
  * the browser and the apps receive carries only the resulting multipliers per date
  * (DemandCalendar). The factor is used exactly where the season multiplier is
  * (priceSeasonForYmd() in catalogModel.ts), on formula and pinned prices alike; the night
@@ -136,7 +136,7 @@ export function combineBps(a: number, b: number): number {
   return Math.round((a * b) / 10000);
 }
 
-/** Settings from the pricing_settings row. A missing column (before migration 0074) or a value out of range falls back to the default: off. */
+/** Settings from the pricing_settings row. A missing column (before migration 0077) or a value out of range falls back to the default: off. */
 export function readDemandSettings(row: Record<string, unknown> | null | undefined): DemandSettings {
   const d = DEMAND_SETTINGS_DEFAULT;
   const int = (v: unknown, min: number, max: number, fallback: number) => {

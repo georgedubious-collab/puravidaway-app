@@ -10,6 +10,12 @@
  */
 import { formatBpsPercent } from "./pricing";
 
+/**
+ * Card payments with Stripe are on (same switch as the booking form, src/components/TripSummary.tsx,
+ * and src/lib/faq.ts): the card is charged at booking. Off: the old "secure link once confirmed" text.
+ */
+export const CARD_CHECKOUT = Boolean(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY);
+
 export interface Review {
   quote: string;
   /** First name + initial, e.g. "Sarah J." */
@@ -186,7 +192,7 @@ export function guarantees(cashFeeBps: number, lang: "en" | "es" = "en"): Guaran
       },
       {
         title: "Pague en línea o en efectivo",
-        text: `Pague en línea el total (le enviamos un enlace seguro cuando su viaje esté confirmado), o pague a su conductor en efectivo en traslados y tours de un día, con un cargo por reserva en efectivo del ${formatBpsPercent(cashFeeBps)}.`,
+        text: `Pague en línea el total (${CARD_CHECKOUT ? "con tarjeta al reservar; su tarjeta se cobra en ese momento" : "le enviamos un enlace seguro cuando su viaje esté confirmado"}), o pague a su conductor en efectivo en traslados y tours de un día, con un cargo por reserva en efectivo del ${formatBpsPercent(cashFeeBps)}.`,
       },
       {
         title: "Una persona real en WhatsApp",
@@ -210,7 +216,7 @@ export function guarantees(cashFeeBps: number, lang: "en" | "es" = "en"): Guaran
     },
     {
       title: "Pay online or in cash",
-      text: `Pay online in full (we send a secure link once your trip is confirmed), or pay your driver in cash on rides and day tours with a ${formatBpsPercent(cashFeeBps)} cash booking fee.`,
+      text: `Pay online in full (${CARD_CHECKOUT ? "by card when you book; your card is charged then" : "we send a secure link once your trip is confirmed"}), or pay your driver in cash on rides and day tours with a ${formatBpsPercent(cashFeeBps)} cash booking fee.`,
     },
     {
       title: "A real person on WhatsApp",

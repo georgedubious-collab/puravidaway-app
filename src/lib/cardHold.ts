@@ -155,6 +155,36 @@ export function splitRefundCents(refundedCents: number, lineCents: number[]): nu
 }
 
 /**
+ * A refund made in Stripe on a payment that covered several bookings: whose money is it?
+ * (2026-12-30 audit: one ride of two was cancelled and its refund was shared with the ride still on.)
+ * `owedCents` = what a booking cancelled here is still owed (null = it is not cancelled here).
+ *   1. The cancelled bookings first, up to what each is owed; a refund smaller than that is
+ *      shared in proportion to what each is owed.
+ *   2. Anything above goes to the cancelled bookings too, up to what each paid on this payment
+ *      (the team refunded more than the policy said), in proportion to the room left.
+ *   3. Only what is still left is shared between the other bookings, by price.
+ * Whole cents that add up to the refund; never more than a booking paid on this payment.
+ */
+export function shareRefundCents(refundedCents: number, lines: { cents: number; owedCents: number | null }[]): number[] {
+  const paid = lines.map((l) => Math.max(0, Math.round(l.cents)));
+  const total = paid.reduce((s, c) => s + c, 0);
+  let left = Number.isFinite(refundedCents) ? Math.min(total, Math.max(0, Math.round(refundedCents))) : 0;
+  const out = lines.map(() => 0);
+  /** Hands out up to `left` between the lines, in proportion to (and never above) `room`. */
+  const give = (room: number[]) => {
+    const sum = room.reduce((s, c) => s + c, 0);
+    if (sum === 0 || left === 0) return;
+    const part = sum <= left ? room : splitFeeCents(left, room);
+    part.forEach((c, i) => (out[i] += c));
+    left -= part.reduce((s, c) => s + c, 0);
+  };
+  give(lines.map((l, i) => (l.owedCents === null || !Number.isFinite(l.owedCents) ? 0 : Math.min(paid[i], Math.max(0, Math.round(l.owedCents))))));
+  give(lines.map((l, i) => (l.owedCents === null ? 0 : paid[i] - out[i])));
+  give(lines.map((l, i) => (l.owedCents === null ? paid[i] : 0)));
+  return out;
+}
+
+/**
  * The card fee on one booking's payments, in cents: the saved fee of every charged card row
  * (also one refunded in Stripe since: Stripe keeps its fee when it refunds).
  * `known` is false when a charged Stripe row has no fee saved yet (the team looks it up in Stripe).

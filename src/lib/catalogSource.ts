@@ -81,7 +81,7 @@ async function withDemand(catalog: CatalogData, settings: DemandSettings): Promi
 }
 
 /**
- * Rides per Costa Rica day (busy_day_counts(), migration 0074). Re-read every 5 minutes and at
+ * Rides per Costa Rica day (busy_day_counts(), migration 0077). Re-read every 5 minutes and at
  * once when a booking is made, paid, cancelled or moved (refreshDemand()), or a price setting
  * is saved. A failed read throws and is never cached.
  */

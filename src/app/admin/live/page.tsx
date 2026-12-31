@@ -12,8 +12,10 @@ import { getTeamLang } from "@/lib/teamLangServer";
 import { getCatalog } from "@/lib/catalogSource";
 import { bookedItemName } from "@/lib/catalog";
 import { formatTime12h, scheduledParts } from "@/lib/dates";
-import { coordsOf } from "@/lib/liveMap";
+import { coordsOf, storedLine } from "@/lib/liveMap";
+import { pickupToDropoffLines } from "@/lib/liveRoute";
 import { agoText, driverWhatsAppHref, isLiveTrip, isStaleLocation, liveFocusId } from "@/lib/liveTrips";
+import { distanceMeters, pickupProgress } from "@/lib/pickupArrival";
 
 interface Row {
   id: string;
@@ -26,10 +28,14 @@ interface Row {
   assigned_driver_id: string;
   en_route_at?: string | null;
   late_alert_at?: string | null;
+  /** When the driver's position first reached the pickup (migration 0075); from then on they are not late. */
+  arrived_at?: string | null;
   pickup_place?: string | null;
   catalog_item_id?: string | null;
   origin_coords?: unknown;
   destination_coords?: unknown;
+  /** The pickup → drop-off road for the map's line (migration 0076). */
+  road_route?: unknown;
 }
 interface Loc {
   driver_id: string;
@@ -42,6 +48,8 @@ interface Loc {
   recorded_at: string;
   eta_at?: string | null;
   late_min?: number | null;
+  /** The road to the pickup from the last arrival check (migration 0076). */
+  eta_route?: unknown;
 }
 
 const ago = (iso: string, now: number, lang: TeamLang) => agoText(iso, now, lang);
@@ -82,11 +90,32 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
   const catalog = active.some((b) => b.service_type !== "transfer") ? await getCatalog() : null;
   const whoOf = (b: Row) => names.data?.find((p) => p.id === b.assigned_driver_id);
   const locOf = (b: Row) => (locs.data as Loc[] | null)?.find((l) => l.driver_id === b.assigned_driver_id);
+  // The road lines (2026-12-30): only for trips whose driver is on the map.
+  const dropLines = await pickupToDropoffLines(active.filter((b) => locOf(b)), now);
+  const linesOf = (b: Row, l: Loc) => ({
+    toPickup: l.booking_id === b.id ? storedLine(l.eta_route, coordsOf(b.origin_coords)) : null,
+    toDropoff: dropLines.get(b.id) ?? null,
+    arrived: Boolean(b.arrived_at),
+  });
   const what = (b: Row) =>
     b.service_type === "transfer"
       ? `${(b.origin ?? "—").split(",")[0]} → ${(b.destination ?? "—").split(",")[0]}`
       : ((catalog && bookedItemName(catalog.dayTours, b.catalog_item_id, lang)) ?? t("Tour", "Tour"));
   const timeOf = (iso: string | null | undefined) => formatTime12h(scheduledParts(iso)?.time ?? "", lang);
+  // Around the pickup: heading there (estimates apply), arrived, or arrived and driving off without "Cliente recogido".
+  const progressOf = (b: Row, l: Loc | undefined) =>
+    pickupProgress({
+      status: b.status,
+      arrivedAt: b.arrived_at,
+      metersFromPickup: l && l.booking_id === b.id ? distanceMeters(l, coordsOf(b.origin_coords)) : null,
+      speedMps: l?.speed_mps,
+    });
+  const arrivedText = (b: Row) => `${t("Llegó a la recogida", "Arrived at pickup")} ${timeOf(b.arrived_at)}`;
+  const leftHint = t(
+    "Parece que ya va en camino con el cliente: falta tocar «Cliente recogido».",
+    "Looks like the driver is already on the road with the client: “Client picked up” hasn't been tapped.",
+  );
+  const fProgress = focused ? progressOf(focused, locOf(focused)) : "started";
   const fLoc = focused ? locOf(focused) : undefined;
   const fWho = focused ? whoOf(focused) : undefined;
   const fWa = driverWhatsAppHref(fWho?.phone);
@@ -106,6 +135,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
               pickup={coordsOf(focused!.origin_coords)}
               dropoff={coordsOf(focused!.destination_coords)}
               status={focused!.status}
+              {...linesOf(focused!, fLoc)}
               lang={lang}
               title={`${t("Mapa", "Map")}: ${fWho?.full_name ?? t("conductor", "driver")}`}
               className="absolute inset-0 h-full w-full border-0"
@@ -137,7 +167,13 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
                 <StatusChip status={focused.status} lang={lang} />
               </div>
               <ul className="space-y-1 text-sm">
-                {focused.status === "confirmed" && (
+                {focused.status === "confirmed" && fProgress !== "heading" && (
+                  <>
+                    <li className="font-bold text-[#047857]">{arrivedText(focused)}</li>
+                    {fProgress === "left_with_client" && <li className="font-semibold text-amber-700">{leftHint}</li>}
+                  </>
+                )}
+                {focused.status === "confirmed" && fProgress === "heading" && (
                   <li className="font-bold">
                     {focused.en_route_at ? t("En camino a la recogida", "On the way to the pickup") : t("Todavía no ha salido", "Has not set off yet")}
                     {fLoc?.eta_at && fLoc.late_min != null && (
@@ -204,7 +240,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
               <ul className="overflow-hidden rounded-2xl border border-[#E3E8E5] bg-white">
                 {active.map((b) => {
                   const l = locOf(b);
-                  const ok = Boolean(l && !isStaleLocation(l.recorded_at, now)) && !(l?.late_min != null && l.late_min > 5 && b.status === "confirmed");
+                  const ok = Boolean(l && !isStaleLocation(l.recorded_at, now)) && !(l?.late_min != null && l.late_min > 5 && progressOf(b, l) === "heading");
                   const on = b.id === focusId;
                   return (
                     <li key={b.id} className="border-t border-[#EEF2EF] first:border-t-0">
@@ -237,8 +273,8 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
       <PageHeader
         title={t("Viajes en vivo", "Live trips")}
         subtitle={t(
-            "Viajes en ruta, y viajes confirmados con recogida en las próximas 3 horas o con el conductor ya en camino. Los conductores comparten su ubicación desde la app de conductores hasta que terminan el viaje. Antes de la recogida, la hora de llegada se estima con el tráfico en vivo, y usted recibe un correo si un conductor llegaría más de 20 minutos tarde. Esta página se actualiza sola.",
-            "Trips on the road, and confirmed trips with a pickup in the next 3 hours or a driver already on the way. Drivers share their location through the driver app until they end the trip. Before the pickup, the arrival time is estimated with live traffic, and you get an email if a driver would be more than 20 minutes late. This page updates by itself.",
+            "Viajes en ruta, y viajes confirmados con recogida en las próximas 3 horas o con el conductor ya en camino. Los conductores comparten su ubicación desde la app de conductores hasta que terminan el viaje. Antes de la recogida, la hora de llegada se estima con el tráfico en vivo, y usted recibe un correo si un conductor llegaría más de 20 minutos tarde. Cuando el conductor ya llegó a la recogida, se muestra la hora de llegada y no cuenta como tarde. Esta página se actualiza sola.",
+            "Trips on the road, and confirmed trips with a pickup in the next 3 hours or a driver already on the way. Drivers share their location through the driver app until they end the trip. Before the pickup, the arrival time is estimated with live traffic, and you get an email if a driver would be more than 20 minutes late. Once the driver has reached the pickup, the arrival time is shown and they no longer count as late. This page updates by itself.",
         )}
       />
       {locs.error && (
@@ -257,6 +293,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
           const who = names.data?.find((p) => p.id === b.assigned_driver_id);
           const loc = (locs.data as Loc[] | null)?.find((l) => l.driver_id === b.assigned_driver_id);
           const stale = loc ? now - new Date(loc.recorded_at).getTime() > 10 * 60000 : false;
+          const progress = progressOf(b, loc);
           const d = 0.02;
           return (
             <li key={b.id} id={`trip-${b.id}`} className={`rounded-2xl border bg-white p-4 sm:p-5 ${sp.booking && b.id === focusId ? "border-[#047857] ring-2 ring-[#047857]" : "border-[#E3E8E5]"}`}>
@@ -273,12 +310,18 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
                 </Link>
                 {who?.phone ? ` · ${who.phone}` : ""}
               </p>
-              {b.status === "confirmed" && (
+              {b.status === "confirmed" && progress !== "heading" && (
+                <>
+                  <p className="mt-1 inline-block rounded bg-emerald-100 px-1.5 text-xs font-bold text-emerald-900">{arrivedText(b)}</p>
+                  {progress === "left_with_client" && <p className="mt-2 text-sm font-bold text-amber-700">{leftHint}</p>}
+                </>
+              )}
+              {b.status === "confirmed" && progress === "heading" && (
                 <p className={`mt-1 inline-block rounded px-1.5 text-xs font-bold ${b.en_route_at ? "bg-emerald-100 text-emerald-900" : "bg-slate-100 text-[#5F6F67]"}`}>
                   {b.en_route_at ? t("En camino a la recogida", "On the way to the pickup") : t("Todavía no ha salido", "Has not set off yet")}
                 </p>
               )}
-              {loc && b.status === "confirmed" && loc.eta_at && loc.late_min != null && (
+              {loc && progress === "heading" && loc.eta_at && loc.late_min != null && (
                 <p className={`mt-2 text-sm font-extrabold ${loc.late_min > 20 ? "text-red-700" : loc.late_min > 5 ? "text-amber-700" : "text-[#047857]"}`}>
                   {t("Llega cerca de las", "Arrives about")} {formatScheduledAt(loc.eta_at, lang).split(" · ").pop()}{" "}
                   {t("con el tráfico actual:", "with current traffic:")}{" "}
@@ -307,6 +350,7 @@ export default async function LivePage({ searchParams }: { searchParams: Promise
                     pickup={coordsOf(b.origin_coords)}
                     dropoff={coordsOf(b.destination_coords)}
                     status={b.status}
+                    {...linesOf(b, loc)}
                     lang={lang}
                     title={`${t("Mapa", "Map")}: ${who?.full_name ?? t("conductor", "driver")}`}
                     className="relative mt-2 h-72 w-full rounded-lg border border-[#E3E8E5]"
