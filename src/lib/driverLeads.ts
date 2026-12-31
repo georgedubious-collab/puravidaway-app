@@ -217,8 +217,8 @@ export function driverInviteEmail(
     lines: [
       first ? pick(lang, `Hola ${first}:`, `Hi ${first},`) : pick(lang, "Hola:", "Hi,"),
       pick(lang,
-        "Gracias por su interés en conducir con Costa Rica Private Transfers. Le invitamos a nuestra app de conductores: ahí completa su registro y, una vez aprobado, ve los viajes disponibles y envía sus ofertas.",
-        "Thank you for your interest in driving with Costa Rica Private Transfers. We'd like to invite you to our driver app: you complete your sign-up there and, once approved, see the available trips and send your offers."),
+        "Gracias por su interés en conducir con Costa Rica Private Transfers. Le invitamos a nuestra app de conductores: ahí completa su registro y, una vez aprobado, ve los viajes disponibles con lo que paga cada uno y pide los que le interesen.",
+        "Thank you for your interest in driving with Costa Rica Private Transfers. We'd like to invite you to our driver app: you complete your sign-up there and, once approved, see the available trips with what each one pays and ask for the ones you want."),
       pick(lang, "1. Descargue la app con el enlace de abajo.", "1. Download the app with the link below."),
       pick(lang,
         `2. Entre con este correo (${lead.email}). Le llega un código de 6 números; no necesita contraseña.`,

@@ -10,6 +10,8 @@ import { localizeServerMessage } from "@/lib/serverMessagesEs";
 import { teamLocale, type TeamLang } from "@/lib/teamLang";
 
 const POLL_MS = 8000;
+/** Fired on the page when a chat's rules are accepted, so the page's other chat boxes pick it up at once. */
+const RULES_ACCEPTED_EVENT = "crpt:chat-rules-accepted";
 
 /**
  * Trip chat for one booking (traveller ↔ assigned driver; our team reads every thread
@@ -92,6 +94,14 @@ export function ChatBox({
       window.clearInterval(t);
       document.removeEventListener("visibilitychange", tick);
     };
+  }, [refresh]);
+
+  // Another chat box on this page (a trip with several rides) just had its rules accepted:
+  // ask the server again, which knows whether that acceptance covers this chat too.
+  useEffect(() => {
+    const onAccepted = () => void refresh();
+    window.addEventListener(RULES_ACCEPTED_EVENT, onAccepted);
+    return () => window.removeEventListener(RULES_ACCEPTED_EVENT, onAccepted);
   }, [refresh]);
 
   const count = messages?.length ?? 0;
@@ -314,7 +324,7 @@ export function ChatBox({
           <button
             type="button"
             disabled={pending}
-            onClick={() => act(() => acceptChatRules(bookingId, viewer, lang))}
+            onClick={() => act(() => acceptChatRules(bookingId, viewer, lang), () => window.dispatchEvent(new Event(RULES_ACCEPTED_EVENT)))}
             className={`${small} w-full bg-emerald-700 text-white disabled:opacity-40`}
           >
             {es ? "Acepto las reglas" : "I agree to the rules"}

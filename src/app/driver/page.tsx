@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { ActionForm } from "@/components/ActionForm";
 import { requireUser, type Profile } from "@/lib/auth";
 import { EXTRA_AREAS, HUBS } from "@/lib/catalog";
+import { hubName } from "@/lib/catalogEs";
 import { addDays, todayInCostaRica } from "@/lib/dates";
 import {
   CRIMINAL_RECORD_MAX_AGE_DAYS,
@@ -361,6 +362,7 @@ function Application({
                 label={docLabel(doc, lang)}
                 uploaded={Boolean(d.documents?.[doc.key])}
                 renew={reviewed ? renewFor(doc.key, lang) : undefined}
+                imageOnly={doc.imageOnly}
                 lang={lang}
               />
             </DocRow>
@@ -600,7 +602,7 @@ function PersonFields({
         <select name="home_hub" defaultValue={d?.home_hub ?? ""} className={input}>
           <option value="">{t("Elija su pueblo o zona", "Choose your town or area")}</option>
           {HUBS.map((h) => (
-            <option key={h.id} value={h.id}>{h.name}</option>
+            <option key={h.id} value={h.id}>{hubName(h.id, lang)}</option>
           ))}
           {EXTRA_AREAS.map((a) => (
             <option key={a.id} value={a.id}>

@@ -149,6 +149,11 @@ ok("website chat: no system dialogs", !/window\.confirm|confirm\(/.test(box.repl
 const flagged = src("src/app/admin/flagged/page.tsx");
 ok("Mensajes marcados lists reports and blocks", /from\("chat_reports"\)/.test(flagged) && /from\("chat_blocks"\)/.test(flagged) && /unblockChat/.test(flagged) && /handleReport/.test(flagged));
 
+// A trip page with several rides has one chat box per ride, and travellers accept the rules once
+// per TRIP: agreeing in one box must open the others without a reload (launch rehearsal, 2026-12-31).
+ok("agreeing to the rules tells the other chat boxes on the page", /act\(\(\) => acceptChatRules\(bookingId, viewer, lang\), \(\) => window\.dispatchEvent\(new Event\(RULES_ACCEPTED_EVENT\)\)\)/.test(box));
+ok("every chat box re-reads the chat from the server when another one was accepted", /window\.addEventListener\(RULES_ACCEPTED_EVENT, onAccepted\)/.test(box) && /window\.removeEventListener\(RULES_ACCEPTED_EVENT, onAccepted\)/.test(box));
+
 if (failures.length) {
   console.error(failures.join("\n"));
   console.error(`\n${failures.length} failed, ${passed} passed`);

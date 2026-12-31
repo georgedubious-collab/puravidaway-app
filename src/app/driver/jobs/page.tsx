@@ -5,7 +5,7 @@ import { ActionForm } from "@/components/ActionForm";
 import { requireUser } from "@/lib/auth";
 import { serviceLabel, usd, type DriverJob, type DriverTrip } from "@/lib/bookings";
 import { nearHome, returnMatch, townName as areaName } from "@/lib/matching";
-import { HUBS } from "@/lib/catalog";
+import { vehicleClassName } from "@/lib/adminDisplay";
 import { getCatalog } from "@/lib/catalogSource";
 import { savedStopLabel } from "@/lib/customStops";
 import { formatScheduledAt, todayInCostaRica } from "@/lib/dates";
@@ -71,7 +71,7 @@ async function Jobs() {
     );
   const vehicles = (v.data ?? []).filter((x) => x.status === "approved" && vehicleRoadLegal(x, today));
   const ready = Boolean(d.data) && canTakeTrips(d.data!, v.data ?? [], today);
-  const townName = (t: string | null) => HUBS.find((h) => h.id === t)?.name ?? t ?? "—";
+  const townName = (t: string | null) => areaName(t, lang);
   const field = "mt-1 block min-h-11 rounded-lg border border-slate-300 px-3 text-base sm:text-sm font-semibold";
 
   return (
@@ -144,7 +144,7 @@ async function Jobs() {
                     <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
                     <p className="text-sm text-slate-600">
                       {lang === "en" ? `${pax} passenger${pax > 1 ? "s" : ""}` : `${pax} pasajero${pax > 1 ? "s" : ""}`}
-                      {j.vehicle_class ? ` · ${catalog.vehicles.find((x) => x.id === j.vehicle_class)?.name ?? j.vehicle_class}` : ""}
+                      {j.vehicle_class ? ` · ${vehicleClassName(j.vehicle_class, catalog, lang)}` : ""}
                       {stops ? ` · ${tt("Paradas", "Stops")}: ${stops}` : ""}
                     </p>
                     {asked.length > 0 && (

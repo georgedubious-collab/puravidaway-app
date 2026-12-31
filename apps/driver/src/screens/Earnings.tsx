@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { FlatList, RefreshControl, Text, View } from "react-native";
-import { crDateTime, plural, usd } from "../format";
+import { crDateTime, crDayKey, plural, usd } from "../format";
 import { useT, type Lang } from "../i18n";
 import { C, R, S, SHADOW } from "../theme";
 import type { Names, Trip } from "../types";
@@ -97,7 +97,7 @@ export function Earnings({ trips, names, loading, onRefresh }: { trips: Trip[]; 
             </Text>
             <Text style={S.muted}>{crDateTime(item.scheduled_at, lang)}</Text>
             <Text style={S.muted}>
-              {item.driver_settled_at ? t("Liquidado ", "Settled ") + item.driver_settled_at.slice(0, 10) : balanceText(settlement(item), lang)}
+              {item.driver_settled_at ? t("Liquidado ", "Settled ") + crDayKey(item.driver_settled_at) : balanceText(settlement(item), lang)}
             </Text>
           </View>
           <Text style={{ fontWeight: "800", color: C.emerald, fontSize: 17 }}>{usd(item.driver_payout)}</Text>

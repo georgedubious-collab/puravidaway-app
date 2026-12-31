@@ -18,6 +18,7 @@ export const metadata: Metadata = {
 export default function EliminarCuentaPage() {
   return (
     <LegalPage
+      lang="es"
       title="Eliminar su cuenta"
       intro={
         <p>

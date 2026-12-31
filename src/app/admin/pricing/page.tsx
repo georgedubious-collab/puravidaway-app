@@ -16,6 +16,7 @@ import {
   type HubId,
   type Region,
 } from "@/lib/catalog";
+import { hubName as hubNameIn } from "@/lib/catalogEs";
 import { CUSTOM_STOP_LIMITS_DEFAULT } from "@/lib/customStops";
 import { DRIVER_COMMISSION_BPS_DEFAULT } from "@/lib/payout";
 import { PIN_CLASS_ALIAS } from "@/lib/pinnedPrices";
@@ -23,7 +24,7 @@ import { formatUSD, nightPremiumCents, rideCents } from "@/lib/pricing";
 import { NIGHT_PREMIUM_DEFAULT, hourLabel, nightPercent, nightPremiumOn, nightWindow, type NightPremium } from "@/lib/nightPremium";
 import { requireRole } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { makeT } from "@/lib/teamLang";
+import { makeT, type TeamLang } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 import { AdminForm } from "./AdminForm";
 import Link from "next/link";
@@ -160,7 +161,7 @@ export default async function PricingPage() {
     },
     areaFactorBps: areaBps,
   };
-  const hubName = (id: HubId) => HUBS.find((h) => h.id === id)?.name ?? id;
+  const hubName = (id: HubId) => hubNameIn(id, lang);
   // Pinned prices (migration 0058): one card per town pair. The combo class follows the 4x4.
   const pinsReady = !pins.error;
   const pinClasses = (v.data ?? []).filter((x) => !PIN_CLASS_ALIAS[x.id]);
@@ -246,7 +247,9 @@ export default async function PricingPage() {
             <Field l={t("Por hora de manejo (USD)", "Per hour driving (USD)")}><input name="ride_per_hour" inputMode="decimal" defaultValue={formula.perHour} className={input} disabled={!formulaReady} /></Field>
             <Field l={t("Tarifa mínima (USD)", "Minimum fare (USD)")}><input name="ride_minimum_fare" inputMode="decimal" defaultValue={formula.minimum} className={input} disabled={!formulaReady} /></Field>
           </AdminForm>
-          <table className="mt-4 w-full text-sm">
+          {/* On a phone the example table scrolls inside its own box instead of widening the page. */}
+          <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-sm">
             <caption className="text-left text-xs font-bold text-[#5F6F67] mb-1">
               {t("Con los números de hoy (temporada verde, sin paradas)", "With today's numbers (green season, before stops)")}
             </caption>
@@ -276,6 +279,7 @@ export default async function PricingPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </Card>
       </Section>
 
@@ -289,7 +293,7 @@ export default async function PricingPage() {
         <Card>
           <AdminForm lang={lang} action={saveAreaFactors} confirm={priceChange([...HUBS.map((h) => `area_${h.id}`), ...EXTRA_AREAS.map((a) => `area_${a.id}`)], t("los factores de zona", "the area factors"))} className="grid gap-3 grid-cols-2 sm:grid-cols-5 items-end">
             {HUBS.map((h) => (
-              <Field key={h.id} l={h.name}>
+              <Field key={h.id} l={hubName(h.id)}>
                 <input name={`area_${h.id}`} inputMode="decimal" defaultValue={areaBps[h.id] / 10000} className={input} disabled={!formulaReady} />
               </Field>
             ))}
@@ -383,13 +387,13 @@ export default async function PricingPage() {
                 <Field l={t("Desde", "From")} className="col-span-2 sm:col-span-3">
                   <select name="origin_hub" defaultValue="" required className={input}>
                     <option value="" disabled>{t("Elija un pueblo", "Choose a town")}</option>
-                    {HUBS.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+                    {HUBS.map((h) => <option key={h.id} value={h.id}>{hubName(h.id)}</option>)}
                   </select>
                 </Field>
                 <Field l={t("Hasta", "To")} className="col-span-2 sm:col-span-3">
                   <select name="destination_hub" defaultValue="" required className={input}>
                     <option value="" disabled>{t("Elija un pueblo", "Choose a town")}</option>
-                    {HUBS.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+                    {HUBS.map((h) => <option key={h.id} value={h.id}>{hubName(h.id)}</option>)}
                   </select>
                 </Field>
                 {pinClasses.map((x) => (
@@ -532,7 +536,7 @@ export default async function PricingPage() {
                 </Field>
               )}
               <Field l={t("Descripción", "Description")} className="sm:col-span-6"><input name="description" defaultValue={x.description} className={input} /></Field>
-              <Corridors selected={x.corridors} legend={corridorsLegend} />
+              <Corridors selected={x.corridors} legend={corridorsLegend} lang={lang} />
               <Live on={x.active} label={liveLabel} />
             </AdminForm>
           </Card>
@@ -551,7 +555,7 @@ export default async function PricingPage() {
             <Field l={t("Minutos de desvío", "Detour minutes")}><input name="detour_min" type="number" min={0} defaultValue={0} className={input} disabled={!stopsReady} /></Field>
             <Field l={t("Precio del tour por persona (USD)", "Tour price per person (USD)")}><input name="tour_price_pp" inputMode="decimal" defaultValue={0} className={input} disabled={!stopsReady} /></Field>
             <Field l={t("Descripción", "Description")} className="sm:col-span-6"><input name="description" className={input} /></Field>
-            <Corridors selected={[]} legend={corridorsLegend} />
+            <Corridors selected={[]} legend={corridorsLegend} lang={lang} />
           </AdminForm>
         </Card>
       </Section>
@@ -828,7 +832,7 @@ function Live({ on, label: text }: { on: boolean; label: string }) {
   );
 }
 
-function Corridors({ selected, legend }: { selected: string[]; legend: string }) {
+function Corridors({ selected, legend, lang }: { selected: string[]; legend: string; lang: TeamLang }) {
   return (
     <fieldset className="sm:col-span-6">
       <legend className={label}>{legend}</legend>
@@ -836,7 +840,7 @@ function Corridors({ selected, legend }: { selected: string[]; legend: string })
         {HUBS.map((h) => (
           <label key={h.id} className="flex items-center gap-1.5 text-sm min-h-8">
             <input type="checkbox" name="corridors" value={h.id} defaultChecked={selected.includes(h.id)} />
-            {h.name}
+            {hubNameIn(h.id, lang)}
           </label>
         ))}
       </div>

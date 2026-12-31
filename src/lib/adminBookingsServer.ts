@@ -1,6 +1,7 @@
 import "server-only";
 import {
   LIST_STATUSES,
+  accentBlindPattern,
   TO_ACT_STATUSES,
   dateWindow,
   pageRange,
@@ -33,10 +34,11 @@ export interface SearchIds {
 /** Trips whose traveller name or email, and drivers whose name, contain the search text. */
 export async function searchIds(db: Db, q: string): Promise<SearchIds> {
   if (!q) return { tripIds: [], driverIds: [] };
-  const like = `"*${q}*"`;
+  // Case-blind and accent-blind: "rodriguez" finds "Rodríguez" (accentBlindPattern; no database change needed).
+  const re = accentBlindPattern(q);
   const [trips, people] = await Promise.all([
-    db.from("trips").select("id").or(`guest_name.ilike.${like},guest_email.ilike.${like}`).limit(200),
-    db.from("profiles").select("id").in("role", ["driver", "admin"]).ilike("full_name", `%${q}%`).limit(200),
+    db.from("trips").select("id").or(`guest_name.imatch."${re}",guest_email.imatch."${re}"`).limit(200),
+    db.from("profiles").select("id").in("role", ["driver", "admin"]).filter("full_name", "imatch", re).limit(200),
   ]);
   return {
     tripIds: (trips.data ?? []).map((r) => r.id as string),

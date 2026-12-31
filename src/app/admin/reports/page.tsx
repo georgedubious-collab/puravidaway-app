@@ -6,7 +6,7 @@ import { todayInCostaRica } from "@/lib/dates";
 import { barPct, changePct, computeMoneyReport, parseReportPeriod, type Group } from "@/lib/moneyReport";
 import { loadPeriod } from "@/lib/moneyReportServer";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { makeT, type TeamLang } from "@/lib/teamLang";
+import { countOf, makeT, type TeamLang } from "@/lib/teamLang";
 import { getTeamLang } from "@/lib/teamLangServer";
 
 const money = (cents: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
@@ -196,10 +196,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <Card title={t("Efectivo y liquidaciones con conductores", "Cash and settlements with drivers")}>
           <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-sm">
             <Line k={t("Efectivo que cobraron los conductores", "Cash the drivers collected")} v={money(r.drivers.cashCollectedCents)} strong />
-            <Line k={t(`Por liquidar: les debemos (${r.drivers.toSettle.trips} viajes)`, `To settle: we owe drivers (${r.drivers.toSettle.trips} trips)`)} v={money(r.drivers.toSettle.weOweCents)} />
-            <Line k={t("Por liquidar: los conductores nos deben", "To settle: drivers owe us")} v={money(r.drivers.toSettle.theyOweCents)} />
-            <Line k={t(`Ya liquidado: les pagamos (${r.drivers.settled.trips} viajes)`, `Settled: we paid drivers (${r.drivers.settled.trips} trips)`)} v={money(r.drivers.settled.weOweCents)} />
-            <Line k={t("Ya liquidado: nos pagaron", "Settled: drivers paid us")} v={money(r.drivers.settled.theyOweCents)} />
+            <Line k={`${t("Por liquidar: les debemos", "To settle: we owe drivers")} (${countOf(r.drivers.toSettle.weOweTrips, lang, ["viaje", "viajes"], ["trip", "trips"])})`} v={money(r.drivers.toSettle.weOweCents)} />
+            <Line k={`${t("Por liquidar: los conductores nos deben", "To settle: drivers owe us")} (${countOf(r.drivers.toSettle.theyOweTrips, lang, ["viaje", "viajes"], ["trip", "trips"])})`} v={money(r.drivers.toSettle.theyOweCents)} />
+            <Line k={`${t("Ya liquidado: les pagamos", "Settled: we paid drivers")} (${countOf(r.drivers.settled.weOweTrips, lang, ["viaje", "viajes"], ["trip", "trips"])})`} v={money(r.drivers.settled.weOweCents)} />
+            <Line k={`${t("Ya liquidado: nos pagaron", "Settled: drivers paid us")} (${countOf(r.drivers.settled.theyOweTrips, lang, ["viaje", "viajes"], ["trip", "trips"])})`} v={money(r.drivers.settled.theyOweCents)} />
           </dl>
           <Defs>
             {t(

@@ -140,6 +140,9 @@ export interface Group {
   platformCents: number;
 }
 
+/** One side of the driver settlements: each amount with the number of trips that make it up. */
+export interface SettleBucket { weOweCents: number; theyOweCents: number; trips: number; weOweTrips: number; theyOweTrips: number }
+
 export interface MoneyReport {
   counted: number;
   excludedTest: number;
@@ -163,9 +166,9 @@ export interface MoneyReport {
     /** Cash collected by drivers on completed cash trips. */
     cashCollectedCents: number;
     /** Completed trips, not yet settled: what we owe drivers / what drivers owe us. */
-    toSettle: { weOweCents: number; theyOweCents: number; trips: number };
+    toSettle: SettleBucket;
     /** Completed trips already settled in this period's pickups. */
-    settled: { weOweCents: number; theyOweCents: number; trips: number };
+    settled: SettleBucket;
   };
   refunds: { bookings: number; receivedCents: number; owedCents: number; paidCents: number; stillToPayCents: number; keptCents: number };
   promos: { bookings: number; discountCents: number; platformCents: number; driverCents: number; byCode: { code: string; bookings: number; discountCents: number }[] };
@@ -195,7 +198,7 @@ export function computeMoneyReport(rows: ReportBooking[], refunds: ReportRefund[
     cancelled: 0,
     revenue: { bookedCents: 0, onlineCents: 0, cashCents: 0, outstandingCents: 0, receivedCents: 0 },
     split: { payoutCents: 0, platformCents: 0, companyCostCents: 0, commissionCents: 0, passThroughCents: 0, nightCents: 0, cashFeeCents: 0, passThroughKnown: 0, unsplitCents: 0 },
-    drivers: { cashCollectedCents: 0, toSettle: { weOweCents: 0, theyOweCents: 0, trips: 0 }, settled: { weOweCents: 0, theyOweCents: 0, trips: 0 } },
+    drivers: { cashCollectedCents: 0, toSettle: { weOweCents: 0, theyOweCents: 0, trips: 0, weOweTrips: 0, theyOweTrips: 0 }, settled: { weOweCents: 0, theyOweCents: 0, trips: 0, weOweTrips: 0, theyOweTrips: 0 } },
     refunds: { bookings: 0, receivedCents: 0, owedCents: 0, paidCents: 0, stillToPayCents: 0, keptCents: 0 },
     promos: { bookings: 0, discountCents: 0, platformCents: 0, driverCents: 0, byCode: [] },
     byService: [],
@@ -242,8 +245,13 @@ export function computeMoneyReport(rows: ReportBooking[], refunds: ReportRefund[
     if (m.settlementCents != null) {
       const bucket = b.driver_settled_at ? r.drivers.settled : r.drivers.toSettle;
       bucket.trips++;
-      if (m.settlementCents > 0) bucket.weOweCents += m.settlementCents;
-      else bucket.theyOweCents += -m.settlementCents;
+      if (m.settlementCents > 0) {
+        bucket.weOweCents += m.settlementCents;
+        bucket.weOweTrips++;
+      } else if (m.settlementCents < 0) {
+        bucket.theyOweCents += -m.settlementCents;
+        bucket.theyOweTrips++;
+      }
     }
     if (m.discountCents > 0) {
       r.promos.bookings++;

@@ -14,6 +14,7 @@ export function ErrorScreen({
   text,
   whatsAppMessage,
   action,
+  lang = "en",
 }: {
   eyebrow: string;
   title: string;
@@ -21,12 +22,16 @@ export function ErrorScreen({
   whatsAppMessage: string;
   /** Optional extra button, e.g. "Try again". */
   action?: React.ReactNode;
+  /** Spanish for wrong addresses under /es (src/app/es/not-found.tsx); English everywhere else. */
+  lang?: "en" | "es";
 }) {
+  const es = lang === "es";
+  const home = es ? "/es" : "/";
   return (
     <div className="flex-1 flex flex-col bg-slate-50 min-h-screen">
       <header className="bg-emerald-950 text-white border-b border-emerald-800">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center">
-          <Link href="/" aria-label="Costa Rica Private Transfers — home" className="flex items-center min-h-11">
+          <Link href={home} aria-label={es ? "Costa Rica Private Transfers — inicio" : "Costa Rica Private Transfers — home"} className="flex items-center min-h-11">
             <Logo on="dark" />
           </Link>
         </div>
@@ -42,21 +47,22 @@ export function ErrorScreen({
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
             {action}
             <Link
-              href="/"
+              href={home}
               className="min-h-12 w-full sm:w-auto inline-flex items-center justify-center px-6 rounded-xl bg-amber-400 hover:bg-amber-300 font-extrabold text-slate-950"
             >
-              Back to the trip builder
+              {es ? "Volver a planear su viaje" : "Back to the trip builder"}
             </Link>
           </div>
           <p className="mt-8 text-sm text-slate-500">
-            Need a hand?{" "}
+            {es ? "¿Necesita ayuda?" : "Need a hand?"}{" "}
             <a
               href={whatsAppLink(whatsAppMessage)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-bold text-emerald-700 hover:text-emerald-600 underline underline-offset-2"
             >
-              <MessageCircle className="w-4 h-4" aria-hidden /> Message our team on WhatsApp
+              <MessageCircle className="w-4 h-4" aria-hidden />{" "}
+              {es ? "Escriba a nuestro equipo por WhatsApp" : "Message our team on WhatsApp"}
             </a>
           </p>
         </div>

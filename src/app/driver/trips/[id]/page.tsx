@@ -9,7 +9,9 @@ import { setTripStatus } from "../actions";
 import { requireUser } from "@/lib/auth";
 import { bagsForTeam } from "@/lib/bags";
 import { bookingStatusLabel, serviceLabel, usd, type DriverTrip } from "@/lib/bookings";
+import { vehicleClassName } from "@/lib/adminDisplay";
 import { bookedItemName } from "@/lib/catalog";
+import { rideLine } from "@/lib/catalogEs";
 import { getCatalog } from "@/lib/catalogSource";
 import { customStopsOf, savedStopLabel, stopTimeText } from "@/lib/customStops";
 import { formatScheduledAt, formatTime12h, scheduledParts } from "@/lib/dates";
@@ -79,7 +81,7 @@ async function Trip({ params, searchParams }: { params: Promise<{ id: string }>;
 
   const name =
     b.service_type === "transfer"
-      ? `${b.origin} → ${b.destination}`
+      ? rideLine(b.origin, b.destination, lang)
       : (bookedItemName(catalog.dayTours, b.catalog_item_id, lang) ?? tt("Viaje", "Trip"));
   const stops = (b.sightseeing_stops ?? [])
     .map((s) => savedStopLabel(s, catalog.stops))
@@ -169,7 +171,7 @@ async function Trip({ params, searchParams }: { params: Promise<{ id: string }>;
           {bags != null && <Item k={tt("Maletas", "Bags")} v={bags} />}
           {arrive && <Item k={tt("Llegada aprox.", "Arrives approx.")} v={formatTime12h(arrive.time, lang)} />}
           {b.vehicle_class && (
-            <Item k={tt("Tipo de vehículo", "Vehicle class")} v={catalog.vehicles.find((v) => v.id === b.vehicle_class)?.name ?? b.vehicle_class} />
+            <Item k={tt("Tipo de vehículo", "Vehicle class")} v={vehicleClassName(b.vehicle_class, catalog, lang)} />
           )}
           {stops && <Item k={tt("Paradas / extras", "Stops / extras")} v={stops} />}
           {asked.length > 0 && <Item k={tt("Solicitó", "Asked for")} v={asked.join(", ")} />}

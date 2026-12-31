@@ -125,8 +125,8 @@ export const CODE_MESSAGES = {
   neutralLogin: (l: CodeLang) =>
     tr(
       l,
-      "If this email has an account, we've sent it a sign-in link.",
-      "Si este correo tiene una cuenta, le enviamos un enlace para iniciar sesión.",
+      "If this email has an account, we've sent it a 6-digit code.",
+      "Si este correo tiene una cuenta, le enviamos un código de 6 dígitos.",
     ),
 } as const;
 

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
 import { usd, type DriverTrip } from "@/lib/bookings";
-import { formatScheduledAt } from "@/lib/dates";
+import { rideLine } from "@/lib/catalogEs";
+import { costaRicaDay, formatScheduledAt } from "@/lib/dates";
 import { balanceText, settlementUsd } from "@/lib/settlement";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { makeT } from "@/lib/teamLang";
@@ -90,7 +91,7 @@ async function Earnings() {
                     {formatScheduledAt(t.scheduled_at, lang)} · <span className="font-mono">{t.booking_ref}</span>
                   </span>
                   <span className="font-bold text-slate-900">
-                    {t.service_type === "transfer" ? `${t.origin} → ${t.destination}` : "Tour"}
+                    {t.service_type === "transfer" ? rideLine(t.origin, t.destination, lang) : "Tour"}
                   </span>
                   {t.cash_to_collect != null && (
                     <span className="block text-xs text-slate-500">
@@ -101,7 +102,7 @@ async function Earnings() {
                 <span className="text-right">
                   <span className="block font-extrabold text-emerald-700">{usd(t.driver_payout ?? 0)}</span>
                   <span className="text-xs font-semibold text-slate-500">
-                    {t.driver_settled_at ? `${tt("Liquidado el", "Settled")} ${t.driver_settled_at.slice(0, 10)}` : balanceOf(s)}
+                    {t.driver_settled_at ? `${tt("Liquidado el", "Settled")} ${costaRicaDay(t.driver_settled_at)}` : balanceOf(s)}
                   </span>
                 </span>
               </li>
